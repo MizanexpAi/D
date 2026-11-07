@@ -1,0 +1,24 @@
+<resources>
+    <string name="app_name">Coramin OS</string>
+    <string name="title_hardcore_os">CORAMIN HARDCORE OS</string>
+    <string name="subtitle_57_3_engine">57M LOCK / 3M FREE ACCOUNTABILITY ENGINE</string>
+    <string name="badge_no_zero_day_pending">NO ZERO DAY: PENDING</string>
+    <string name="badge_no_zero_day_cleared">NO ZERO DAY: CLEARED</string>
+    <string name="tab_pdf_reader">PDF READER</string>
+    <string name="tab_habits">20D HABITS</string>
+    <string name="tab_accountability">PROOF &amp; LOG</string>
+    <string name="tab_router_config">ROUTER &amp; SCRIPTS</string>
+    <string name="btn_upload_pdf">IMPORT LOCAL PDF</string>
+    <string name="btn_prev_page">PREV</string>
+    <string name="btn_next_page">NEXT</string>
+    <string name="btn_jump_page">JUMP</string>
+    <string name="btn_zoom_in">ZOOM +</string>
+    <string name="btn_zoom_out">ZOOM -</string>
+    <string name="btn_new_habit">NEW 20-DAY HABIT</string>
+    <string name="btn_log_proof">COMMIT DAILY PROOF</string>
+    <string name="btn_copy_script">COPY SCRIPT</string>
+    <string name="alert_violation_title">FOCUS VIOLATION RECORDED</string>
+    <string name="alert_guilt_title">INACTIVITY GUILT DETECTED (3M IDLE)</string>
+    <string name="alert_free_window_title">3-MINUTE MICRO-BREAK UNLOCKED</string>
+    <string name="widget_description">20-Day Habit Streak Status &amp; 57/3 Study Timer Quick-Launch</string>
+</resources>

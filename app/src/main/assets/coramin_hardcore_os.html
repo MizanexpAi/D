@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CORAMIN HARDCORE OS // 57/3 ACCOUNTABILITY ENGINE</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            obsidian: '#07080A',
+            bunker: '#0F1115',
+            elevated: '#171A21',
+            hairline: '#282E3D',
+            lockred: '#FF1744',
+            lockreddim: '#380611',
+            freecyan: '#00E5FF',
+            freecyandim: '#042E38',
+            freegreen: '#00E676',
+            freegreendim: '#05331C',
+            amberwarn: '#FF9100'
+          },
+          fontFamily: {
+            mono: ['"JetBrains Mono"', 'monospace'],
+            display: ['"Space Grotesk"', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { background-color: #07080A; color: #F3F5F8; font-family: 'Space Grotesk', sans-serif; user-select: none; }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+    @keyframes guiltPulse {
+      0%, 100% { box-shadow: inset 0 0 0 4px #FF1744, inset 0 0 60px rgba(255,23,68,0.45); background-color: rgba(255,23,68,0.12); }
+      50% { box-shadow: inset 0 0 0 10px #FF1744, inset 0 0 120px rgba(255,23,68,0.85); background-color: rgba(255,23,68,0.32); }
+    }
+    .guilt-active { animation: guiltPulse 0.75s infinite; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #07080A; }
+    ::-webkit-scrollbar-thumb { background: #282E3D; }
+    ::-webkit-scrollbar-thumb:hover { background: #FF1744; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-obsidian text-slate-100 overflow-x-hidden">
+
+  <!-- SCREEN-TIME GUILT OVERLAY (Flashes red if no PDF page turned or task logged for 3 mins during lock) -->
+  <div id="guiltOverlay" class="hidden fixed inset-0 z-50 guilt-active flex items-center justify-center p-4">
+    <div class="bg-obsidian border-2 border-lockred max-w-lg w-full p-6 text-center shadow-2xl">
+      <div class="text-lockred mono font-extrabold text-2xl tracking-wider mb-2">⚠️ SCREEN-TIME GUILT OVERLAY (3M IDLE)</div>
+      <p class="text-sm text-slate-300 mb-4">180 seconds elapsed during the 57-Minute Hard Lock without turning a PDF page or logging a habit/task. Passive staring is strictly prohibited.</p>
+      <button onclick="CoraminOS.acknowledgeActivityAndTurnPage()" class="w-full py-3 bg-lockred text-white mono font-bold text-sm tracking-widest uppercase hover:bg-red-600">
+        TURN PDF PAGE &amp; RESUME ACTIVE STUDY NOW
+      </button>
+    </div>
+  </div>
+
+  <!-- TAB-SWITCH VIOLATION SIREN MODAL -->
+  <div id="violationModal" class="hidden fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4">
+    <div class="bg-obsidian border-4 border-lockred max-w-lg w-full p-6 text-center">
+      <div class="text-lockred mono font-extrabold text-2xl mb-1">🚨 FOCUS VIOLATION SIREN ALARM</div>
+      <div class="text-amberwarn mono text-xs font-bold mb-3">TAB / VIEWPORT ABANDONMENT RECORDED DURING 57M HARD LOCK</div>
+      <p id="violationReasonText" class="text-sm text-slate-200 mb-5">You left the Coramin Hardcore OS terminal while the 57-minute lock was active.</p>
+      <button onclick="CoraminOS.dismissViolationModal()" class="w-full py-3 bg-lockred text-white mono font-bold text-sm uppercase">
+        SILENCE WEB AUDIO SIREN &amp; RETURN TO PDF READER
+      </button>
+    </div>
+  </div>
+
+  <!-- MASSIVE 3-MINUTE FREE WINDOW OVERLAY (180S COUNTDOWN) -->
+  <div id="freeWindowModal" class="hidden fixed inset-0 z-40 bg-obsidian/95 border-4 border-freecyan flex flex-col items-center justify-center p-6 text-center">
+    <div class="text-freecyan mono text-xs font-bold tracking-widest uppercase mb-2">57 MINUTES COMPLETED // MICRO-BREAK WINDOW</div>
+    <h1 class="text-2xl md:text-4xl font-bold text-white mb-2">3-MINUTE FREE WINDOW UNLOCKED</h1>
+    <div id="freeWindowBigTimer" class="mono font-extrabold text-6xl md:text-8xl text-freegreen my-4">180s</div>
+    <p class="text-xs mono text-slate-300 max-w-md mb-6">
+      The exact second this timer hits 00:00, the Red Lockdown Gate slams back down automatically and force-focuses the PDF Reader.
+    </p>
+    <div class="flex flex-wrap gap-3 justify-center">
+      <button onclick="CoraminOS.minimizeFreeModal()" class="px-4 py-2 border border-freecyan text-freecyan mono text-xs font-bold uppercase">
+        BROWSE UNLOCKED TABS (KEEP TIMER BAR)
+      </button>
+      <button onclick="CoraminOS.triggerTestFreeWindow(5)" class="px-4 py-2 border border-freegreen text-freegreen mono text-xs font-bold uppercase">
+        JUMP TO 00:05 (TEST AUTO RE-LOCK)
+      </button>
+      <button onclick="CoraminOS.slamRedLockdownGate()" class="px-4 py-2 bg-lockred text-white mono text-xs font-bold uppercase">
+        SLAM RED LOCKDOWN GATE NOW
+      </button>
+    </div>
+  </div>
+
+  <!-- STICKY TOP ACCOUNTABILITY & PRESSURE BAR -->
+  <header id="topStickyBar" class="sticky top-0 z-30 bg-bunker border-b-2 border-lockred">
+    <div class="px-3 py-2 flex flex-wrap items-center justify-between gap-2 bg-lockreddim/60" id="topStatusRow">
+      <div class="flex items-center gap-2">
+        <span id="lockBadgeDot" class="inline-block w-3 h-3 bg-lockred"></span>
+        <div>
+          <div id="lockPhaseTitle" class="mono font-extrabold text-xs md:text-sm text-lockred tracking-wider">57M HARD LOCK ACTIVE</div>
+          <div id="lockPhaseSubtitle" class="mono text-[11px] text-slate-200">57:00 REMAINING // CLOCK-ALIGNED (XX:57 FREE)</div>
+        </div>
+      </div>
+
+      <!-- NO ZERO DAY BADGE -->
+      <div class="flex items-center gap-2">
+        <div id="noZeroDayBadge" class="px-2.5 py-1 border border-lockred bg-lockreddim text-lockred mono text-[11px] font-bold">
+          NO ZERO DAY: PENDING (0/1 TASK OR 0/15M PDF)
+        </div>
+      </div>
+    </div>
+
+    <!-- LIVE 57M LOCK / 3M FREE PROGRESS BAR -->
+    <div class="w-full h-1.5 bg-obsidian">
+      <div id="cycleProgressBar" class="h-full bg-lockred transition-all duration-300" style="width: 15%"></div>
+    </div>
+
+    <!-- #1 MAIN FOCUS & PEER COMPARISON TICKER -->
+    <div class="px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 border-b border-hairline text-xs">
+      <div class="flex items-center gap-2 flex-1 min-w-[220px]">
+        <span class="mono font-bold text-lockred text-[11px]">#1 FOCUS:</span>
+        <input id="mainFocusInput" type="text" onchange="CoraminOS.saveMainFocus(this.value)"
+          class="bg-obsidian border border-hairline px-2 py-0.5 text-white mono text-xs flex-1 focus:outline-none focus:border-freecyan"
+          value="MASTER DISTRIBUTED SYSTEMS &amp; COMPLETE 50 PAGES" />
+      </div>
+      <div class="flex items-center gap-3 mono text-[11px]">
+        <span id="peerTickerText" class="text-freecyan truncate max-w-xs md:max-w-md">PEER // OP#041 (TOKYO): 210M PDF READ • DAY 19/20 STREAK</span>
+        <span id="idleCountdownLabel" class="text-slate-400">GUILT IN: 180S</span>
+      </div>
+    </div>
+
+    <!-- TACTICAL SIMULATION & NAVIGATION BAR -->
+    <div class="px-3 py-1.5 bg-elevated flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-1.5 flex-wrap">
+        <button onclick="CoraminOS.switchTab('pdf')" id="tabBtn_pdf" class="px-3 py-1 bg-lockred text-white mono text-xs font-bold">1. PDF READER</button>
+        <button onclick="CoraminOS.switchTab('habits')" id="tabBtn_habits" class="px-3 py-1 bg-obsidian border border-hairline text-slate-300 mono text-xs font-bold">2. 20D HABIT PLANNER</button>
+        <button onclick="CoraminOS.switchTab('proof')" id="tabBtn_proof" class="px-3 py-1 bg-obsidian border border-hairline text-slate-300 mono text-xs font-bold">3. PROOF &amp; ACCOUNTABILITY</button>
+        <button onclick="CoraminOS.switchTab('router')" id="tabBtn_router" class="px-3 py-1 bg-obsidian border border-hairline text-slate-300 mono text-xs font-bold">4. ROUTER &amp; SCRIPTS</button>
+      </div>
+      <div class="flex items-center gap-1.5 flex-wrap mono text-[10px]">
+        <button onclick="CoraminOS.triggerTestFreeWindow(180)" class="px-2 py-1 border border-freecyan text-freecyan">TEST 3M BREAK</button>
+        <button onclick="CoraminOS.triggerTestFreeWindow(5)" class="px-2 py-1 border border-freegreen text-freegreen">TEST 5S-&gt;RELOCK</button>
+        <button onclick="CoraminOS.triggerTabViolation('Simulated Tab-Switch Test')" class="px-2 py-1 border border-amberwarn text-amberwarn">TEST SIREN</button>
+        <button onclick="CoraminOS.triggerGuiltTest()" class="px-2 py-1 border border-lockred text-lockred">TEST 3M GUILT</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE -->
+  <main class="flex-1 p-3 max-w-6xl w-full mx-auto">
+
+    <!-- MODULE 1 & 2: DISTRACTION-FREE PDF READER (IndexedDB + Mozilla PDF.js) -->
+    <section id="view_pdf" class="space-y-3">
+      <div class="bg-bunker border border-hairline p-3 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 flex-wrap">
+          <label class="px-3 py-1.5 bg-lockred text-white mono text-xs font-bold cursor-pointer">
+            UPLOAD LOCAL PDF (INDEXEDDB)
+            <input type="file" accept="application/pdf" class="hidden" onchange="CoraminOS.handlePdfUpload(event)" />
+          </label>
+          <select id="pdfBookSelect" onchange="CoraminOS.selectBook(this.value)" class="bg-obsidian border border-hairline px-2 py-1.5 mono text-xs text-white"></select>
+        </div>
+        <div class="flex items-center gap-3 mono text-xs">
+          <span id="activeReadingTimerBadge" class="text-freegreen font-bold">ACTIVE LOCK TIMER: 00:00 / 15:00</span>
+          <span id="pdfBookmarkBadge" class="text-freecyan">BOOKMARK: P.1/1</span>
+        </div>
+      </div>
+
+      <!-- PDF CONTROLS -->
+      <div class="bg-elevated border border-hairline p-2 flex flex-wrap items-center justify-between gap-2 mono text-xs">
+        <div class="flex items-center gap-2">
+          <button onclick="CoraminOS.changePage(-1)" class="px-3 py-1 bg-obsidian border border-hairline text-white">&lt; PREV</button>
+          <span>PAGE <input id="pageJumpInput" type="number" min="1" value="1" onchange="CoraminOS.jumpToPage(this.value)" class="w-14 bg-obsidian border border-freecyan text-center text-freecyan py-0.5" /> OF <span id="totalPagesLabel">1</span></span>
+          <button onclick="CoraminOS.changePage(1)" class="px-3 py-1 bg-lockred text-white font-bold">NEXT &gt;</button>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="CoraminOS.changeZoom(-0.2)" class="px-2.5 py-1 bg-obsidian border border-hairline">ZOOM -</button>
+          <span id="zoomLabel" class="text-slate-300">120%</span>
+          <button onclick="CoraminOS.changeZoom(0.2)" class="px-2.5 py-1 bg-obsidian border border-hairline">ZOOM +</button>
+        </div>
+      </div>
+
+      <!-- PDF CANVAS CONTAINER -->
+      <div class="bg-bunker border border-lockred/60 min-h-[420px] max-h-[68vh] overflow-auto flex justify-center p-3">
+        <canvas id="pdfCanvas" class="shadow-2xl bg-white"></canvas>
+      </div>
+    </section>
+
+    <!-- MODULE 3: ADVANCED 20-DAY CUSTOM HABIT BUILDER & PLANNER -->
+    <section id="view_habits" class="hidden space-y-4">
+      <div class="bg-bunker border border-lockred p-4">
+        <h2 class="text-lg font-bold text-white mb-1">CREATE 20-DAY CUSTOM PHASED HABIT</h2>
+        <p class="mono text-xs text-lockred mb-3">BRUTAL RESET RULE: MISSING A SINGLE DAY RESETS THE HABIT STRICTLY BACK TO DAY 0.</p>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2 mb-2">
+          <input id="newHabitTitle" placeholder="Habit Name (e.g., 2x57m Deep Systems Proofs)" class="bg-obsidian border border-hairline p-2 mono text-xs text-white" />
+          <input id="newHabitPhase1" placeholder="Days 1-5 (Foundation) Action Plan" value="Days 1-5 [FOUNDATION]: 45m baseline reading & recall" class="bg-obsidian border border-hairline p-2 mono text-xs text-white" />
+          <input id="newHabitPhase2" placeholder="Days 6-14 (Intensity) Action Plan" value="Days 6-14 [INTENSITY]: Double output & timed drills" class="bg-obsidian border border-hairline p-2 mono text-xs text-white" />
+          <input id="newHabitPhase3" placeholder="Days 15-20 (Mastery) Action Plan" value="Days 15-20 [MASTERY]: Unassisted exam simulation" class="bg-obsidian border border-hairline p-2 mono text-xs text-white" />
+        </div>
+        <button onclick="CoraminOS.addHabit()" class="px-4 py-2 bg-lockred text-white mono text-xs font-bold uppercase">DEPLOY 20-DAY HABIT</button>
+      </div>
+      <div id="habitsListContainer" class="space-y-3"></div>
+    </section>
+
+    <!-- MODULE 5: ACCOUNTABILITY & DAILY PROOF LOG -->
+    <section id="view_proof" class="hidden space-y-4">
+      <div class="bg-bunker border border-freecyan p-4">
+        <h2 class="text-lg font-bold text-freecyan mb-2">DAILY PROOF REPORTING LOG</h2>
+        <div class="flex gap-2 mb-3">
+          <input id="proofInput" placeholder="Log concrete pages mastered, proofs solved, or deliverables completed..." class="flex-1 bg-obsidian border border-hairline p-2 mono text-xs text-white" />
+          <button onclick="CoraminOS.submitProof()" class="px-4 py-2 bg-freegreen text-black mono text-xs font-bold">COMMIT PROOF</button>
+        </div>
+        <div id="proofLogsList" class="space-y-2 mono text-xs"></div>
+      </div>
+      <div class="bg-bunker border border-lockred p-4">
+        <h2 class="text-sm font-bold text-lockred mono mb-2">FOCUS VIOLATION PENALTY LOG</h2>
+        <div id="violationsList" class="space-y-1.5 mono text-xs text-slate-300"></div>
+      </div>
+    </section>
+
+    <!-- MODULE 4: HOME ROUTER + STUDY HOUR CONFIG & SCRIPT GENERATOR -->
+    <section id="view_router" class="hidden space-y-4">
+      <div class="bg-bunker border border-lockred p-4 space-y-3">
+        <h2 class="text-lg font-bold text-white">HOME ROUTER + STUDY HOUR CONFIG</h2>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mono text-xs">
+          <div>
+            <label class="text-slate-400 block mb-1">STUDY START / END</label>
+            <div class="flex gap-2">
+              <input id="cfgStart" type="time" value="06:00" class="bg-obsidian border border-hairline p-2 text-white flex-1" />
+              <input id="cfgEnd" type="time" value="23:59" class="bg-obsidian border border-hairline p-2 text-white flex-1" />
+            </div>
+          </div>
+          <div>
+            <label class="text-slate-400 block mb-1">HOME ROUTER SSID &amp; IP</label>
+            <div class="flex gap-2">
+              <input id="cfgSsid" value="CORAMIN_BUNKER_5G" class="bg-obsidian border border-hairline p-2 text-white flex-1" />
+              <input id="cfgIp" value="192.168.1.1" class="bg-obsidian border border-hairline p-2 text-white w-32" />
+            </div>
+          </div>
+          <div>
+            <label class="text-slate-400 block mb-1">CYCLE TRIGGER MODE</label>
+            <select id="cfgCycleMode" class="w-full bg-obsidian border border-hairline p-2 text-white">
+              <option value="CLOCK">Clock-Aligned (XX:00-XX:57 Lock / XX:57-XX:00 Free)</option>
+              <option value="SESSION">Continuous 57m Study -&gt; 3m Free</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mono text-xs">
+          <input id="cfgApps" value="com.zhiliaoapp.musically, com.instagram.android, com.google.android.youtube" class="bg-obsidian border border-hairline p-2 text-white" />
+          <input id="cfgSites" value="youtube.com, tiktok.com, instagram.com, x.com, reddit.com" class="bg-obsidian border border-hairline p-2 text-white" />
+        </div>
+        <button onclick="CoraminOS.saveRouterConfig()" class="px-4 py-2 bg-lockred text-white mono text-xs font-bold">SAVE CONFIG &amp; REGENERATE SCRIPTS</button>
+      </div>
+
+      <div class="bg-bunker border border-freecyan p-4">
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="mono text-sm font-bold text-freecyan">ROUTER &amp; ANDROID HARD-BLOCK SCRIPT GENERATOR (57M BLOCK / 3M ALLOW)</h3>
+          <button onclick="CoraminOS.copyScript()" class="px-3 py-1 bg-freecyan text-black mono text-xs font-bold">COPY SCRIPT</button>
+        </div>
+        <pre id="scriptOutputBox" class="bg-obsidian border border-hairline p-3 mono text-[11px] text-freegreen overflow-x-auto"></pre>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    if (window.pdfjsLib) {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
+    const CoraminOS = {
+      state: {
+        activeTab: 'pdf',
+        is57mLock: true,
+        remainingSeconds: 57 * 60,
+        manualOverrideSeconds: 0,
+        manualPhase: null,
+        idleSeconds: 0,
+        activeReadingSeconds: parseInt(localStorage.getItem('coramin_read_sec') || '0', 10),
+        currentBookId: localStorage.getItem('coramin_current_book') || 'starter',
+        currentPage: parseInt(localStorage.getItem('coramin_page_starter') || '1', 10),
+        totalPages: 5,
+        zoom: 1.2,
+        pdfDoc: null,
+        habits: JSON.parse(localStorage.getItem('coramin_habits') || 'null') || [
+          {
+            id: 1,
+            title: 'DEEP TECHNICAL TEXT SYNTHESIS',
+            streak: 4,
+            resets: 1,
+            lastDay: new Date().toISOString().slice(0, 10),
+            p1: 'Days 1-5 [FOUNDATION]: 45m zero-distraction reading',
+            p2: 'Days 6-14 [INTENSITY]: 2x57m blocks + recall proofs',
+            p3: 'Days 15-20 [MASTERY]: Full exam simulation'
+          }
+        ],
+        proofs: JSON.parse(localStorage.getItem('coramin_proofs') || '[]'),
+        violations: JSON.parse(localStorage.getItem('coramin_violations') || '[]')
+      },
+
+      init() {
+        this.renderHabits();
+        this.renderProofs();
+        this.renderViolations();
+        this.saveRouterConfig();
+        this.drawStarterCanvasPage();
+        document.addEventListener('visibilitychange', () => {
+          if (document.hidden && this.state.is57mLock) {
+            this.triggerTabViolation('Tab switched during 57-minute Hard Lock');
+          }
+        });
+        setInterval(() => this.tick(), 1000);
+      },
+
+      playTone(freq, durationMs, type = 'sawtooth') {
+        try {
+          const ctx = new (window.AudioContext || window.webkitAudioContext)();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = type;
+          osc.frequency.value = freq;
+          gain.gain.value = 0.25;
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          setTimeout(() => { osc.stop(); ctx.close(); }, durationMs);
+        } catch (_) {}
+      },
+
+      tick() {
+        const now = new Date();
+        let nextIsLock = true;
+        let remSec = 0;
+
+        if (this.state.manualOverrideSeconds > 0) {
+          this.state.manualOverrideSeconds--;
+          nextIsLock = this.state.manualPhase === 'LOCK';
+          remSec = this.state.manualOverrideSeconds;
+          if (this.state.manualOverrideSeconds === 0 && this.state.manualPhase === 'FREE') {
+            this.slamRedLockdownGate();
+            return;
+          }
+        } else {
+          const secInHour = now.getMinutes() * 60 + now.getSeconds();
+          if (secInHour < 57 * 60) {
+            nextIsLock = true;
+            remSec = 57 * 60 - secInHour;
+          } else {
+            nextIsLock = false;
+            remSec = 3600 - secInHour;
+          }
+        }
+
+        if (this.state.is57mLock && !nextIsLock) {
+          this.playTone(880, 350, 'sine');
+          document.getElementById('freeWindowModal').classList.remove('hidden');
+        } else if (!this.state.is57mLock && nextIsLock) {
+          this.slamRedLockdownGate();
+        }
+
+        this.state.is57mLock = nextIsLock;
+        this.state.remainingSeconds = remSec;
+
+        if (this.state.is57mLock) {
+          this.state.idleSeconds++;
+          if (this.state.activeTab === 'pdf') {
+            this.state.activeReadingSeconds++;
+            localStorage.setItem('coramin_read_sec', String(this.state.activeReadingSeconds));
+          }
+          if (this.state.idleSeconds >= 180) {
+            document.getElementById('guiltOverlay').classList.remove('hidden');
+            if (this.state.idleSeconds % 10 === 0) this.playTone(920, 200, 'square');
+          }
+        } else {
+          document.getElementById('freeWindowBigTimer').textContent = remSec + 's';
+        }
+
+        this.updateTopBarUI();
+      },
+
+      updateTopBarUI() {
+        const m = String(Math.floor(this.state.remainingSeconds / 60)).padStart(2, '0');
+        const s = String(this.state.remainingSeconds % 60).padStart(2, '0');
+        const titleEl = document.getElementById('lockPhaseTitle');
+        const subEl = document.getElementById('lockPhaseSubtitle');
+        if (this.state.is57mLock) {
+          titleEl.textContent = '57M HARD LOCK ACTIVE';
+          titleEl.className = 'mono font-extrabold text-xs md:text-sm text-lockred tracking-wider';
+          subEl.textContent = `${m}:${s} REMAINING // ALL DISTRACTIONS BLOCKED`;
+        } else {
+          titleEl.textContent = `3M FREE WINDOW UNLOCKED (${this.state.remainingSeconds}S)`;
+          titleEl.className = 'mono font-extrabold text-xs md:text-sm text-freecyan tracking-wider';
+          subEl.textContent = `${m}:${s} UNTIL AUTO RE-LOCK GATE SLAM`;
+        }
+
+        const rm = String(Math.floor(this.state.activeReadingSeconds / 60)).padStart(2, '0');
+        const rs = String(this.state.activeReadingSeconds % 60).padStart(2, '0');
+        document.getElementById('activeReadingTimerBadge').textContent = `ACTIVE LOCK TIMER: ${rm}:${rs} / 15:00`;
+        document.getElementById('idleCountdownLabel').textContent = `GUILT IN: ${Math.max(0, 180 - this.state.idleSeconds)}S`;
+
+        const cleared = this.state.activeReadingSeconds >= 900 || this.state.proofs.length > 0;
+        const badge = document.getElementById('noZeroDayBadge');
+        if (cleared) {
+          badge.textContent = 'NO ZERO DAY: CLEARED';
+          badge.className = 'px-2.5 py-1 border border-freegreen bg-freegreendim text-freegreen mono text-[11px] font-bold';
+        }
+      },
+
+      triggerTestFreeWindow(sec) {
+        this.state.manualPhase = 'FREE';
+        this.state.manualOverrideSeconds = sec;
+        this.state.is57mLock = false;
+        this.playTone(784, 250, 'sine');
+        document.getElementById('freeWindowModal').classList.remove('hidden');
+        document.getElementById('freeWindowBigTimer').textContent = sec + 's';
+      },
+
+      minimizeFreeModal() {
+        document.getElementById('freeWindowModal').classList.add('hidden');
+      },
+
+      slamRedLockdownGate() {
+        this.state.manualPhase = 'LOCK';
+        this.state.manualOverrideSeconds = 57 * 60;
+        this.state.is57mLock = true;
+        this.state.idleSeconds = 0;
+        document.getElementById('freeWindowModal').classList.add('hidden');
+        this.playTone(140, 400, 'sawtooth');
+        this.switchTab('pdf');
+      },
+
+      triggerTabViolation(reason) {
+        this.playTone(1200, 500, 'sawtooth');
+        setTimeout(() => this.playTone(880, 500, 'sawtooth'), 300);
+        const entry = { time: new Date().toLocaleTimeString(), reason };
+        this.state.violations.unshift(entry);
+        localStorage.setItem('coramin_violations', JSON.stringify(this.state.violations));
+        this.renderViolations();
+        document.getElementById('violationReasonText').textContent = reason;
+        document.getElementById('violationModal').classList.remove('hidden');
+      },
+
+      dismissViolationModal() {
+        document.getElementById('violationModal').classList.add('hidden');
+        this.state.idleSeconds = 0;
+        this.switchTab('pdf');
+      },
+
+      triggerGuiltTest() {
+        this.state.idleSeconds = 185;
+        document.getElementById('guiltOverlay').classList.remove('hidden');
+        this.playTone(900, 300, 'square');
+      },
+
+      acknowledgeActivityAndTurnPage() {
+        this.state.idleSeconds = 0;
+        document.getElementById('guiltOverlay').classList.add('hidden');
+        this.changePage(1);
+      },
+
+      switchTab(tab) {
+        this.state.activeTab = tab;
+        ['pdf', 'habits', 'proof', 'router'].forEach(t => {
+          document.getElementById('view_' + t).classList.toggle('hidden', t !== tab);
+          const btn = document.getElementById('tabBtn_' + t);
+          btn.className = t === tab
+            ? 'px-3 py-1 bg-lockred text-white mono text-xs font-bold'
+            : 'px-3 py-1 bg-obsidian border border-hairline text-slate-300 mono text-xs font-bold';
+        });
+      },
+
+      drawStarterCanvasPage() {
+        const canvas = document.getElementById('pdfCanvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = Math.floor(540 * this.state.zoom);
+        canvas.height = Math.floor(720 * this.state.zoom);
+        ctx.scale(this.state.zoom, this.state.zoom);
+        ctx.fillStyle = '#F8F9FB';
+        ctx.fillRect(0, 0, 540, 720);
+        ctx.fillStyle = '#0F1115';
+        ctx.fillRect(20, 20, 500, 76);
+        ctx.fillStyle = '#FF1744';
+        ctx.fillRect(20, 92, 500, 4);
+        ctx.fillStyle = '#00E5FF';
+        ctx.font = 'bold 11px JetBrains Mono, monospace';
+        ctx.fillText(`CORAMIN HARDCORE OS // PROTOCOL MANUAL // PAGE ${this.state.currentPage} OF ${this.state.totalPages}`, 34, 46);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = 'bold 16px Space Grotesk, sans-serif';
+        ctx.fillText(`SECTION 0${this.state.currentPage}: 57/3 DEEP FOCUS ARCHITECTURE`, 34, 74);
+        ctx.fillStyle = '#181B22';
+        ctx.font = '13px JetBrains Mono, monospace';
+        const lines = [
+          '1. 57 MINUTES HARD LOCK: Zero external feeds permitted.',
+          '2. 3 MINUTES MICRO-BREAK: Unlocks 180s neon cyan window.',
+          '3. AUTO RE-LOCK: At 00:00, Red Lockdown Gate slams shut.',
+          '4. TAB-SWITCH SIREN: Leaving viewport fires Web Audio alarm.',
+          '5. 20-DAY BRUTAL HABITS: Miss 1 day -> Reset strictly to Day 0.'
+        ];
+        lines.forEach((l, idx) => ctx.fillText(l, 36, 150 + idx * 42));
+        document.getElementById('pdfBookmarkBadge').textContent = `BOOKMARK: P.${this.state.currentPage}/${this.state.totalPages}`;
+        document.getElementById('pageJumpInput').value = this.state.currentPage;
+        document.getElementById('totalPagesLabel').textContent = this.state.totalPages;
+      },
+
+      async handlePdfUpload(e) {
+        const file = e.target.files[0];
+        if (!file || !window.pdfjsLib) return;
+        const buf = await file.arrayBuffer();
+        this.state.pdfDoc = await window.pdfjsLib.getDocument({ data: buf }).promise;
+        this.state.totalPages = this.state.pdfDoc.numPages;
+        this.state.currentPage = 1;
+        this.renderPdfPage();
+      },
+
+      async renderPdfPage() {
+        this.state.idleSeconds = 0;
+        if (!this.state.pdfDoc) {
+          this.drawStarterCanvasPage();
+          return;
+        }
+        const page = await this.state.pdfDoc.getPage(this.state.currentPage);
+        const viewport = page.getViewport({ scale: this.state.zoom });
+        const canvas = document.getElementById('pdfCanvas');
+        const ctx = canvas.getContext('2d');
+        canvas.height = viewport.height;
+        canvas.width = viewport.width;
+        await page.render({ canvasContext: ctx, viewport }).promise;
+        document.getElementById('pdfBookmarkBadge').textContent = `BOOKMARK: P.${this.state.currentPage}/${this.state.totalPages}`;
+      },
+
+      changePage(delta) {
+        const next = Math.min(this.state.totalPages, Math.max(1, this.state.currentPage + delta));
+        this.state.currentPage = next;
+        localStorage.setItem('coramin_page_starter', String(next));
+        this.renderPdfPage();
+      },
+
+      jumpToPage(val) {
+        const p = parseInt(val, 10) || 1;
+        this.state.currentPage = Math.min(this.state.totalPages, Math.max(1, p));
+        this.renderPdfPage();
+      },
+
+      changeZoom(delta) {
+        this.state.zoom = Math.min(2.4, Math.max(0.6, +(this.state.zoom + delta).toFixed(1)));
+        document.getElementById('zoomLabel').textContent = Math.round(this.state.zoom * 100) + '%';
+        this.renderPdfPage();
+      },
+
+      addHabit() {
+        const title = document.getElementById('newHabitTitle').value.trim();
+        if (!title) return;
+        this.state.habits.push({
+          id: Date.now(),
+          title: title.toUpperCase(),
+          streak: 0,
+          resets: 0,
+          p1: document.getElementById('newHabitPhase1').value,
+          p2: document.getElementById('newHabitPhase2').value,
+          p3: document.getElementById('newHabitPhase3').value
+        });
+        localStorage.setItem('coramin_habits', JSON.stringify(this.state.habits));
+        document.getElementById('newHabitTitle').value = '';
+        this.renderHabits();
+      },
+
+      checkInHabit(id) {
+        this.state.idleSeconds = 0;
+        const h = this.state.habits.find(x => x.id === id);
+        if (h && h.streak < 20) {
+          h.streak++;
+          localStorage.setItem('coramin_habits', JSON.stringify(this.state.habits));
+          this.renderHabits();
+        }
+      },
+
+      resetHabitToZero(id) {
+        const h = this.state.habits.find(x => x.id === id);
+        if (h) {
+          h.streak = 0;
+          h.resets = (h.resets || 0) + 1;
+          this.playTone(150, 350, 'sawtooth');
+          localStorage.setItem('coramin_habits', JSON.stringify(this.state.habits));
+          this.renderHabits();
+        }
+      },
+
+      renderHabits() {
+        const container = document.getElementById('habitsListContainer');
+        container.innerHTML = this.state.habits.map(h => `
+          <div class="bg-bunker border border-hairline p-4 space-y-2">
+            <div class="flex justify-between items-center">
+              <span class="font-bold text-white">${h.title}</span>
+              <span class="mono text-xs text-freecyan">STREAK: DAY ${h.streak}/20 • RESETS: ${h.resets || 0}</span>
+            </div>
+            <div class="text-xs mono text-slate-300 space-y-1 bg-obsidian p-2 border border-hairline">
+              <div>• ${h.p1}</div>
+              <div>• ${h.p2}</div>
+              <div>• ${h.p3}</div>
+            </div>
+            <div class="flex gap-2 pt-1">
+              <button onclick="CoraminOS.checkInHabit(${h.id})" class="px-3 py-1.5 bg-freegreen text-black mono text-xs font-bold">COMPLETE DAY ${h.streak + 1}/20</button>
+              <button onclick="CoraminOS.resetHabitToZero(${h.id})" class="px-3 py-1.5 border border-lockred text-lockred mono text-xs font-bold">MISS DAY -&gt; BRUTAL RESET TO DAY 0</button>
+            </div>
+          </div>
+        `).join('');
+      },
+
+      submitProof() {
+        const inp = document.getElementById('proofInput');
+        if (!inp.value.trim()) return;
+        this.state.idleSeconds = 0;
+        this.state.proofs.unshift({ time: new Date().toLocaleString(), text: inp.value.trim() });
+        localStorage.setItem('coramin_proofs', JSON.stringify(this.state.proofs));
+        inp.value = '';
+        this.renderProofs();
+        this.updateTopBarUI();
+      },
+
+      renderProofs() {
+        document.getElementById('proofLogsList').innerHTML = this.state.proofs.map(p =>
+          `<div class="bg-obsidian border border-hairline p-2"><span class="text-freegreen">[${p.time}]</span> ${p.text}</div>`
+        ).join('');
+      },
+
+      renderViolations() {
+        document.getElementById('violationsList').innerHTML = this.state.violations.map(v =>
+          `<div class="bg-obsidian border border-lockred p-2"><span class="text-amberwarn">[${v.time}]</span> ${v.reason}</div>`
+        ).join('') || '<div class="text-freegreen">ZERO FOCUS VIOLATIONS RECORDED.</div>';
+      },
+
+      saveRouterConfig() {
+        const ssid = document.getElementById('cfgSsid').value;
+        const ip = document.getElementById('cfgIp').value;
+        const sites = document.getElementById('cfgSites').value;
+        const script = `# CORAMIN HARDCORE OS // 57/3 ROUTER FIREWALL & MACRODROID RULE
+# Gateway: ${ip} (${ssid}) | Blocked: ${sites}
+0 * * * * /usr/sbin/iptables -I FORWARD 1 -j CORAMIN_LOCK # 57m Hard Lock (XX:00-XX:56)
+57 * * * * /usr/sbin/iptables -D FORWARD -j CORAMIN_LOCK # 3m Free Window (XX:57-XX:59)`;
+        document.getElementById('scriptOutputBox').textContent = script;
+      },
+
+      copyScript() {
+        navigator.clipboard?.writeText(document.getElementById('scriptOutputBox').textContent);
+      },
+
+      saveMainFocus(val) {
+        localStorage.setItem('coramin_focus', val);
+      }
+    };
+
+    window.addEventListener('DOMContentLoaded', () => CoraminOS.init());
+  </script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+{
+  "name": "Coramin OS",
+  "description": "Hardcore 57/3 study lockdown engine, distraction-free PDF reader, 20-day brutal habit builder, and router firewall script generator.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,368 @@
+package com.example.service
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import com.example.MainActivity
+import com.example.R
+import com.example.audio.SoundEngine
+import com.example.data.CoraminDatabase
+import com.example.data.CoraminRepository
+import com.example.data.CycleMode
+import com.example.data.LockPhase
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.time.LocalTime
+import java.util.Locale
+
+data class ServiceLockdownSnapshot(
+    val isServiceRunning: Boolean = false,
+    val lockPhase: LockPhase = LockPhase.HARD_LOCK_57M,
+    val phaseRemainingSeconds: Int = 57 * 60,
+    val phaseTotalSeconds: Int = 57 * 60,
+    val sessionElapsedSeconds: Int = 0,
+    val todayStudySeconds: Long = 960L,
+    val backgroundProtectedSeconds: Long = 0L,
+    val isInAppForeground: Boolean = true,
+    val backgroundGuardAutoSiren: Boolean = true
+)
+
+class LockdownForegroundService : Service() {
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var tickerJob: Job? = null
+    private lateinit var repository: CoraminRepository
+
+    override fun onCreate() {
+        super.onCreate()
+        val db = CoraminDatabase.getInstance(applicationContext)
+        repository = CoraminRepository(applicationContext, db.coraminDao())
+        createNotificationChannel()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP_SERVICE -> {
+                stopLockdownService()
+                return START_NOT_STICKY
+            }
+            ACTION_TRIGGER_3M_BREAK -> {
+                SoundEngine.playBreakUnlockedChime()
+                _serviceState.update {
+                    it.copy(
+                        lockPhase = LockPhase.FREE_WINDOW_3M,
+                        phaseRemainingSeconds = 180,
+                        phaseTotalSeconds = 180
+                    )
+                }
+            }
+            ACTION_SLAM_57M_LOCK -> {
+                SoundEngine.playLockSlamAlert()
+                _serviceState.update {
+                    it.copy(
+                        lockPhase = LockPhase.HARD_LOCK_57M,
+                        phaseRemainingSeconds = 57 * 60,
+                        phaseTotalSeconds = 57 * 60
+                    )
+                }
+            }
+            else -> {
+                startInForegroundWithNotification()
+                startBackgroundEngineLoop()
+            }
+        }
+        return START_STICKY
+    }
+
+    private fun startInForegroundWithNotification() {
+        val cfg = repository.loadConfig()
+        _serviceState.update {
+            it.copy(
+                isServiceRunning = true,
+                todayStudySeconds = cfg.todayActiveReadingSeconds
+            )
+        }
+        val notification = buildPersistentNotification(
+            phase = _serviceState.value.lockPhase,
+            remainingSeconds = _serviceState.value.phaseRemainingSeconds,
+            totalSeconds = _serviceState.value.phaseTotalSeconds,
+            todayStudyMinutes = (cfg.todayActiveReadingSeconds / 60L).toInt(),
+            mainFocus = cfg.mainFocus
+        )
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        } catch (_: Throwable) {
+            // In unit test or restricted background context, continue updating state flow
+        }
+    }
+
+    private fun startBackgroundEngineLoop() {
+        if (tickerJob?.isActive == true) return
+        tickerJob = serviceScope.launch {
+            while (isActive) {
+                delay(1000L)
+                val cfg = repository.loadConfig()
+                val cur = _serviceState.value
+
+                val now = LocalTime.now()
+                val nextPhase: LockPhase
+                val nextRem: Int
+                val nextTot: Int
+                var nextElapsed = cur.sessionElapsedSeconds
+
+                when (cfg.cycleMode) {
+                    CycleMode.CLOCK_ALIGNED -> {
+                        val breakStartSec = cfg.clockBreakStartMinute.coerceIn(50, 59) * 60
+                        val secIntoHour = now.minute * 60 + now.second
+                        if (secIntoHour < breakStartSec) {
+                            nextPhase = LockPhase.HARD_LOCK_57M
+                            nextRem = breakStartSec - secIntoHour
+                            nextTot = breakStartSec
+                        } else {
+                            nextPhase = LockPhase.FREE_WINDOW_3M
+                            nextRem = 3600 - secIntoHour
+                            nextTot = (3600 - breakStartSec).coerceAtLeast(60)
+                        }
+                    }
+                    CycleMode.SESSION_57_3 -> {
+                        val lockSec = cfg.sessionLockMinutes.coerceIn(45, 59) * 60
+                        val breakSec = cfg.sessionBreakMinutes.coerceIn(1, 15) * 60
+                        val totalCycle = lockSec + breakSec
+                        nextElapsed = (cur.sessionElapsedSeconds + 1) % totalCycle
+                        if (nextElapsed < lockSec) {
+                            nextPhase = LockPhase.HARD_LOCK_57M
+                            nextRem = lockSec - nextElapsed
+                            nextTot = lockSec
+                        } else {
+                            nextPhase = LockPhase.FREE_WINDOW_3M
+                            nextRem = totalCycle - nextElapsed
+                            nextTot = breakSec
+                        }
+                    }
+                }
+
+                val newBgProtected = if (!cur.isInAppForeground) {
+                    cur.backgroundProtectedSeconds + 1
+                } else {
+                    cur.backgroundProtectedSeconds
+                }
+
+                _serviceState.update {
+                    it.copy(
+                        isServiceRunning = true,
+                        lockPhase = nextPhase,
+                        phaseRemainingSeconds = nextRem,
+                        phaseTotalSeconds = nextTot,
+                        sessionElapsedSeconds = nextElapsed,
+                        todayStudySeconds = cfg.todayActiveReadingSeconds,
+                        backgroundProtectedSeconds = newBgProtected
+                    )
+                }
+
+                updatePersistentNotification(
+                    phase = nextPhase,
+                    remainingSeconds = nextRem,
+                    totalSeconds = nextTot,
+                    todayStudyMinutes = (cfg.todayActiveReadingSeconds / 60L).toInt(),
+                    mainFocus = cfg.mainFocus
+                )
+            }
+        }
+    }
+
+    private fun updatePersistentNotification(
+        phase: LockPhase,
+        remainingSeconds: Int,
+        totalSeconds: Int,
+        todayStudyMinutes: Int,
+        mainFocus: String
+    ) {
+        try {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            val notification = buildPersistentNotification(
+                phase = phase,
+                remainingSeconds = remainingSeconds,
+                totalSeconds = totalSeconds,
+                todayStudyMinutes = todayStudyMinutes,
+                mainFocus = mainFocus
+            )
+            nm.notify(NOTIFICATION_ID, notification)
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun buildPersistentNotification(
+        phase: LockPhase,
+        remainingSeconds: Int,
+        totalSeconds: Int,
+        todayStudyMinutes: Int,
+        mainFocus: String
+    ): Notification {
+        val openAppIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingOpen = PendingIntent.getActivity(
+            this,
+            0,
+            openAppIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val stopIntent = Intent(this, LockdownForegroundService::class.java).apply {
+            action = ACTION_STOP_SERVICE
+        }
+        val pendingStop = PendingIntent.getService(
+            this,
+            1,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val minLeft = remainingSeconds / 60
+        val secLeft = remainingSeconds % 60
+        val timeFormatted = String.format(Locale.US, "%02d:%02d", minLeft, secLeft)
+
+        val title = when (phase) {
+            LockPhase.HARD_LOCK_57M -> "🔒 57m Focus Lock Active • $timeFormatted left"
+            LockPhase.FREE_WINDOW_3M -> "🌿 3m Micro-Break Unlocked • ${remainingSeconds}s left"
+            LockPhase.OUTSIDE_STUDY_HOURS -> "⚡ Coramin Lockdown Standby"
+        }
+
+        val noZeroStatus = if (todayStudyMinutes >= 15) "No Zero Day: Cleared ✅" else "No Zero Day: ${todayStudyMinutes}/15m"
+        val body = "$noZeroStatus • Today: ${todayStudyMinutes}m • Focus: $mainFocus"
+        val elapsed = (totalSeconds - remainingSeconds).coerceAtLeast(0)
+
+        val prefs = getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
+        val isStrictLocked = prefs.getBoolean(CoraminFocusAccessibilityService.KEY_STRICT_MODE, true) &&
+            phase == LockPhase.HARD_LOCK_57M
+
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setProgress(totalSeconds.coerceAtLeast(1), elapsed, false)
+            .setContentIntent(pendingOpen)
+            .addAction(
+                android.R.drawable.ic_lock_idle_lock,
+                "Open Study OS",
+                pendingOpen
+            )
+
+        if (!isStrictLocked) {
+            builder.addAction(
+                android.R.drawable.ic_menu_close_clear_cancel,
+                "Pause Guard",
+                pendingStop
+            )
+        }
+
+        return builder.build()
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "Coramin 57/3 Persistent Study Guard",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "Tracks 57/3 study lockdown progress and keeps the focus engine active in the background."
+                setShowBadge(false)
+            }
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            nm?.createNotificationChannel(channel)
+        }
+    }
+
+    private fun stopLockdownService() {
+        tickerJob?.cancel()
+        _serviceState.update { it.copy(isServiceRunning = false) }
+        try {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } catch (_: Throwable) {
+        }
+        stopSelf()
+    }
+
+    override fun onDestroy() {
+        tickerJob?.cancel()
+        serviceScope.cancel()
+        _serviceState.update { it.copy(isServiceRunning = false) }
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    companion object {
+        const val CHANNEL_ID = "coramin_57_3_lockdown_channel"
+        const val NOTIFICATION_ID = 5703
+        const val ACTION_START_SERVICE = "com.example.service.START_LOCKDOWN_SERVICE"
+        const val ACTION_STOP_SERVICE = "com.example.service.STOP_LOCKDOWN_SERVICE"
+        const val ACTION_TRIGGER_3M_BREAK = "com.example.service.TRIGGER_3M_BREAK"
+        const val ACTION_SLAM_57M_LOCK = "com.example.service.SLAM_57M_LOCK"
+
+        private val _serviceState = MutableStateFlow(ServiceLockdownSnapshot())
+        val serviceState: StateFlow<ServiceLockdownSnapshot> = _serviceState.asStateFlow()
+
+        fun notifyAppForegroundChanged(inForeground: Boolean) {
+            _serviceState.update { it.copy(isInAppForeground = inForeground) }
+        }
+
+        fun startService(context: Context) {
+            _serviceState.update { it.copy(isServiceRunning = true) }
+            try {
+                val intent = Intent(context, LockdownForegroundService::class.java).apply {
+                    action = ACTION_START_SERVICE
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
+            } catch (_: Throwable) {
+            }
+        }
+
+        fun stopService(context: Context) {
+            _serviceState.update { it.copy(isServiceRunning = false) }
+            try {
+                val intent = Intent(context, LockdownForegroundService::class.java).apply {
+                    action = ACTION_STOP_SERVICE
+                }
+                context.stopService(intent)
+            } catch (_: Throwable) {
+            }
+        }
+    }
+}

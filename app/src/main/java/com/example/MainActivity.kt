@@ -1,0 +1,445 @@
+package com.example
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Analytics
+import androidx.compose.material.icons.filled.FactCheck
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Router
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.audio.SoundEngine
+import com.example.data.CoraminDatabase
+import com.example.data.CoraminRepository
+import com.example.data.MainTab
+import com.example.service.LockdownForegroundService
+import com.example.ui.components.BrutalResetAlertDialog
+import com.example.ui.components.FocusViolationSirenDialog
+import com.example.ui.components.FreeWindowCountdownBanner
+import com.example.ui.components.ScreenTimeGuiltOverlay
+import com.example.ui.components.StatusBannersBar
+import com.example.ui.components.TopPressureCommandBar
+import com.example.ui.screens.AccountabilityScreen
+import com.example.ui.screens.AnalyticsHabitMonitorScreen
+import com.example.ui.screens.HabitBuilderScreen
+import com.example.ui.screens.PdfReaderScreen
+import com.example.ui.screens.RouterConfigScreen
+import com.example.ui.theme.BorderHairline
+import com.example.ui.theme.BunkerSurface
+import com.example.ui.theme.ElevatedBunker
+import com.example.ui.theme.FreeCyan
+import com.example.ui.theme.LockdownRed
+import com.example.ui.theme.MyApplicationTheme
+import com.example.ui.theme.ObsidianBlack
+import com.example.ui.theme.SteelSlate
+import com.example.viewmodel.CoraminViewModel
+import com.example.widget.CoraminGlanceAppWidget
+import com.example.widget.EXTRA_QUICK_LAUNCH_57_3_TIMER
+import java.time.LocalDate
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        val database = CoraminDatabase.getInstance(applicationContext)
+        val repository = CoraminRepository(applicationContext, database.coraminDao())
+        val quickLaunch57_3FromWidget = intent?.getBooleanExtra(EXTRA_QUICK_LAUNCH_57_3_TIMER, false) == true
+
+        setContent {
+            val viewModel: CoraminViewModel = viewModel(
+                factory = CoraminViewModel.provideFactory(applicationContext, repository)
+            )
+            LaunchedEffect(quickLaunch57_3FromWidget) {
+                if (quickLaunch57_3FromWidget) {
+                    viewModel.triggerImmediateAutoReLockSlam()
+                    viewModel.selectTab(MainTab.PDF_READER)
+                    intent?.removeExtra(EXTRA_QUICK_LAUNCH_57_3_TIMER)
+                }
+            }
+            CoraminHardcoreOsApp(viewModel = viewModel)
+        }
+    }
+}
+
+@Composable
+fun CoraminHardcoreOsApp(viewModel: CoraminViewModel) {
+    val context = LocalContext.current
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val books by viewModel.books.collectAsStateWithLifecycle()
+    val habits by viewModel.habits.collectAsStateWithLifecycle()
+    val microTasks by viewModel.microTasks.collectAsStateWithLifecycle()
+    val proofLogs by viewModel.proofLogs.collectAsStateWithLifecycle()
+    val violations by viewModel.violations.collectAsStateWithLifecycle()
+    val weeklyTelemetry by viewModel.weeklyTelemetry.collectAsStateWithLifecycle()
+    val serviceSnapshot by LockdownForegroundService.serviceState.collectAsStateWithLifecycle()
+    val isFocusAmbiencePlaying by SoundEngine.isFocusAmbiencePlaying.collectAsStateWithLifecycle()
+
+    // Keep Glance Home Screen Widget automatically synced with 20-day habit streaks & reading timer
+    LaunchedEffect(habits, uiState.config.todayActiveReadingSeconds / 60L) {
+        CoraminGlanceAppWidget.refreshAllWidgets(context)
+    }
+
+    // Request POST_NOTIFICATIONS on Android 13+ and start the Persistent Lockdown Foreground Service
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        LockdownForegroundService.startService(context)
+    }
+
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (granted) {
+                LockdownForegroundService.startService(context)
+            } else {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                LockdownForegroundService.startService(context)
+            }
+        } else {
+            LockdownForegroundService.startService(context)
+        }
+    }
+
+    val toggleForegroundService: () -> Unit = {
+        if (serviceSnapshot.isServiceRunning) {
+            LockdownForegroundService.stopService(context)
+        } else {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) != PackageManager.PERMISSION_GRANTED
+            ) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            LockdownForegroundService.startService(context)
+        }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    // Tab-Switch / App-Background Siren Alarm Observer + Foreground Service Notification Sync
+    DisposableEffect(lifecycleOwner, uiState.is57mHardLockActive) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                LockdownForegroundService.notifyAppForegroundChanged(false)
+                if (uiState.is57mHardLockActive) {
+                    viewModel.onUserLeftTabDuringLock(
+                        "Left Coramin Hardcore OS during active 57-minute lock phase (Foreground Service continuing lockdown tracking in background)."
+                    )
+                }
+            } else if (event == Lifecycle.Event.ON_RESUME) {
+                LockdownForegroundService.notifyAppForegroundChanged(true)
+                viewModel.inspectDeviceNetworkState()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    // BackHandler for custom tab navigation back to PDF Reader
+    if (uiState.selectedTab != MainTab.PDF_READER) {
+        BackHandler {
+            viewModel.selectTab(MainTab.PDF_READER)
+        }
+    }
+
+    val todayEpoch = LocalDate.now().toEpochDay()
+    val completedHabitsToday = habits.count { it.lastCompletedEpochDay == todayEpoch }
+    val completedTasksToday = microTasks.count { it.isCompletedToday }
+    val isNoZeroDayCleared = (completedHabitsToday + completedTasksToday) >= 1 ||
+        uiState.config.todayActiveReadingSeconds >= 900L
+
+    val peerMessage = viewModel.peerMessages[uiState.peerTickerIndex % viewModel.peerMessages.size]
+    val selectedBook = books.firstOrNull { it.id == uiState.selectedBookId } ?: books.firstOrNull()
+
+    MyApplicationTheme(isFreeWindowActive = uiState.is3mFreeWindowActive) {
+        Scaffold(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(ObsidianBlack),
+            contentWindowInsets = WindowInsets.safeDrawing,
+            topBar = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    TopPressureCommandBar(
+                        uiState = uiState,
+                        isNoZeroDayCleared = isNoZeroDayCleared,
+                        isForegroundServiceRunning = serviceSnapshot.isServiceRunning,
+                        isFocusAmbiencePlaying = isFocusAmbiencePlaying,
+                        peerMessage = peerMessage,
+                        onUpdateMainFocus = viewModel::updateMainFocus,
+                        onToggleCycleMode = viewModel::toggleCycleMode,
+                        onSelectCycleMode = viewModel::setCycleMode,
+                        onUpdateCycleParameters = viewModel::updateCycleEngineParameters,
+                        onResetContinuousSession = viewModel::resetContinuousSession,
+                        onToggleForegroundService = toggleForegroundService,
+                        onToggleFocusAmbience = { SoundEngine.toggleFocusAmbience() },
+                        onToggleRouterConnected = viewModel::toggleHomeRouterConnectionState,
+                        onToggleStrictNavBlock = viewModel::toggleStrictNavHardBlock,
+                        onToggleAudioSiren = viewModel::toggleAudioSiren,
+                        onTest3MinFreeWindow = viewModel::triggerTest3MinFreeWindow,
+                        onTestAutoReLockSlam = viewModel::triggerImmediateAutoReLockSlam,
+                        onTestTabSwitchSiren = {
+                            viewModel.onUserLeftTabDuringLock(
+                                "Simulated Tab-Switch Breach during 57-Minute Hard Lock"
+                            )
+                        },
+                        onTestGuiltOverlay = viewModel::triggerTestGuiltOverlay
+                    )
+
+                    if (uiState.is3mFreeWindowActive) {
+                        FreeWindowCountdownBanner(
+                            remainingSeconds = uiState.phaseRemainingSeconds,
+                            onSlamLockEarly = viewModel::triggerImmediateAutoReLockSlam,
+                            onFastForwardToLast5Seconds = { viewModel.triggerTest3MinFreeWindow(5) }
+                        )
+                    }
+
+                    StatusBannersBar(
+                        lockSlamMessage = uiState.lockSlamBannerMessage,
+                        blockedNavWarning = uiState.blockedNavigationWarning,
+                        onDismissNotifications = viewModel::recordUserStudyActivity,
+                        onUnlockStrictNav = viewModel::toggleStrictNavHardBlock
+                    )
+                }
+            },
+            bottomBar = {
+                NavigationBar(
+                    containerColor = BunkerSurface,
+                    tonalElevation = 8.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("bottom_navigation_bar")
+                ) {
+                    val tabs = listOf(
+                        Triple(MainTab.PDF_READER, Icons.Default.MenuBook, "nav_tab_pdf"),
+                        Triple(MainTab.HABIT_BUILDER, Icons.Default.LocalFireDepartment, "nav_tab_habits"),
+                        Triple(MainTab.ANALYTICS, Icons.Default.Analytics, "nav_tab_analytics"),
+                        Triple(MainTab.ACCOUNTABILITY_LOG, Icons.Default.FactCheck, "nav_tab_proof"),
+                        Triple(MainTab.ROUTER_CONFIG, Icons.Default.Router, "nav_tab_router")
+                    )
+
+                    tabs.forEach { (tab, icon, tag) ->
+                        val isSelected = uiState.selectedTab == tab
+                        val isRestrictedBy57mLock = uiState.is57mHardLockActive &&
+                            uiState.config.strictNavHardBlock &&
+                            tab.lockedDuring57m
+
+                        NavigationBarItem(
+                            selected = isSelected,
+                            onClick = { viewModel.selectTab(tab) },
+                            icon = {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = tab.title
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = if (isRestrictedBy57mLock) "🔒 ${tab.title}" else tab.title,
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = FreeCyan,
+                                selectedTextColor = FreeCyan,
+                                indicatorColor = FreeCyan.copy(alpha = 0.16f),
+                                unselectedIconColor = if (isRestrictedBy57mLock) LockdownRed.copy(alpha = 0.55f) else SteelSlate,
+                                unselectedTextColor = if (isRestrictedBy57mLock) LockdownRed.copy(alpha = 0.55f) else SteelSlate
+                            ),
+                            modifier = Modifier.testTag(tag)
+                        )
+                    }
+                }
+            }
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                when (uiState.selectedTab) {
+                    MainTab.PDF_READER -> {
+                        PdfReaderScreen(
+                            books = books,
+                            selectedBook = selectedBook,
+                            renderedBitmap = uiState.renderedPdfBitmap,
+                            isRendering = uiState.isRenderingPdf,
+                            is57mLockActive = uiState.is57mHardLockActive,
+                            todayActiveReadingSeconds = uiState.config.todayActiveReadingSeconds,
+                            microTasks = microTasks,
+                            onSelectBook = viewModel::selectBook,
+                            onImportPdfUri = viewModel::importLocalPdf,
+                            onPrevPage = { viewModel.navigatePdfPage(-1) },
+                            onNextPage = { viewModel.navigatePdfPage(1) },
+                            onJumpToPage = viewModel::jumpToPdfPage,
+                            onZoomIn = { viewModel.adjustPdfZoom(20) },
+                            onZoomOut = { viewModel.adjustPdfZoom(-20) },
+                            onToggleMicroTask = viewModel::toggleMicroTask,
+                            onAddMicroTask = viewModel::addMicroTask,
+                            onDeleteMicroTask = viewModel::deleteMicroTask
+                        )
+                    }
+
+                    MainTab.HABIT_BUILDER -> {
+                        HabitBuilderScreen(
+                            habits = habits,
+                            todayReadingMinutes = (uiState.config.todayActiveReadingSeconds / 60L).toInt(),
+                            is57mLockActive = uiState.is57mHardLockActive,
+                            remainingCycleSeconds = uiState.phaseRemainingSeconds,
+                            onQuickStart57_3Timer = {
+                                viewModel.triggerImmediateAutoReLockSlam()
+                                viewModel.selectTab(MainTab.PDF_READER)
+                            },
+                            onCreateHabit = viewModel::createCustomHabit,
+                            onCheckInHabitToday = viewModel::checkInHabitToday,
+                            onToggleHabitDay = viewModel::toggleHabitDay,
+                            onSimulateMissedDayReset = viewModel::triggerBrutalHabitResetToDayZero,
+                            onDeleteHabit = viewModel::deleteHabit
+                        )
+                    }
+
+                    MainTab.ANALYTICS -> {
+                        AnalyticsHabitMonitorScreen(
+                            weeklyTelemetry = weeklyTelemetry,
+                            habits = habits,
+                            todayActiveReadingSeconds = uiState.config.todayActiveReadingSeconds,
+                            is57mLockActive = uiState.is57mHardLockActive,
+                            remainingCycleSeconds = uiState.phaseRemainingSeconds,
+                            onQuickStart57_3Timer = {
+                                viewModel.triggerImmediateAutoReLockSlam()
+                                viewModel.selectTab(MainTab.PDF_READER)
+                            },
+                            isForegroundServiceRunning = serviceSnapshot.isServiceRunning,
+                            backgroundProtectedSeconds = serviceSnapshot.backgroundProtectedSeconds,
+                            isFocusAmbiencePlaying = isFocusAmbiencePlaying,
+                            onToggleForegroundService = toggleForegroundService,
+                            onToggleFocusAmbience = { SoundEngine.toggleFocusAmbience() },
+                            onLogCompleted57mBlock = viewModel::logCompleted57MinStudyBlock,
+                            onCalibrateDayTelemetry = viewModel::updateSelectedDayTelemetry,
+                            onCheckInHabitToday = viewModel::checkInHabitToday,
+                            onSimulateMissedDayReset = viewModel::triggerBrutalHabitResetToDayZero,
+                            onNavigateToHabitBuilder = { viewModel.selectTab(MainTab.HABIT_BUILDER) }
+                        )
+                    }
+
+                    MainTab.ACCOUNTABILITY_LOG -> {
+                        AccountabilityScreen(
+                            todayReadingSeconds = uiState.config.todayActiveReadingSeconds,
+                            todayPagesTurned = uiState.config.todayPagesTurned,
+                            completedHabitsAndTasksToday = completedHabitsToday + completedTasksToday,
+                            isNoZeroDayCleared = isNoZeroDayCleared,
+                            proofLogs = proofLogs,
+                            violations = violations,
+                            onCommitProofLog = viewModel::commitDailyProofLog,
+                            onSimulateTabViolation = {
+                                viewModel.onUserLeftTabDuringLock(
+                                    "Simulated Tab-Switch Breach during 57-Minute Hard Lock"
+                                )
+                            },
+                            onSimulateGuiltOverlay = viewModel::triggerTestGuiltOverlay
+                        )
+                    }
+
+                    MainTab.ROUTER_CONFIG -> {
+                        RouterConfigScreen(
+                            config = uiState.config,
+                            lockPhase = uiState.lockPhase,
+                            phaseRemainingSeconds = uiState.phaseRemainingSeconds,
+                            sessionElapsedSeconds = uiState.sessionElapsedSeconds,
+                            onSelectCycleMode = viewModel::setCycleMode,
+                            onUpdateCycleParameters = viewModel::updateCycleEngineParameters,
+                            onResetContinuousSession = viewModel::resetContinuousSession,
+                            onTrigger3MinFreeBreakNow = { viewModel.triggerTest3MinFreeWindow(180) },
+                            onSlam57mLockNow = viewModel::triggerImmediateAutoReLockSlam,
+                            onSaveConfig = viewModel::updateRouterAndStudySettings
+                        )
+                    }
+                }
+
+                // Persistent Floating Quick Capture Note-Taking Overlay (Lockdown-Safe)
+                com.example.ui.components.QuickCaptureFloatingOverlay(
+                    currentBookTitle = selectedBook?.title,
+                    currentBookPage = selectedBook?.currentPage ?: 0,
+                    currentBookTotalPages = selectedBook?.totalPages ?: 1,
+                    is57mLockActive = uiState.is57mHardLockActive,
+                    remainingCycleSeconds = uiState.phaseRemainingSeconds,
+                    onAddMicroTask = viewModel::addMicroTask,
+                    onSyncNoteToJournal = viewModel::commitDailyProofLog,
+                    onUserStudyActivity = viewModel::recordUserStudyActivity
+                )
+
+                // Screen-Time Guilt Overlay
+                if (uiState.isGuiltOverlayActive) {
+                    ScreenTimeGuiltOverlay(
+                        idleSeconds = uiState.secondsSinceLastInteraction,
+                        onResumeActiveStudy = {
+                            viewModel.navigatePdfPage(1)
+                            viewModel.recordUserStudyActivity()
+                        }
+                    )
+                }
+            }
+        }
+
+        // Tab-Switch Focus Violation Siren Modal
+        uiState.activeViolationAlert?.let { violation ->
+            FocusViolationSirenDialog(
+                violation = violation,
+                onAcknowledgeAndReturnToPdf = viewModel::dismissViolationAlert
+            )
+        }
+
+        // Brutal Habit Reset to Day 0 Modal
+        if (uiState.brutalResetAlertHabits.isNotEmpty()) {
+            BrutalResetAlertDialog(
+                resetHabitTitles = uiState.brutalResetAlertHabits,
+                onDismiss = viewModel::dismissBrutalResetAlert
+            )
+        }
+    }
+}
