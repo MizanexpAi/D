@@ -125,8 +125,18 @@ class LockdownForegroundService : Service() {
     private fun startBackgroundEngineLoop() {
         if (tickerJob?.isActive == true) return
         tickerJob = serviceScope.launch {
+            var halfSecondStep = 0
             while (isActive) {
-                delay(1000L)
+                delay(500L)
+                halfSecondStep++
+
+                // Fast 500ms OS App Blocker check (catches YouTube, TikTok, Instagram, Facebook immediately!)
+                runCatching {
+                    CoraminFocusAccessibilityService.checkAndInterceptForegroundApp(applicationContext)
+                }
+
+                if (halfSecondStep % 2 != 0) continue
+
                 val cfg = repository.loadConfig()
                 val cur = _serviceState.value
 

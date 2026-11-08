@@ -27,7 +27,7 @@ object PdfEngine {
 
     fun ensureStarterPdfsExist(context: Context): List<ImportedPdfInfo> {
         val booksDir = File(context.filesDir, "books").apply { mkdirs() }
-        val manualFile = File(booksDir, "Coramin_Hardcore_Protocol_Manual.pdf")
+        val manualFile = File(booksDir, "Academic_Formula_And_Study_Guide_v2.pdf")
         if (!manualFile.exists() || manualFile.length() == 0L) {
             generateHardcoreProtocolPdf(manualFile)
         }
@@ -37,12 +37,12 @@ object PdfEngine {
         }
         return listOf(
             ImportedPdfInfo(
-                title = "Coramin Hardcore Protocol Manual.pdf",
+                title = "Physics, Calculus & Core Formulas.pdf",
                 filePath = manualFile.absolutePath,
                 totalPages = getPageCount(manualFile.absolutePath).coerceAtLeast(8)
             ),
             ImportedPdfInfo(
-                title = "Deep Systems Architecture Vol. 1.pdf",
+                title = "Computer Science & Systems Notes.pdf",
                 filePath = systemsFile.absolutePath,
                 totalPages = getPageCount(systemsFile.absolutePath).coerceAtLeast(6)
             )
@@ -144,90 +144,78 @@ object PdfEngine {
         val doc = PdfDocument()
         val pagesContent = listOf(
             Triple(
-                "01 // THE 57/3 HOURLY LOCKDOWN DOCTRINE",
-                "ZERO COMPROMISE COGNITIVE ARCHITECTURE",
+                "CH 01 // CALCULUS & DIFFERENTIAL EQUATIONS",
+                "FUNDAMENTAL THEOREMS, DERIVATIVES & INTEGRALS",
                 listOf(
-                    "1. THE 57-MINUTE HARD LOCK PHASE:",
-                    "   During active Study Hours while bound to the Home Router,",
-                    "   all external entertainment vectors are 100% severed.",
-                    "   Your viewport is restricted strictly to this PDF Reader",
-                    "   and the 20-Day Tactical Habit Execution Matrix.",
+                    "1. FUNDAMENTAL THEOREM OF CALCULUS:",
+                    "   If F'(x) = f(x) on [a, b], then the definite integral",
+                    "   of f(x) dx from a to b equals F(b) - F(a).",
+                    "   • Chain Rule: d/dx [f(g(x))] = f'(g(x)) * g'(x)",
+                    "   • Integration by Parts: ∫ u dv = u*v - ∫ v du",
                     "",
-                    "2. THE 3-MINUTE MICRO-BREAK WINDOW (180 SECONDS):",
-                    "   Triggered either at XX:57 of every clock hour or after",
-                    "   57 minutes of uninterrupted study. Use these 180 seconds",
-                    "   exclusively for hydration, ocular decompression, and",
-                    "   postural reset. At 00:00, the Red Lockdown Gate slams",
-                    "   shut automatically and forces focus back to your text.",
+                    "2. TAYLOR & MACLAURIN SERIES EXPANSIONS:",
+                    "   • e^x = 1 + x + x^2/2! + x^3/3! + ... (for all x)",
+                    "   • sin(x) = x - x^3/3! + x^5/5! - x^7/7! + ...",
+                    "   • cos(x) = 1 - x^2/2! + x^4/4! - x^6/6! + ...",
+                    "   • ln(1+x) = x - x^2/2 + x^3/3 - x^4/4 + ... (|x| < 1)",
                     "",
-                    "3. TAB-SWITCH ALARM & INACTIVITY GUILT:",
-                    "   Leaving the terminal during a 57m Lock fires a dual-tone",
-                    "   siren and logs a permanent Focus Violation. Remaining",
-                    "   idle for 180s without turning a page or logging a task",
-                    "   triggers the Crimson Screen-Time Guilt Overlay."
+                    "3. SECOND-ORDER LINEAR DIFFERENTIAL EQUATIONS:",
+                    "   a*y'' + b*y' + c*y = 0  =>  Characteristic eq: ar^2 + br + c = 0",
+                    "   • Distinct real roots: y(x) = C1*e^(r1*x) + C2*e^(r2*x)",
+                    "   • Complex roots (α ± iβ): y(x) = e^(αx)[C1*cos(βx) + C2*sin(βx)]"
                 )
             ),
             Triple(
-                "02 // ACTIVE READING & RETENTION TELEMETRY",
-                "ELIMINATING PASSIVE PAGE SCANNING",
+                "CH 02 // CLASSICAL MECHANICS & KINEMATICS",
+                "NEWTONIAN DYNAMICS, WORK-ENERGY & ROTATION",
                 listOf(
-                    "1. ACTIVE READING TIMER MECHANICS:",
-                    "   Coramin OS only credits reading time when the PDF Reader",
-                    "   is actively open inside an enforced 57-minute lock cycle.",
-                    "   Accumulating 15 minutes of verified active reading",
-                    "   automatically clears your daily 'NO ZERO DAY' requirement.",
+                    "1. KINEMATIC EQUATIONS (CONSTANT ACCELERATION):",
+                    "   • v = v0 + a*t",
+                    "   • Δx = v0*t + (1/2)*a*t^2",
+                    "   • v^2 = v0^2 + 2*a*Δx",
                     "",
-                    "2. THE FEYNMAN RECONSTRUCTION LOOP:",
-                    "   At the bottom of every second page, pause for 20 seconds",
-                    "   and mentally reconstruct the primary theorem or argument",
-                    "   without looking at the paragraph. If recall fails, re-read",
-                    "   immediately before advancing the page counter.",
+                    "2. CONSERVATION OF ENERGY & MOMENTUM:",
+                    "   • Work-Kinetic Energy Theorem: W_net = ΔK = (1/2)mv_f^2 - (1/2)mv_i^2",
+                    "   • Linear Momentum: p = m*v,  F_net = dp/dt",
+                    "   • Elastic Collision: Both momentum (Σp) and kinetic energy (ΣK)",
+                    "     are strictly conserved.",
                     "",
-                    "3. AUTO-BOOKMARK PERSISTENCE:",
-                    "   Every page transition and zoom adjustment is committed",
-                    "   instantly to local non-volatile storage so you resume",
-                    "   at the exact coordinate when the next 57m cycle starts."
+                    "3. ROTATIONAL DYNAMICS & ANGULAR MOMENTUM:",
+                    "   • Torque: τ = r × F = I * α",
+                    "   • Rotational Kinetic Energy: K_rot = (1/2) * I * ω^2",
+                    "   • Angular Momentum: L = I * ω = r × p"
                 )
             ),
             Triple(
-                "03 // THE 20-DAY BRUTAL HABIT PROTOCOL",
-                "PHASED CONDITIONING & INSTANT ZERO RESET",
+                "CH 03 // ELECTROMAGNETISM & MAXWELL'S EQUATIONS",
+                "ELECTROSTATICS, MAGNETOSTATICS & INDUCTION",
                 listOf(
-                    "1. WHY 20 CONSECUTIVE DAYS:",
-                    "   Habit neural myelination requires relentless daily",
-                    "   repetition under structured escalation:",
-                    "   • DAYS 01–05 [FOUNDATION]: Establish baseline ritual.",
-                    "   • DAYS 06–14 [INTENSITY]: Double cognitive load & output.",
-                    "   • DAYS 15–20 [MASTERY]: Unassisted peak execution.",
+                    "1. MAXWELL'S FOUR FUNDAMENTAL EQUATIONS:",
+                    "   • Gauss's Law (E): ∮ E · dA = Q_enc / ε0",
+                    "   • Gauss's Law (B): ∮ B · dA = 0 (no magnetic monopoles)",
+                    "   • Faraday's Law:   ∮ E · dl = -dΦ_B / dt",
+                    "   • Ampere-Maxwell:  ∮ B · dl = μ0*I_enc + μ0*ε0*(dΦ_E / dt)",
                     "",
-                    "2. THE BRUTAL RESET RULE (DAY 0 PENALTY):",
-                    "   There are no 'streak freezes' or partial credits in",
-                    "   Coramin Hardcore OS. Missing a single calendar day",
-                    "   wipes your current streak strictly back to Day 0 and",
-                    "   increments your permanent Reset Penalty counter.",
-                    "",
-                    "3. NO ZERO DAY BADGE:",
-                    "   The top command bar remains Neon Red until you complete",
-                    "   at least 1 habit/goal micro-task OR log 15 minutes of",
-                    "   active PDF study today."
+                    "2. CIRCUIT ANALYSIS & CAPACITANCE:",
+                    "   • Ohm's Law & Power: V = I*R,  P = V*I = I^2*R = V^2/R",
+                    "   • Energy in Capacitor: U_C = (1/2)*C*V^2 = Q^2 / (2C)",
+                    "   • Energy in Inductor:  U_L = (1/2)*L*I^2",
+                    "   • RC Time Constant: τ = R*C,  q(t) = Q_max * (1 - e^(-t/RC))"
                 )
             ),
             Triple(
-                "04 // ROUTER & ANDROID HARD-BLOCK ENFORCEMENT",
-                "NETWORK-LEVEL & DEVICE-LEVEL ISOLATION",
+                "CH 04 // THERMODYNAMICS & STATISTICAL PHYSICS",
+                "LAWS OF THERMODYNAMICS, ENTROPY & GAS KINETICS",
                 listOf(
-                    "1. HOME ROUTER FIREWALL CRON (57M DROP / 3M ACCEPT):",
-                    "   Software willpower fails when fatigue sets in. By",
-                    "   binding Coramin OS to your Home Router SSID and gateway",
-                    "   IP, you can deploy the generated iptables cron script",
-                    "   directly onto OpenWrt/Linux routers to drop packets to",
-                    "   blacklisted domains from minute 00 to 56 of every hour.",
+                    "1. IDEAL GAS LAW & KINETIC THEORY:",
+                    "   • P*V = n*R*T = N*k_B*T",
+                    "   • Root-Mean-Square Speed: v_rms = sqrt(3*R*T / M)",
+                    "   • Internal Energy: U = (f/2)*n*R*T (f = degrees of freedom)",
                     "",
-                    "2. MACRODROID & TASKER AUTOMATION SCRIPTS:",
-                    "   Pair the on-device script generator with MacroDroid or",
-                    "   Tasker to poll foreground package names every 2 seconds",
-                    "   during Study Hours and immediately force-return to",
-                    "   Coramin OS if a blacklisted social or video app opens."
+                    "2. FIRST & SECOND LAWS OF THERMODYNAMICS:",
+                    "   • First Law: ΔU = Q - W (where W = ∫ P dV)",
+                    "   • Entropy Change: ΔS = ∫ dQ_rev / T >= 0 (isolated system)",
+                    "   • Carnot Engine Efficiency: η_max = 1 - (T_cold / T_hot)"
                 )
             ),
             Triple(
@@ -483,7 +471,7 @@ object PdfEngine {
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         }
         canvas.drawText(
-            "CORAMIN HARDCORE OS // $bookCode // PAGE $pageNumber OF $totalPages",
+            "ACADEMIC STUDY REFERENCE // $bookCode // PAGE $pageNumber OF $totalPages",
             44f,
             52f,
             metaPaint
@@ -521,7 +509,7 @@ object PdfEngine {
             y += if (line.isEmpty()) 18f else 28f
         }
 
-        // Bottom tactical callout box
+        // Bottom study summary box
         val boxPaint = Paint().apply {
             color = Color.rgb(235, 238, 244)
             style = Paint.Style.FILL
@@ -535,7 +523,7 @@ object PdfEngine {
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         }
         canvas.drawText(
-            "ACTIVE STUDY VERIFICATION CHECKPOINT [PAGE 0$pageNumber]",
+            "KEY REVISION CHECKPOINT [PAGE 0$pageNumber]",
             58f,
             724f,
             footerTitlePaint
@@ -546,13 +534,13 @@ object PdfEngine {
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
         }
         canvas.drawText(
-            "• Keep reading during the 57m Lock to increment your Active Reading Timer.",
+            "• Tap 'Import PDF' at the top right to open any textbook or PDF from your phone.",
             58f,
             746f,
             footerTextPaint
         )
         canvas.drawText(
-            "• Turn pages or log micro-tasks within 180s to prevent Guilt Overlay activation.",
+            "• Use the Quick Note button to save formulas, bookmarks, and revision points.",
             58f,
             766f,
             footerTextPaint

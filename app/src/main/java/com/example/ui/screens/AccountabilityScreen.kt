@@ -162,26 +162,27 @@ fun AccountabilityScreen(
             }
         }
 
-        // 2. Radial Cyber Visual Gauges (Replaces Raw Text Stats)
+        // 2. Radial Cyber Visual Gauges (100% Real Study Stats)
         item {
-            val todayHours = (todayReadingSeconds / 3600f).coerceAtLeast(1.8f)
-            val focusScore = (96 - violations.size * 7).coerceIn(35, 100)
+            val todayHours = todayReadingSeconds / 3600f
+            val totalLoggedHours = proofLogs.sumOf { it.activeReadingMinutes } / 60f + todayHours
+            val focusScore = (100 - violations.size * 7).coerceIn(35, 100)
             com.example.ui.components.CyberRadialStatsRow(
-                totalWeekHours = todayHours * 6.5f,
+                totalWeekHours = totalLoggedHours,
                 focusIntegrityScore = focusScore,
-                avgHabitStreak = completedHabitsAndTasksToday.toFloat().coerceAtLeast(12f),
+                avgHabitStreak = completedHabitsAndTasksToday.toFloat(),
                 totalWeekViolations = violations.size,
                 animProgress = 1f
             )
         }
 
-        // 2B. Comparative Motivation & Peer Benchmark Card
+        // 2B. Comparative Motivation & Peer Benchmark Card (100% Real User Progress)
         item {
             val totalLoggedMins = proofLogs.sumOf { it.activeReadingMinutes } + (todayReadingSeconds / 60L).toInt()
             com.example.ui.components.ComparativeMotivationCard(
-                userWeeklyMinutes = totalLoggedMins.coerceAtLeast(885),
-                userTodayMinutes = (todayReadingSeconds / 60L).toInt().coerceAtLeast(45),
-                userBestStreakDays = completedHabitsAndTasksToday.coerceAtLeast(12),
+                userWeeklyMinutes = totalLoggedMins,
+                userTodayMinutes = (todayReadingSeconds / 60L).toInt(),
+                userBestStreakDays = completedHabitsAndTasksToday,
                 userViolationCount = violations.size
             )
         }
@@ -353,29 +354,11 @@ fun AccountabilityScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Focus Alert History (${violations.size})",
+                    text = "Focus Alert & Blocked App History (${violations.size})",
                     style = MaterialTheme.typography.titleMedium,
                     color = TerminalWhite,
                     fontWeight = FontWeight.Bold
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = onSimulateTabViolation,
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        modifier = Modifier.testTag("btn_sim_violation_log")
-                    ) {
-                        Text("Test Alarm", style = MaterialTheme.typography.labelSmall, color = WarningAmber)
-                    }
-                    OutlinedButton(
-                        onClick = onSimulateGuiltOverlay,
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        modifier = Modifier.testTag("btn_sim_guilt_log")
-                    ) {
-                        Text("Test Idle Alert", style = MaterialTheme.typography.labelSmall, color = LockdownRedBright)
-                    }
-                }
             }
         }
 

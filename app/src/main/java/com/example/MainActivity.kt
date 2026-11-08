@@ -76,6 +76,8 @@ import com.example.widget.EXTRA_QUICK_LAUNCH_57_3_TIMER
 import java.time.LocalDate
 
 class MainActivity : ComponentActivity() {
+    private val interceptedAppState = androidx.compose.runtime.mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -83,11 +85,13 @@ class MainActivity : ComponentActivity() {
         val database = CoraminDatabase.getInstance(applicationContext)
         val repository = CoraminRepository(applicationContext, database.coraminDao())
         val quickLaunch57_3FromWidget = intent?.getBooleanExtra(EXTRA_QUICK_LAUNCH_57_3_TIMER, false) == true
+        handleInterceptIntent(intent)
 
         setContent {
             val viewModel: CoraminViewModel = viewModel(
                 factory = CoraminViewModel.provideFactory(applicationContext, repository)
             )
+            val interceptedLabel by interceptedAppState
             LaunchedEffect(quickLaunch57_3FromWidget) {
                 if (quickLaunch57_3FromWidget) {
                     viewModel.triggerImmediateAutoReLockSlam()
@@ -95,13 +99,37 @@ class MainActivity : ComponentActivity() {
                     intent?.removeExtra(EXTRA_QUICK_LAUNCH_57_3_TIMER)
                 }
             }
-            CoraminHardcoreOsApp(viewModel = viewModel)
+            CoraminHardcoreOsApp(
+                viewModel = viewModel,
+                interceptedAppName = interceptedLabel,
+                onDismissInterceptDialog = { interceptedAppState.value = null }
+            )
+        }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleInterceptIntent(intent)
+    }
+
+    private fun handleInterceptIntent(intent: android.content.Intent?) {
+        val pkg = intent?.getStringExtra(com.example.service.CoraminFocusAccessibilityService.EXTRA_INTERCEPTED_PACKAGE)
+        val label = intent?.getStringExtra(com.example.service.CoraminFocusAccessibilityService.EXTRA_INTERCEPTED_LABEL)
+        if (!pkg.isNullOrBlank()) {
+            interceptedAppState.value = label ?: com.example.service.CoraminFocusAccessibilityService.friendlyAppName(pkg)
+            intent.removeExtra(com.example.service.CoraminFocusAccessibilityService.EXTRA_INTERCEPTED_PACKAGE)
+            intent.removeExtra(com.example.service.CoraminFocusAccessibilityService.EXTRA_INTERCEPTED_LABEL)
         }
     }
 }
 
 @Composable
-fun CoraminHardcoreOsApp(viewModel: CoraminViewModel) {
+fun CoraminHardcoreOsApp(
+    viewModel: CoraminViewModel,
+    interceptedAppName: String? = null,
+    onDismissInterceptDialog: () -> Unit = {}
+) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val books by viewModel.books.collectAsStateWithLifecycle()
@@ -160,16 +188,11 @@ fun CoraminHardcoreOsApp(viewModel: CoraminViewModel) {
 
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    // Tab-Switch / App-Background Siren Alarm Observer + Foreground Service Notification Sync
-    DisposableEffect(lifecycleOwner, uiState.is57mHardLockActive) {
+    // Sync Foreground Service state cleanly WITHOUT blasting a siren just for going to the Home screen!
+    DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) {
                 LockdownForegroundService.notifyAppForegroundChanged(false)
-                if (uiState.is57mHardLockActive) {
-                    viewModel.onUserLeftTabDuringLock(
-                        "Left Coramin Hardcore OS during active 57-minute lock phase (Foreground Service continuing lockdown tracking in background)."
-                    )
-                }
             } else if (event == Lifecycle.Event.ON_RESUME) {
                 LockdownForegroundService.notifyAppForegroundChanged(true)
                 viewModel.inspectDeviceNetworkState()
@@ -439,6 +462,42 @@ fun CoraminHardcoreOsApp(viewModel: CoraminViewModel) {
             BrutalResetAlertDialog(
                 resetHabitTitles = uiState.brutalResetAlertHabits,
                 onDismiss = viewModel::dismissBrutalResetAlert
+            )
+        }
+
+        // Real-Time OS App Blocker Intercept Modal (Shows when YouTube / TikTok / Instagram / Facebook is blocked)
+        if (interceptedAppName != null) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = onDismissInterceptDialog,
+                containerColor = BunkerSurface,
+                title = {
+                    Text(
+                        text = "🛡️ $interceptedAppName Blocked!",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = LockdownRed
+                    )
+                },
+                text = {
+                    Text(
+                        text = "Coramin Focus Shield blocked $interceptedAppName because your 57-minute Focus Session or Study Schedule is active. Stay focused on your study goal!",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = com.example.ui.theme.TerminalWhite
+                    )
+                },
+                confirmButton = {
+                    androidx.compose.material3.Button(
+                        onClick = {
+                            onDismissInterceptDialog()
+                            viewModel.selectTab(MainTab.PDF_READER)
+                        },
+                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                            containerColor = com.example.ui.theme.FreeGreen,
+                            contentColor = ObsidianBlack
+                        )
+                    ) {
+                        Text("Return to Study")
+                    }
+                }
             )
         }
     }

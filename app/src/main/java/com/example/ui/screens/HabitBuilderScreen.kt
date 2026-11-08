@@ -381,7 +381,7 @@ fun HabitBuilderScreen(
                         )
                     }
 
-                    // 20-Day HabitKit Interactive Tile Grid (Tapping any tile toggles that day!)
+                    // 20-Day HabitKit Interactive Tile Grid (2 exact rows of 10 tiles — never wraps Day 20 onto a 3rd row!)
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             text = "20-Day HabitKit Grid (Tap any day 1–20 to mark ✓ or unmark):",
@@ -389,54 +389,59 @@ fun HabitBuilderScreen(
                             color = SteelSlate
                         )
 
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                            maxItemsInEachRow = 10
-                        ) {
-                            for (dayNum in 1..20) {
-                                val isDone = completedDays.contains(dayNum) ||
-                                    (completedDays.isEmpty() && dayNum <= habit.currentStreakDay)
-                                val isInspected = dayNum == inspectedDay
-                                val cellBg = when {
-                                    isDone -> FreeGreen.copy(alpha = 0.3f)
-                                    isInspected -> FreeCyan.copy(alpha = 0.18f)
-                                    else -> ElevatedBunker
-                                }
-                                val cellBorder = when {
-                                    isDone -> FreeGreen
-                                    isInspected -> FreeCyan
-                                    else -> BorderHairline
-                                }
-                                val cellText = when {
-                                    isDone -> FreeGreen
-                                    isInspected -> FreeCyan
-                                    else -> SteelSlate
-                                }
+                        for (rowIndex in 0..1) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                for (colIndex in 1..10) {
+                                    val dayNum = rowIndex * 10 + colIndex
+                                    val isDone = completedDays.contains(dayNum) ||
+                                        (completedDays.isEmpty() && dayNum <= habit.currentStreakDay)
+                                    val isInspected = dayNum == inspectedDay
+                                    val cellBg = when {
+                                        isDone -> FreeGreen.copy(alpha = 0.3f)
+                                        isInspected -> FreeCyan.copy(alpha = 0.18f)
+                                        else -> ElevatedBunker
+                                    }
+                                    val cellBorder = when {
+                                        isDone -> FreeGreen
+                                        isInspected -> FreeCyan
+                                        else -> BorderHairline
+                                    }
+                                    val cellText = when {
+                                        isDone -> FreeGreen
+                                        isInspected -> FreeCyan
+                                        else -> SteelSlate
+                                    }
 
-                                Box(
-                                    modifier = Modifier
-                                        .size(width = 31.dp, height = 31.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(cellBg)
-                                        .border(
-                                            if (isInspected || isDone) 1.5.dp else 1.dp,
-                                            cellBorder,
-                                            RoundedCornerShape(8.dp)
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(30.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(cellBg)
+                                            .border(
+                                                if (isInspected || isDone) 1.5.dp else 1.dp,
+                                                cellBorder,
+                                                RoundedCornerShape(8.dp)
+                                            )
+                                            .clickable {
+                                                inspectedDayByHabit = inspectedDayByHabit + (habit.id to dayNum)
+                                                onToggleHabitDay(habit, dayNum)
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "$dayNum",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontSize = 11.sp,
+                                            color = cellText,
+                                            softWrap = false,
+                                            maxLines = 1,
+                                            fontWeight = if (isDone || isInspected) FontWeight.Bold else FontWeight.Medium
                                         )
-                                        .clickable {
-                                            inspectedDayByHabit = inspectedDayByHabit + (habit.id to dayNum)
-                                            onToggleHabitDay(habit, dayNum)
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = "$dayNum",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = cellText,
-                                        fontWeight = if (isDone || isInspected) FontWeight.Bold else FontWeight.Medium
-                                    )
+                                    }
                                 }
                             }
                         }
@@ -675,8 +680,8 @@ fun HabitBuilderScreen(
 }
 
 /**
- * Loop Habit Tracker Style 5-Day Quick Checkmark Matrix (matching Video 1):
- * Displays the last 5 calendar days as columns with ✓ / × indicators and 1-tap toggle for any day.
+ * Loop Habit Tracker Style 5-Day Quick Checkmark Matrix:
+ * Shows the full habit title on top and 5 full-width date columns below so zero habit names are ever truncated!
  */
 @Composable
 private fun LoopStyleFiveDayCheckMatrixCard(
@@ -703,59 +708,27 @@ private fun LoopStyleFiveDayCheckMatrixCard(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Header Row: Title on left, 5 Date Columns on right
             Row(
                 modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Quick Check-In (Last 5 Days)",
-                        style = MaterialTheme.typography.titleSmall,
+                        text = "Last 5 Days Quick Check-In",
+                        style = MaterialTheme.typography.titleMedium,
                         color = TerminalWhite,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Tap any box to toggle ✓ or ×",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = SteelSlate,
-                        maxLines = 1
+                        text = "Tap any day box below to toggle ✓ or ×",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SteelSlate
                     )
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    last5Dates.forEachIndexed { idx, date ->
-                        val dayLabel = date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH).uppercase()
-                        Column(
-                            modifier = Modifier.width(34.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = dayLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontSize = 9.sp,
-                                color = if (idx == 0) FreeGreen else SteelSlate,
-                                fontWeight = FontWeight.Bold,
-                                softWrap = false,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = "${date.dayOfMonth}",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontSize = 11.sp,
-                                color = if (idx == 0) TerminalWhite else SteelSlate,
-                                fontWeight = FontWeight.ExtraBold,
-                                softWrap = false,
-                                maxLines = 1
-                            )
-                        }
-                    }
                 }
             }
 
-            // Habit Rows
+            // Habit Cards with Full Title + 5 Full-Width Day Columns (Zero Truncation!)
             habits.forEach { habit ->
                 val isDoneToday = habit.lastCompletedEpochDay == todayEpoch
                 val streak = habit.currentStreakDay
@@ -767,42 +740,58 @@ private fun LoopStyleFiveDayCheckMatrixCard(
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        // Mini Score Ring + Habit Name
+                        // Line 1: Score Ring + Full Habit Name + Score %
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.weight(1f)
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(22.dp)) {
-                                CircularProgressIndicator(
-                                    progress = { (pct / 100f).coerceIn(0.08f, 1f) },
-                                    modifier = Modifier.size(22.dp),
-                                    color = if (isDoneToday) FreeGreen else FreeCyan,
-                                    trackColor = ElevatedBunker,
-                                    strokeWidth = 2.5.dp
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(22.dp)) {
+                                    CircularProgressIndicator(
+                                        progress = { (pct / 100f).coerceIn(0.08f, 1f) },
+                                        modifier = Modifier.size(22.dp),
+                                        color = if (isDoneToday) FreeGreen else FreeCyan,
+                                        trackColor = ElevatedBunker,
+                                        strokeWidth = 2.5.dp
+                                    )
+                                }
+                                Text(
+                                    text = habit.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = TerminalWhite,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             Text(
-                                text = habit.title,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = TerminalWhite,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                text = "${habit.currentStreakDay}/20d ($pct%)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isDoneToday) FreeGreen else FreeCyan,
+                                fontWeight = FontWeight.Bold,
+                                softWrap = false,
+                                maxLines = 1
                             )
                         }
 
-                        Spacer(modifier = Modifier.width(6.dp))
-
-                        // 5 Day Checkmarks (All 5 columns are clickable & toggleable!)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            last5Dates.forEachIndexed { idx, _ ->
+                        // Line 2: 5 Evenly Spaced Date + Checkmark Pills across the full width
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            last5Dates.forEachIndexed { idx, date ->
+                                val dayLabel = date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH).uppercase()
                                 val isChecked = if (idx == 0) {
                                     isDoneToday
                                 } else {
@@ -812,11 +801,11 @@ private fun LoopStyleFiveDayCheckMatrixCard(
 
                                 Box(
                                     modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(RoundedCornerShape(9.dp))
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
                                         .background(
                                             when {
-                                                isChecked -> FreeGreen.copy(alpha = 0.25f)
+                                                isChecked -> FreeGreen.copy(alpha = 0.22f)
                                                 idx == 0 -> FreeCyan.copy(alpha = 0.14f)
                                                 else -> ElevatedBunker.copy(alpha = 0.6f)
                                             }
@@ -828,7 +817,7 @@ private fun LoopStyleFiveDayCheckMatrixCard(
                                                 idx == 0 -> FreeCyan.copy(alpha = 0.6f)
                                                 else -> BorderHairline
                                             },
-                                            shape = RoundedCornerShape(9.dp)
+                                            shape = RoundedCornerShape(10.dp)
                                         )
                                         .clickable {
                                             if (idx == 0) {
@@ -836,15 +825,30 @@ private fun LoopStyleFiveDayCheckMatrixCard(
                                             } else {
                                                 onTogglePastDayOffset(habit, idx)
                                             }
-                                        },
+                                        }
+                                        .padding(vertical = 6.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(
-                                        imageVector = if (isChecked) Icons.Default.Check else Icons.Default.Close,
-                                        contentDescription = null,
-                                        tint = if (isChecked) FreeGreen else SteelSlate.copy(alpha = 0.65f),
-                                        modifier = Modifier.size(16.dp)
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Text(
+                                            text = "$dayLabel ${date.dayOfMonth}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontSize = 10.sp,
+                                            color = if (isChecked) TerminalWhite else SteelSlate,
+                                            fontWeight = FontWeight.Bold,
+                                            softWrap = false,
+                                            maxLines = 1
+                                        )
+                                        Icon(
+                                            imageVector = if (isChecked) Icons.Default.Check else Icons.Default.Close,
+                                            contentDescription = null,
+                                            tint = if (isChecked) FreeGreen else SteelSlate.copy(alpha = 0.65f),
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                    }
                                 }
                             }
                         }

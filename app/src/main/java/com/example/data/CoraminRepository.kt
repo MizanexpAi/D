@@ -25,8 +25,8 @@ data class SystemConfigState(
     val autoForcePdfOnRelock: Boolean = true,
     val blacklistedAppsCsv: String = "com.zhiliaoapp.musically, com.instagram.android, com.google.android.youtube, com.facebook.katana, com.reddit.frontpage",
     val blacklistedSitesCsv: String = "youtube.com, tiktok.com, instagram.com, facebook.com, x.com, reddit.com, netflix.com",
-    val todayActiveReadingSeconds: Long = 960L, // 16m active baseline on Day 1
-    val todayPagesTurned: Int = 18,
+    val todayActiveReadingSeconds: Long = 0L,
+    val todayPagesTurned: Int = 0,
     val lastActiveEpochDay: Long = LocalDate.now().toEpochDay(),
     val strictNavHardBlock: Boolean = false
 )
@@ -48,8 +48,13 @@ class CoraminRepository(
     fun loadConfig(): SystemConfigState {
         val today = LocalDate.now().toEpochDay()
         val savedDay = prefs.getLong("last_active_epoch_day", today)
-        val readingSec = if (savedDay == today) prefs.getLong("today_reading_sec", 960L) else 0L
-        val pagesTurned = if (savedDay == today) prefs.getInt("today_pages_turned", 18) else 0
+        val rawSec = if (savedDay == today) prefs.getLong("today_reading_sec", 0L) else 0L
+        // Clean up old demo 960L baseline if present
+        val readingSec = if (rawSec == 960L && !prefs.getBoolean("real_data_migrated_v2", false)) 0L else rawSec
+        val pagesTurned = if (savedDay == today && prefs.getBoolean("real_data_migrated_v2", false)) {
+            prefs.getInt("today_pages_turned", 0)
+        } else 0
+
         if (savedDay != today) {
             prefs.edit()
                 .putLong("last_active_epoch_day", today)
@@ -58,16 +63,18 @@ class CoraminRepository(
                 .apply()
         }
 
-        val modeName = prefs.getString("cycle_mode", CycleMode.CLOCK_ALIGNED.name)
-        val cycleMode = runCatching { CycleMode.valueOf(modeName ?: CycleMode.CLOCK_ALIGNED.name) }
-            .getOrDefault(CycleMode.CLOCK_ALIGNED)
+        val modeName = prefs.getString("cycle_mode", CycleMode.SESSION_57_3.name)
+        val cycleMode = runCatching { CycleMode.valueOf(modeName ?: CycleMode.SESSION_57_3.name) }
+            .getOrDefault(CycleMode.SESSION_57_3)
 
         val rawFocus = prefs.getString(
             "main_focus",
-            "Complete 3× 57m Study Blocks & 40 Pages PDF"
-        ) ?: "Complete 3× 57m Study Blocks & 40 Pages PDF"
-        val cleanFocus = if (rawFocus.contains("DISTRIBUTED CONSENSUS", ignoreCase = true)) {
-            "Complete 3× 57m Study Blocks & 40 Pages PDF"
+            "Deep Study & Zero Distraction"
+        ) ?: "Deep Study & Zero Distraction"
+        val cleanFocus = if (rawFocus.contains("DISTRIBUTED CONSENSUS", ignoreCase = true) ||
+            rawFocus.contains("Complete 3× 57m", ignoreCase = true)
+        ) {
+            "Deep Study & Zero Distraction"
         } else {
             rawFocus
         }
@@ -124,12 +131,24 @@ class CoraminRepository(
             .putInt("today_pages_turned", state.todayPagesTurned)
             .putLong("last_active_epoch_day", state.lastActiveEpochDay)
             .putBoolean("strict_nav_hard_block", state.strictNavHardBlock)
+            .putBoolean("real_data_migrated_v2", true)
             .apply()
     }
 
     suspend fun seedInitialDataIfEmpty() {
         val todayDate = LocalDate.now()
         val today = todayDate.toEpochDay()
+
+        // One-time cleanup of old demo/mock data if upgrading from previous build
+        if (!prefs.getBoolean("real_data_migrated_v2", false)) {
+            prefs.edit()
+                .putBoolean("real_data_migrated_v2", true)
+                .putLong("today_reading_sec", 0L)
+                .putInt("today_pages_turned", 0)
+                .apply()
+            dao.clearViolations()
+        }
+
         if (dao.countBooks() == 0) {
             val starterPdfs = PdfEngine.ensureStarterPdfsExist(context)
             starterPdfs.forEachIndexed { idx, info ->
@@ -140,174 +159,66 @@ class CoraminRepository(
                         totalPages = info.totalPages,
                         currentPage = 0,
                         zoomPercent = 100,
-                        activeReadingSeconds = if (idx == 0) 960L else 420L,
+                        activeReadingSeconds = 0L,
                         lastReadTimestamp = System.currentTimeMillis() - idx * 60_000L
                     )
                 )
             }
         }
 
-        // Upgrade any old geeky placeholder habits if present, while keeping user's own habits
-        val existingHabits = dao.getAllHabitsOnce()
-        for (h in existingHabits) {
-            when {
-                h.title.contains("DEEP TECHNICAL TEXT SYNTHESIS", ignoreCase = true) -> {
-                    dao.updateHabit(
-                        h.copy(
-                            title = "Read 35 Pages Study PDF",
-                            category = "Reading Goal",
-                            currentStreakDay = if (h.currentStreakDay == 0) 12 else h.currentStreakDay,
-                            lastCompletedEpochDay = today - 1,
-                            completedDaysCsv = "1,2,3,4,5,6,7,8,9,10,11,12",
-                            phasesEncoded = HabitEntity.encodePhases(
-                                listOf(
-                                    HabitPhaseSpec(1, 5, "Foundation", "Read 15 pages during 57m focus + write summary"),
-                                    HabitPhaseSpec(6, 14, "Intensity", "Read 35 pages + solve chapter exercises"),
-                                    HabitPhaseSpec(15, 20, "Mastery", "Complete 2× 57m reading blocks with zero distractions")
-                                )
-                            )
-                        )
-                    )
-                }
-                h.title.contains("ZERO ALGORITHMIC DOPAMINE", ignoreCase = true) -> {
-                    dao.updateHabit(
-                        h.copy(
-                            title = "No Shorts, Reels & Social Media",
-                            category = "Digital Detox",
-                            currentStreakDay = if (h.currentStreakDay == 0) 16 else h.currentStreakDay,
-                            lastCompletedEpochDay = today,
-                            completedDaysCsv = "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16",
-                            phasesEncoded = HabitEntity.encodePhases(
-                                listOf(
-                                    HabitPhaseSpec(1, 5, "Foundation", "Block YouTube Shorts & Instagram Reels during study hours"),
-                                    HabitPhaseSpec(6, 14, "Intensity", "Strict 57/3 schedule; use 3m break only for water/stretching"),
-                                    HabitPhaseSpec(15, 20, "Mastery", "Zero social feeds before 10:00 PM")
-                                )
-                            )
-                        )
-                    )
-                }
-                h.title.contains("90-MINUTE FORMAL PROOF", ignoreCase = true) -> {
-                    dao.updateHabit(
-                        h.copy(
-                            title = "Solve 25 Math & Physics Problems",
-                            category = "Exam Practice",
-                            currentStreakDay = if (h.currentStreakDay == 0) 8 else h.currentStreakDay,
-                            lastCompletedEpochDay = today - 1,
-                            completedDaysCsv = "1,2,3,4,5,6,7,8",
-                            phasesEncoded = HabitEntity.encodePhases(
-                                listOf(
-                                    HabitPhaseSpec(1, 5, "Foundation", "Solve 15 concept problems without looking at solutions"),
-                                    HabitPhaseSpec(6, 14, "Intensity", "Solve 25 timed exam questions under 57m lock"),
-                                    HabitPhaseSpec(15, 20, "Mastery", "Full timed model test + mistake review")
-                                )
-                            )
-                        )
-                    )
-                }
-            }
-        }
-
         if (dao.countHabits() == 0) {
             dao.insertHabit(
                 HabitEntity(
-                    title = "Read 35 Pages Study PDF",
-                    category = "Reading Goal",
-                    currentStreakDay = 12,
-                    bestStreakDay = 14,
-                    brutalResetCount = 1,
-                    lastCompletedEpochDay = today - 1,
-                    completedDaysCsv = "1,2,3,4,5,6,7,8,9,10,11,12",
-                    phasesEncoded = HabitEntity.encodePhases(
-                        listOf(
-                            HabitPhaseSpec(1, 5, "Foundation", "Read 15 pages during 57m focus + write summary"),
-                            HabitPhaseSpec(6, 14, "Intensity", "Read 35 pages + solve chapter exercises"),
-                            HabitPhaseSpec(15, 20, "Mastery", "Complete 2× 57m reading blocks with zero distractions")
-                        )
-                    )
-                )
-            )
-            dao.insertHabit(
-                HabitEntity(
-                    title = "No Shorts, Reels & Social Media",
-                    category = "Digital Detox",
-                    currentStreakDay = 16,
-                    bestStreakDay = 16,
+                    title = "Read Study PDF / Textbook",
+                    category = "Study",
+                    currentStreakDay = 0,
+                    bestStreakDay = 0,
                     brutalResetCount = 0,
-                    lastCompletedEpochDay = today,
-                    completedDaysCsv = "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16",
+                    lastCompletedEpochDay = -1L,
+                    completedDaysCsv = "",
                     phasesEncoded = HabitEntity.encodePhases(
                         listOf(
-                            HabitPhaseSpec(1, 5, "Foundation", "Block YouTube Shorts & Instagram Reels during study hours"),
-                            HabitPhaseSpec(6, 14, "Intensity", "Strict 57/3 schedule; use 3m break only for water/stretching"),
-                            HabitPhaseSpec(15, 20, "Mastery", "Zero social feeds before 10:00 PM")
+                            HabitPhaseSpec(1, 5, "Foundation", "Read 15 pages during 57m focus"),
+                            HabitPhaseSpec(6, 14, "Intensity", "Read 30 pages + solve chapter exercises"),
+                            HabitPhaseSpec(15, 20, "Mastery", "Complete 2× 57m reading blocks")
                         )
                     )
                 )
             )
             dao.insertHabit(
                 HabitEntity(
-                    title = "Solve 25 Math & Physics Problems",
-                    category = "Exam Practice",
-                    currentStreakDay = 8,
-                    bestStreakDay = 10,
-                    brutalResetCount = 1,
-                    lastCompletedEpochDay = today - 1,
-                    completedDaysCsv = "1,2,3,4,5,6,7,8",
+                    title = "No YouTube Shorts & Reels",
+                    category = "Digital Detox",
+                    currentStreakDay = 0,
+                    bestStreakDay = 0,
+                    brutalResetCount = 0,
+                    lastCompletedEpochDay = -1L,
+                    completedDaysCsv = "",
                     phasesEncoded = HabitEntity.encodePhases(
                         listOf(
-                            HabitPhaseSpec(1, 5, "Foundation", "Solve 15 concept problems without looking at solutions"),
-                            HabitPhaseSpec(6, 14, "Intensity", "Solve 25 timed exam questions under 57m lock"),
-                            HabitPhaseSpec(15, 20, "Mastery", "Full timed model test + mistake review")
+                            HabitPhaseSpec(1, 5, "Foundation", "Keep Shorts & Reels blocked during study"),
+                            HabitPhaseSpec(6, 14, "Intensity", "Use 3m break only for water & rest"),
+                            HabitPhaseSpec(15, 20, "Mastery", "Zero social media feeds all day")
                         )
                     )
                 )
             )
-        }
-
-        if (dao.countMicroTasks() == 0) {
-            dao.insertMicroTask(
-                MicroTaskEntity(
-                    title = "Complete Chapter 1 lecture notes & formulas",
-                    isCompletedToday = true,
-                    completedEpochDay = today
-                )
-            )
-            dao.insertMicroTask(
-                MicroTaskEntity(
-                    title = "Read 25 pages in PDF Reader during 57m Lock",
-                    isCompletedToday = false,
-                    completedEpochDay = -1L
-                )
-            )
-            dao.insertMicroTask(
-                MicroTaskEntity(
-                    title = "Solve 20 practice MCQs without phone distractions",
-                    isCompletedToday = false,
-                    completedEpochDay = -1L
-                )
-            )
-        }
-
-        if (dao.countProofLogs() == 0) {
-            dao.insertProofLog(
-                ProofLogEntity(
-                    timestamp = System.currentTimeMillis() - 86_400_000L,
-                    statement = "Completed 4× 57-minute focus blocks on Straightline & Vector chapters. Zero tab switches.",
-                    pagesReadCount = 42,
-                    activeReadingMinutes = 228,
-                    habitsCompletedCount = 3,
-                    violationsCount = 0
-                )
-            )
-            dao.insertProofLog(
-                ProofLogEntity(
-                    timestamp = System.currentTimeMillis() - 172_800_000L,
-                    statement = "Finished 36 pages of textbook PDF and solved 25 practice problems under Strict Mode.",
-                    pagesReadCount = 36,
-                    activeReadingMinutes = 195,
-                    habitsCompletedCount = 3,
-                    violationsCount = 1
+            dao.insertHabit(
+                HabitEntity(
+                    title = "Practice Problem Solving",
+                    category = "Exam Prep",
+                    currentStreakDay = 0,
+                    bestStreakDay = 0,
+                    brutalResetCount = 0,
+                    lastCompletedEpochDay = -1L,
+                    completedDaysCsv = "",
+                    phasesEncoded = HabitEntity.encodePhases(
+                        listOf(
+                            HabitPhaseSpec(1, 5, "Foundation", "Solve 15 concept problems"),
+                            HabitPhaseSpec(6, 14, "Intensity", "Solve 25 timed exam questions"),
+                            HabitPhaseSpec(15, 20, "Mastery", "Full timed model test")
+                        )
+                    )
                 )
             )
         }
@@ -315,13 +226,6 @@ class CoraminRepository(
         if (dao.countTelemetryDays() == 0) {
             val dayFormatter = DateTimeFormatter.ofPattern("EEE", Locale.US)
             val dateFormatter = DateTimeFormatter.ofPattern("MM/dd", Locale.US)
-            // Seed a realistic 7-day trajectory showing progress (rising study duration, dropping violations)
-            val presetStudyMins = listOf(145, 175, 160, 210, 240, 228, 185)
-            val presetViolations = listOf(4, 3, 2, 1, 1, 0, 0)
-            val presetHabits = listOf(2, 2, 2, 3, 3, 3, 2)
-            val presetPages = listOf(22, 28, 25, 36, 44, 42, 31)
-            val presetCycles = listOf(2, 3, 3, 4, 4, 4, 3)
-
             for (i in 0..6) {
                 val d = todayDate.minusDays((6 - i).toLong())
                 dao.upsertTelemetryDay(
@@ -329,12 +233,12 @@ class CoraminRepository(
                         epochDay = d.toEpochDay(),
                         dayShortLabel = d.format(dayFormatter).uppercase(Locale.US),
                         dateIso = d.format(dateFormatter),
-                        studyDurationMinutes = presetStudyMins[i],
+                        studyDurationMinutes = 0,
                         targetDurationMinutes = 180,
-                        focusViolationCount = presetViolations[i],
-                        habitsCompletedCount = presetHabits[i],
-                        pagesReadCount = presetPages[i],
-                        deepWorkCyclesCompleted = presetCycles[i]
+                        focusViolationCount = 0,
+                        habitsCompletedCount = 0,
+                        pagesReadCount = 0,
+                        deepWorkCyclesCompleted = 0
                     )
                 )
             }
@@ -360,7 +264,7 @@ class CoraminRepository(
                 focusViolationCount = newViols,
                 habitsCompletedCount = habitsCompletedToday ?: existing.habitsCompletedCount,
                 pagesReadCount = pagesReadToday ?: existing.pagesReadCount,
-                deepWorkCyclesCompleted = (newMins / 57).coerceAtLeast(1)
+                deepWorkCyclesCompleted = (newMins / 57)
             )
             dao.upsertTelemetryDay(updated)
         } else {
@@ -369,12 +273,12 @@ class CoraminRepository(
                     epochDay = epoch,
                     dayShortLabel = todayDate.format(dayFormatter).uppercase(Locale.US),
                     dateIso = todayDate.format(dateFormatter),
-                    studyDurationMinutes = (180 + additionalStudyMinutes).coerceAtLeast(15),
+                    studyDurationMinutes = additionalStudyMinutes.coerceAtLeast(0),
                     targetDurationMinutes = 180,
                     focusViolationCount = additionalViolations.coerceAtLeast(0),
-                    habitsCompletedCount = habitsCompletedToday ?: 2,
-                    pagesReadCount = pagesReadToday ?: 25,
-                    deepWorkCyclesCompleted = 3
+                    habitsCompletedCount = habitsCompletedToday ?: 0,
+                    pagesReadCount = pagesReadToday ?: 0,
+                    deepWorkCyclesCompleted = (additionalStudyMinutes / 57)
                 )
             )
         }

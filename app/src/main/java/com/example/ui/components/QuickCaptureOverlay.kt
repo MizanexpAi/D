@@ -223,12 +223,20 @@ fun QuickCaptureFloatingOverlay(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.BottomEnd
     ) {
-        // 1. Compact Corner Quick Capture Icon Button (Never blocks text in the middle of the screen)
+        // 1. Compact Corner Quick Capture Icon Button (Positioned above bottom toolbar & draggable so it never covers controls)
         if (!isExpanded) {
             Surface(
                 modifier = Modifier
-                    .padding(end = 14.dp, bottom = 14.dp)
+                    .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
+                    .padding(end = 12.dp, bottom = 62.dp)
                     .clip(CircleShape)
+                    .pointerInput(Unit) {
+                        detectDragGestures { change, dragAmount ->
+                            change.consume()
+                            offsetX += dragAmount.x
+                            offsetY += dragAmount.y
+                        }
+                    }
                     .clickable {
                         onUserStudyActivity()
                         isExpanded = true
@@ -236,11 +244,11 @@ fun QuickCaptureFloatingOverlay(
                     .testTag("fab_quick_capture_overlay"),
                 color = ObsidianBlack,
                 shape = CircleShape,
-                shadowElevation = 8.dp
+                shadowElevation = 6.dp
             ) {
                 Box(
                     modifier = Modifier
-                        .size(46.dp)
+                        .size(40.dp)
                         .background(
                             Brush.linearGradient(
                                 colors = listOf(
@@ -256,7 +264,7 @@ fun QuickCaptureFloatingOverlay(
                         imageVector = Icons.Default.EditNote,
                         contentDescription = "Quick Capture Note",
                         tint = TerminalWhite,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }

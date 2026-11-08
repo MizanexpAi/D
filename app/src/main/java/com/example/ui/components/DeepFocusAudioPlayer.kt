@@ -159,19 +159,19 @@ fun DeepFocusAudioPlayerCard(
                     }
 
                     Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Deep Focus Audio",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = TerminalWhite,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text(
-                                text = "Deep Focus Audio",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = TerminalWhite,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
                             Surface(
                                 color = activeAccent.copy(alpha = 0.18f),
                                 shape = RoundedCornerShape(50)
@@ -181,21 +181,20 @@ fun DeepFocusAudioPlayerCard(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = activeAccent,
                                     fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 10.sp,
+                                    fontSize = 9.sp,
                                     softWrap = false,
                                     maxLines = 1,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                 )
                             }
+                            Text(
+                                text = selectedMode.subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SteelSlate,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = selectedMode.subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = SteelSlate,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
                     }
                 }
 

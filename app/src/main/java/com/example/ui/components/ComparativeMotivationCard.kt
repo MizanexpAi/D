@@ -239,7 +239,7 @@ fun ComparativeMotivationCard(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Comparative Motivation",
+                            text = "Study Leaderboard",
                             style = MaterialTheme.typography.titleMedium,
                             color = TerminalWhite,
                             fontWeight = FontWeight.Bold,
