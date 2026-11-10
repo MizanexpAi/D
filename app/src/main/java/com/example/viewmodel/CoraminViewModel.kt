@@ -53,7 +53,7 @@ data class RuntimeUiState(
     val selectedBookId: Long? = null,
     val renderedPdfBitmap: Bitmap? = null,
     val isRenderingPdf: Boolean = false,
-    val isAudioSirenEnabled: Boolean = true,
+    val isAudioSirenEnabled: Boolean = false,
     val liveNetworkDetectedWifi: Boolean = true,
     val peerTickerIndex: Int = 0
 ) {
@@ -212,7 +212,7 @@ class CoraminViewModel(
         } else {
             when (cfg.cycleMode) {
                 CycleMode.CLOCK_ALIGNED -> {
-                    val breakStartSec = cfg.clockBreakStartMinute.coerceIn(50, 59) * 60
+                    val breakStartSec = cfg.clockBreakStartMinute.coerceIn(30, 59) * 60
                     val secIntoHour = now.minute * 60 + now.second
                     if (secIntoHour < breakStartSec) {
                         nextPhase = LockPhase.HARD_LOCK_57M
@@ -225,8 +225,8 @@ class CoraminViewModel(
                     }
                 }
                 CycleMode.SESSION_57_3 -> {
-                    val lockSec = cfg.sessionLockMinutes.coerceIn(45, 59) * 60
-                    val breakSec = cfg.sessionBreakMinutes.coerceIn(1, 15) * 60
+                    val lockSec = cfg.sessionLockMinutes.coerceIn(10, 180) * 60
+                    val breakSec = cfg.sessionBreakMinutes.coerceIn(1, 30) * 60
                     val totalCycleSec = lockSec + breakSec
                     nextSessionElapsed = (state.sessionElapsedSeconds + 1) % totalCycleSec
                     if (nextSessionElapsed < lockSec) {
@@ -830,9 +830,9 @@ class CoraminViewModel(
     ) {
         recordUserStudyActivity()
         val updated = _uiState.value.config.copy(
-            clockBreakStartMinute = clockBreakStartMin.coerceIn(50, 59),
-            sessionLockMinutes = sessionLockMins.coerceIn(45, 59),
-            sessionBreakMinutes = sessionBreakMins.coerceIn(1, 15),
+            clockBreakStartMinute = clockBreakStartMin.coerceIn(30, 59),
+            sessionLockMinutes = sessionLockMins.coerceIn(10, 180),
+            sessionBreakMinutes = sessionBreakMins.coerceIn(1, 30),
             guiltIdleThresholdSeconds = guiltIdleSeconds.coerceIn(60, 600),
             autoForcePdfOnRelock = autoForcePdfOnRelock
         )
@@ -849,7 +849,7 @@ class CoraminViewModel(
     fun resetContinuousSession() {
         recordUserStudyActivity()
         SoundEngine.playLockSlamAlert()
-        val lockSecs = _uiState.value.config.sessionLockMinutes.coerceIn(45, 59) * 60
+        val lockSecs = _uiState.value.config.sessionLockMinutes.coerceIn(10, 180) * 60
         _uiState.update {
             it.copy(
                 sessionElapsedSeconds = 0,

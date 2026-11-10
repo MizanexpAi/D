@@ -351,7 +351,7 @@ fun ScreenTimeGuiltOverlay(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "⚠️ সময় অপচয় সতর্কবার্তা (${idleSeconds}s Idle)",
+                    text = "⚠️ Time-Wasting Alert (${idleSeconds}s Idle)",
                     style = MaterialTheme.typography.titleLarge,
                     color = LockdownRed,
                     fontWeight = FontWeight.ExtraBold,

@@ -90,7 +90,7 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                     )
                     showToastOnMain(
                         applicationContext,
-                        "🔒 হার্ড-লক ও টার্গেট পূর্ণ না হওয়া পর্যন্ত Coramin OS আনইনস্টল বা ডিঅ্যাক্টিভেট করা সম্পূর্ণ নিষিদ্ধ!"
+                        "🔒 Uninstalling or deactivating Coramin OS is blocked while Hard Lock or Strict Mode is active!"
                     )
                 }
             }
@@ -319,6 +319,12 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         const val KEY_SCHEDULE_MORNING = "schedule_morning_enabled"
         const val KEY_SCHEDULE_AFTERNOON = "schedule_afternoon_enabled"
         const val KEY_SCHEDULE_NIGHT = "schedule_night_enabled"
+        const val KEY_MORNING_START_MIN = "schedule_morning_start_min"
+        const val KEY_MORNING_END_MIN = "schedule_morning_end_min"
+        const val KEY_AFTERNOON_START_MIN = "schedule_afternoon_start_min"
+        const val KEY_AFTERNOON_END_MIN = "schedule_afternoon_end_min"
+        const val KEY_NIGHT_START_MIN = "schedule_night_start_min"
+        const val KEY_NIGHT_END_MIN = "schedule_night_end_min"
         const val KEY_TOTAL_BLOCKED_INTERCEPTS = "total_blocked_intercepts"
         const val KEY_LAST_BLOCKED_APP_NAME = "last_blocked_app_name"
         const val EXTRA_INTERCEPTED_PACKAGE = "extra_intercepted_package"
@@ -332,6 +338,33 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
 
         @Volatile
         private var activeOverlayView: LinearLayout? = null
+
+        fun isNowInMinuteWindow(nowMin: Int, startMin: Int, endMin: Int): Boolean {
+            val s = startMin.coerceIn(0, 1439)
+            val e = endMin.coerceIn(0, 1439)
+            return if (s <= e) {
+                nowMin in s..e
+            } else {
+                nowMin >= s || nowMin <= e
+            }
+        }
+
+        fun formatMinuteOfDay12h(totalMin: Int): String {
+            val safe = totalMin.coerceIn(0, 1439)
+            val h24 = safe / 60
+            val m = safe % 60
+            val amPm = if (h24 < 12) "AM" else "PM"
+            val h12 = when {
+                h24 == 0 -> 12
+                h24 > 12 -> h24 - 12
+                else -> h24
+            }
+            return String.format(java.util.Locale.US, "%02d:%02d %s", h12, m, amPm)
+        }
+
+        fun formatMinuteWindow12h(startMin: Int, endMin: Int): String {
+            return "${formatMinuteOfDay12h(startMin)} – ${formatMinuteOfDay12h(endMin)}"
+        }
 
         /**
          * Returns true when the phone is connected to the user's Home Wi-Fi router.
@@ -416,8 +449,6 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             context: Context? = null
         ): Boolean {
             // Check Home Wi-Fi Geofence Mode: "Home Wi-Fi কানেক্ট মানে ঘরে আছি"
-            // If Home Wi-Fi Only Mode is ON and the user is outside the house (Wi-Fi disconnected / mobile data),
-            // automatically pause blocking so the user can freely use apps outside!
             val homeWifiOnlyMode = prefs.getBoolean(KEY_HOME_WIFI_ONLY_MODE, true)
             if (homeWifiOnlyMode && context != null) {
                 if (!isCurrentlyAtHomeOnWifi(context, prefs)) {
@@ -440,14 +471,21 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             }
 
             val now = LocalTime.now()
-            val hour = now.hour
+            val nowMin = now.hour * 60 + now.minute
             val morningOn = prefs.getBoolean(KEY_SCHEDULE_MORNING, true)
             val afternoonOn = prefs.getBoolean(KEY_SCHEDULE_AFTERNOON, true)
             val nightOn = prefs.getBoolean(KEY_SCHEDULE_NIGHT, true)
 
-            if (morningOn && hour in 6..7) return true
-            if (afternoonOn && hour in 14..16) return true
-            if (nightOn && hour in 20..22) return true
+            val morningStart = prefs.getInt(KEY_MORNING_START_MIN, 6 * 60)
+            val morningEnd = prefs.getInt(KEY_MORNING_END_MIN, 8 * 60)
+            val afternoonStart = prefs.getInt(KEY_AFTERNOON_START_MIN, 14 * 60)
+            val afternoonEnd = prefs.getInt(KEY_AFTERNOON_END_MIN, 17 * 60)
+            val nightStart = prefs.getInt(KEY_NIGHT_START_MIN, 20 * 60)
+            val nightEnd = prefs.getInt(KEY_NIGHT_END_MIN, 23 * 60)
+
+            if (morningOn && isNowInMinuteWindow(nowMin, morningStart, morningEnd)) return true
+            if (afternoonOn && isNowInMinuteWindow(nowMin, afternoonStart, afternoonEnd)) return true
+            if (nightOn && isNowInMinuteWindow(nowMin, nightStart, nightEnd)) return true
 
             return snapshot.lockPhase == LockPhase.HARD_LOCK_57M
         }
@@ -1247,6 +1285,25 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             } catch (_: Throwable) {
                 showToastOnMain(context, "Open http://$cleanIp in your browser")
             }
+        }
+
+        fun openDigitalWellbeingSettings(context: Context) {
+            val wellbeingPackages = listOf(
+                "com.google.android.apps.wellbeing",
+                "com.samsung.android.forest",
+                "com.xiaomi.misettings",
+                "com.coloros.digitalwellbeing"
+            )
+            for (pkg in wellbeingPackages) {
+                val launchIntent = context.packageManager.getLaunchIntentForPackage(pkg)
+                if (launchIntent != null) {
+                    launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    if (runCatching { context.startActivity(launchIntent) }.isSuccess) {
+                        return
+                    }
+                }
+            }
+            openUsageAccessSettings(context)
         }
     }
 }

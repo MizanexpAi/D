@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -153,11 +154,12 @@ fun CycleEngineSettingsModule(
                         )
                     }
 
-                    val lockRatio = (config.sessionLockMinutes / 60f).coerceIn(0.75f, 0.96f)
+                    val totalMins = (config.sessionLockMinutes + config.sessionBreakMinutes).coerceAtLeast(1)
+                    val lockRatio = (config.sessionLockMinutes.toFloat() / totalMins.toFloat()).coerceIn(0.60f, 0.96f)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(20.dp)
+                            .height(22.dp)
                             .clip(RoundedCornerShape(50))
                     ) {
                         Box(
@@ -183,7 +185,7 @@ fun CycleEngineSettingsModule(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "3m",
+                                text = "${config.sessionBreakMinutes}m",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = ObsidianBlack,
                                 fontSize = 10.sp,
@@ -194,7 +196,7 @@ fun CycleEngineSettingsModule(
                 }
             }
 
-            // 3. Mode Selection Cards: Fixed Clock Hour vs Continuous Session (Clean, no long paragraphs)
+            // 3. Mode Selection Cards: Fixed Clock Hour vs Continuous Session
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -202,7 +204,7 @@ fun CycleEngineSettingsModule(
                 CycleModeArchitectureCard(
                     isSelected = isClockAligned,
                     title = "Clock Hour",
-                    badge = "XX:00 → XX:57",
+                    badge = "XX:00 → XX:${String.format(Locale.US, "%02d", config.clockBreakStartMinute)}",
                     accentColor = FreeCyan,
                     icon = Icons.Default.AccessTime,
                     tag = "card_mode_fixed_clock",
@@ -213,7 +215,7 @@ fun CycleEngineSettingsModule(
                 CycleModeArchitectureCard(
                     isSelected = !isClockAligned,
                     title = "Session Timer",
-                    badge = "57m → 3m Break",
+                    badge = "${config.sessionLockMinutes}m → ${config.sessionBreakMinutes}m Break",
                     accentColor = FreeGreen,
                     icon = Icons.Default.Timer,
                     tag = "card_mode_continuous_session",
@@ -222,7 +224,7 @@ fun CycleEngineSettingsModule(
                 )
             }
 
-            // 4. Fine-Tuning Options Card
+            // 4. Full Study & Break Duration Customizer Card
             Surface(
                 color = ElevatedBunker.copy(alpha = 0.65f),
                 shape = RoundedCornerShape(16.dp),
@@ -233,11 +235,17 @@ fun CycleEngineSettingsModule(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (isClockAligned) {
+                        Text(
+                            text = "Clock Hour Split:",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = FreeCyan,
+                            fontWeight = FontWeight.Bold
+                        )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            listOf(55, 56, 57).forEach { minStart ->
+                            listOf(45, 50, 55, 57).forEach { minStart ->
                                 val breakLen = 60 - minStart
                                 val active = config.clockBreakStartMinute == minStart
                                 Surface(
@@ -277,17 +285,123 @@ fun CycleEngineSettingsModule(
                                 }
                             }
                         }
-                    } else {
+                    }
+
+                    // Custom Focus Duration (Available in both modes, switches to Session Timer if customized)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Session Stopwatch",
-                                style = MaterialTheme.typography.labelLarge,
+                                text = "📚 Study / Focus Duration: ${config.sessionLockMinutes} mins",
+                                style = MaterialTheme.typography.labelMedium,
                                 color = TerminalWhite,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Bold
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Surface(
+                                    color = ObsidianBlack,
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            val next = (config.sessionLockMinutes - 5).coerceIn(10, 180)
+                                            onUpdateCycleParameters(
+                                                config.clockBreakStartMinute,
+                                                next,
+                                                config.sessionBreakMinutes,
+                                                config.guiltIdleThresholdSeconds,
+                                                config.autoForcePdfOnRelock
+                                            )
+                                        }
+                                ) {
+                                    Text(
+                                        text = "-5m",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = FreeCyan,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                                Surface(
+                                    color = ObsidianBlack,
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            val next = (config.sessionLockMinutes + 5).coerceIn(10, 180)
+                                            onUpdateCycleParameters(
+                                                config.clockBreakStartMinute,
+                                                next,
+                                                config.sessionBreakMinutes,
+                                                config.guiltIdleThresholdSeconds,
+                                                config.autoForcePdfOnRelock
+                                            )
+                                        }
+                                ) {
+                                    Text(
+                                        text = "+5m",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = FreeGreen,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(25, 45, 50, 57, 90).forEach { mins ->
+                                val selected = config.sessionLockMinutes == mins
+                                Surface(
+                                    color = if (selected) FreeCyan else ObsidianBlack.copy(alpha = 0.65f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            onUpdateCycleParameters(
+                                                mins.coerceIn(30, 59),
+                                                mins,
+                                                config.sessionBreakMinutes,
+                                                config.guiltIdleThresholdSeconds,
+                                                config.autoForcePdfOnRelock
+                                            )
+                                        }
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(vertical = 6.dp)
+                                    ) {
+                                        Text(
+                                            text = "${mins}m",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (selected) ObsidianBlack else TerminalWhite,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Custom Break Duration
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "☕ Break Duration: ${config.sessionBreakMinutes} mins",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TerminalWhite,
+                                fontWeight = FontWeight.Bold
                             )
                             Button(
                                 onClick = onResetContinuousSession,
@@ -295,20 +409,59 @@ fun CycleEngineSettingsModule(
                                     containerColor = FreeGreen,
                                     contentColor = ObsidianBlack
                                 ),
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                 modifier = Modifier.testTag("btn_reset_continuous_session")
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.RestartAlt,
-                                    contentDescription = "Reset 57m Session",
-                                    modifier = Modifier.size(15.dp)
+                                    contentDescription = "Reset Session",
+                                    modifier = Modifier.size(14.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = "Reset 57:00",
-                                    style = MaterialTheme.typography.labelMedium,
+                                    text = "Reset ${config.sessionLockMinutes}:00",
+                                    style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold
                                 )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(3, 5, 10, 15, 20).forEach { bMins ->
+                                val selected = config.sessionBreakMinutes == bMins
+                                Surface(
+                                    color = if (selected) FreeGreen else ObsidianBlack.copy(alpha = 0.65f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            onUpdateCycleParameters(
+                                                (60 - bMins).coerceIn(30, 59),
+                                                config.sessionLockMinutes,
+                                                bMins,
+                                                config.guiltIdleThresholdSeconds,
+                                                config.autoForcePdfOnRelock
+                                            )
+                                        }
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(vertical = 6.dp)
+                                    ) {
+                                        Text(
+                                            text = "${bMins}m Break",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (selected) ObsidianBlack else TerminalWhite,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 10.sp
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

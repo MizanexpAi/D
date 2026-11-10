@@ -50,8 +50,8 @@ object MotivationVideoManager {
             },
             warningMessage = prefs.getString(
                 KEY_MOTIVATION_QUOTE,
-                "সময় নষ্ট বন্ধ করো! মনে করে দেখো কেন তুমি শুরু করেছিলে—এখনই পড়ায় ফিরে যাও!"
-            ) ?: "সময় নষ্ট বন্ধ করো! মনে করে দেখো কেন তুমি শুরু করেছিলে—এখনই পড়ায় ফিরে যাও!",
+                "Stop wasting time! Remember why you started—return to your study now!"
+            ) ?: "Stop wasting time! Remember why you started—return to your study now!",
             alsoSpeakWarningAloud = prefs.getBoolean(KEY_MOTIVATION_VOICE, true)
         )
     }
@@ -65,7 +65,7 @@ object MotivationVideoManager {
         val prefs = context.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
         prefs.edit()
             .putBoolean(KEY_MOTIVATION_ENABLED, enabled)
-            .putString(KEY_MOTIVATION_QUOTE, warningMessage.ifBlank { "সময় নষ্ট বন্ধ করো! এখনই পড়ায় ফিরে যাও!" })
+            .putString(KEY_MOTIVATION_QUOTE, warningMessage.ifBlank { "Stop wasting time! Return to your study now!" })
             .putBoolean(KEY_MOTIVATION_VOICE, voiceWarningEnabled)
             .apply()
     }

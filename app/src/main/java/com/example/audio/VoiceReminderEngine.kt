@@ -55,16 +55,7 @@ object VoiceReminderEngine {
             tts = TextToSpeech(appCtx) { status ->
                 if (status == TextToSpeech.SUCCESS) {
                     val engine = tts ?: return@TextToSpeech
-                    val bnBd = Locale("bn", "BD")
-                    val bnIn = Locale("bn", "IN")
-                    val langResult = engine.isLanguageAvailable(bnBd)
-                    if (langResult >= TextToSpeech.LANG_AVAILABLE) {
-                        engine.language = bnBd
-                    } else if (engine.isLanguageAvailable(bnIn) >= TextToSpeech.LANG_AVAILABLE) {
-                        engine.language = bnIn
-                    } else {
-                        engine.language = Locale.US
-                    }
+                    engine.language = Locale.US
                     engine.setSpeechRate(0.95f)
                     engine.setPitch(1.0f)
                     isTtsReady = true
@@ -95,23 +86,13 @@ object VoiceReminderEngine {
         ensureInitialized(context)
         playAttentionChime()
 
-        val engine = tts
-        val bnAvailable = engine != null && (
-            engine.isLanguageAvailable(Locale("bn", "BD")) >= TextToSpeech.LANG_AVAILABLE ||
-                engine.isLanguageAvailable(Locale("bn", "IN")) >= TextToSpeech.LANG_AVAILABLE
-            )
-
-        val extraPlan = if (actionPlan.isNotBlank()) " আজকের লক্ষ্য: $actionPlan।" else ""
-        val speechText = if (bnAvailable) {
-            "সময় হয়েছে! এখন আপনার হ্যাবিট শুরু করার সময়: $habitTitle।$extraPlan অবহেলা না করে এখনই শুরু করুন!"
-        } else {
-            "Attention! It is time for your scheduled habit: $habitTitle. Start right now!"
-        }
+        val extraPlan = if (actionPlan.isNotBlank()) " Today's goal: $actionPlan." else ""
+        val speechText = "Attention! It is time for your scheduled habit: $habitTitle.$extraPlan Start right now!"
 
         Handler(Looper.getMainLooper()).post {
             Toast.makeText(
                 context.applicationContext,
-                "🔊 Voice Reminder: $habitTitle এর সময় হয়েছে!",
+                "🔊 Voice Reminder: Time for $habitTitle!",
                 Toast.LENGTH_LONG
             ).show()
         }
@@ -125,17 +106,7 @@ object VoiceReminderEngine {
 
     fun speakMotivationWarningNow(context: Context, customQuote: String) {
         ensureInitialized(context)
-        val engine = tts
-        val bnAvailable = engine != null && (
-            engine.isLanguageAvailable(Locale("bn", "BD")) >= TextToSpeech.LANG_AVAILABLE ||
-                engine.isLanguageAvailable(Locale("bn", "IN")) >= TextToSpeech.LANG_AVAILABLE
-            )
-
-        val speechText = if (bnAvailable) {
-            "সতর্কবার্তা! সময় নষ্ট বন্ধ করুন! $customQuote"
-        } else {
-            "Warning! Stop wasting your study time! $customQuote"
-        }
+        val speechText = "Warning! Stop wasting your study time! $customQuote"
 
         if (isTtsReady) {
             speakInternal(speechText)
@@ -145,11 +116,7 @@ object VoiceReminderEngine {
     }
 
     private fun playAttentionChime() {
-        try {
-            val tone = ToneGenerator(AudioManager.STREAM_ALARM, 90)
-            tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 320)
-        } catch (_: Throwable) {
-        }
+        // Alarm/beep sounds silenced per user preference
     }
 
     fun getHabitSchedule(context: Context, habitId: Long, defaultIndex: Int = 0): HabitVoiceSchedule {

@@ -544,7 +544,7 @@ fun HabitBuilderScreen(
             shape = RoundedCornerShape(22.dp),
             title = {
                 Text(
-                    text = "🔊 হ্যাবিট অটো ভয়েস রিমাইন্ডার",
+                    text = "🔊 Habit Auto Voice Reminder",
                     style = MaterialTheme.typography.titleMedium,
                     color = TerminalWhite,
                     fontWeight = FontWeight.Bold
@@ -553,7 +553,7 @@ fun HabitBuilderScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "\"${habit.title}\"-এর নির্ধারিত সময় হলে অ্যাপ নিজে থেকেই উচ্চস্বরে কথা বলে আপনাকে মনে করিয়ে দেবে!",
+                        text = "The app will automatically remind you via voice at the scheduled time for \"${habit.title}\".",
                         style = MaterialTheme.typography.bodySmall,
                         color = SteelSlate
                     )
@@ -564,7 +564,7 @@ fun HabitBuilderScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Auto Voice Reminder সক্রিয় রাখুন",
+                            text = "Keep Auto Voice Reminder Active",
                             style = MaterialTheme.typography.labelLarge,
                             color = TerminalWhite,
                             fontWeight = FontWeight.Bold
@@ -650,7 +650,7 @@ fun HabitBuilderScreen(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("🔊 এখনই ভয়েস টেস্ট করুন", fontWeight = FontWeight.Bold)
+                        Text("🔊 Test Voice Reminder Now", fontWeight = FontWeight.Bold)
                     }
                 }
             },

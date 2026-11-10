@@ -126,18 +126,9 @@ object SoundEngine {
     }
 
     fun triggerViolationSiren(durationCycles: Int = 6) {
-        if (!isAudioEnabled) return
+        // Alarm/siren sound disabled per user request
         sirenJob?.cancel()
-        sirenJob = scope.launch {
-            repeat(durationCycles) {
-                if (!isActive) return@launch
-                playSynthesizedTone(freqHz = 920.0, durationMs = 210, squareWave = true, volume = 0.75)
-                delay(20)
-                if (!isActive) return@launch
-                playSynthesizedTone(freqHz = 1380.0, durationMs = 210, squareWave = true, volume = 0.75)
-                delay(20)
-            }
-        }
+        sirenJob = null
     }
 
     fun stopSiren() {
@@ -146,34 +137,15 @@ object SoundEngine {
     }
 
     fun playBreakUnlockedChime() {
-        if (!isAudioEnabled) return
-        scope.launch {
-            val notes = listOf(523.25, 659.25, 783.99, 1046.50)
-            for (freq in notes) {
-                playSynthesizedTone(freqHz = freq, durationMs = 130, squareWave = false, volume = 0.55)
-                delay(35)
-            }
-        }
+        // Alarm/chime sound disabled per user request
     }
 
     fun playLockSlamAlert() {
-        if (!isAudioEnabled) return
-        scope.launch {
-            playSynthesizedTone(freqHz = 340.0, durationMs = 150, squareWave = true, volume = 0.65)
-            delay(30)
-            playSynthesizedTone(freqHz = 180.0, durationMs = 220, squareWave = true, volume = 0.75)
-            delay(30)
-            playSynthesizedTone(freqHz = 95.0, durationMs = 340, durationMs2 = 0, squareWave = true, volume = 0.85)
-        }
+        // Alarm/slam sound disabled per user request
     }
 
     fun playGuiltWarningPulse() {
-        if (!isAudioEnabled) return
-        scope.launch {
-            playSynthesizedTone(freqHz = 840.0, durationMs = 120, squareWave = true, volume = 0.5)
-            delay(60)
-            playSynthesizedTone(freqHz = 840.0, durationMs = 160, squareWave = true, volume = 0.6)
-        }
+        // Alarm/pulse sound disabled per user request
     }
 
     private fun playStereoFocusBuffer(
