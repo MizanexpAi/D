@@ -112,10 +112,10 @@ fun TopPressureCommandBar(
         modifier = Modifier
             .fillMaxWidth()
             .background(ObsidianBlack)
-            .padding(horizontal = 14.dp, vertical = 6.dp)
+            .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 8.dp)
             .testTag("sticky_top_pressure_bar")
     ) {
-        // Ultra-Slim Single-Line Top Bar (Opal / Linear inspired)
+        // Single-Line Top Bar positioned comfortably below the system status bar
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -131,7 +131,7 @@ fun TopPressureCommandBar(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     Box(
                         contentAlignment = Alignment.Center,
@@ -190,10 +190,10 @@ fun TopPressureCommandBar(
                 }
             }
 
-            // Right: Minimalist Status & Action Icons
+            // Right: Status & Action Icons with 38dp+ comfortable touch targets
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Surface(
                     color = if (isNoZeroDayCleared) FreeGreen.copy(alpha = 0.14f) else BunkerSurface,
@@ -205,13 +205,13 @@ fun TopPressureCommandBar(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp)
                     ) {
                         Icon(
                             imageVector = if (isNoZeroDayCleared) Icons.Default.CheckCircle else Icons.Default.Shield,
                             contentDescription = "Guard Status",
                             tint = if (isNoZeroDayCleared) FreeGreen else FreeCyan,
-                            modifier = Modifier.size(12.dp)
+                            modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
@@ -229,7 +229,7 @@ fun TopPressureCommandBar(
                 IconButton(
                     onClick = { showDeepFocusDialog = true },
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(38.dp)
                         .clip(CircleShape)
                         .background(if (isFocusAmbiencePlaying) FreeCyan.copy(alpha = 0.18f) else BunkerSurface)
                         .testTag("pill_focus_ambience")
@@ -238,14 +238,14 @@ fun TopPressureCommandBar(
                         imageVector = Icons.Default.Headphones,
                         contentDescription = "Focus Audio",
                         tint = if (isFocusAmbiencePlaying) FreeCyan else SteelSlate,
-                        modifier = Modifier.size(15.dp)
+                        modifier = Modifier.size(17.dp)
                     )
                 }
 
                 IconButton(
                     onClick = { showCycleEngineDialog = true },
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(38.dp)
                         .clip(CircleShape)
                         .background(BunkerSurface)
                         .testTag("btn_open_57_3_cycle_settings")
@@ -254,14 +254,14 @@ fun TopPressureCommandBar(
                         imageVector = Icons.Default.Tune,
                         contentDescription = "Timer Settings",
                         tint = SteelSlate,
-                        modifier = Modifier.size(15.dp)
+                        modifier = Modifier.size(17.dp)
                     )
                 }
 
                 IconButton(
                     onClick = { showQuickLabDrawer = !showQuickLabDrawer },
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(38.dp)
                         .clip(CircleShape)
                         .background(if (showQuickLabDrawer) FreeCyan.copy(alpha = 0.18f) else BunkerSurface)
                         .testTag("btn_toggle_quick_controls")
@@ -270,7 +270,7 @@ fun TopPressureCommandBar(
                         imageVector = Icons.Default.MoreHoriz,
                         contentDescription = "More Actions",
                         tint = if (showQuickLabDrawer) FreeCyan else SteelSlate,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
