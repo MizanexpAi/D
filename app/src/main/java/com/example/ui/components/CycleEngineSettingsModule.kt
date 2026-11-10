@@ -454,11 +454,13 @@ fun CycleEngineSettingsModule(
                                         modifier = Modifier.padding(vertical = 6.dp)
                                     ) {
                                         Text(
-                                            text = "${bMins}m Break",
+                                            text = "${bMins}m",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = if (selected) ObsidianBlack else TerminalWhite,
                                             fontWeight = FontWeight.Bold,
-                                            fontSize = 10.sp
+                                            fontSize = 11.sp,
+                                            softWrap = false,
+                                            maxLines = 1
                                         )
                                     }
                                 }

@@ -387,3 +387,46 @@ private fun JournalStatBox(
         }
     }
 }
+
+@Composable
+private fun JournalProgressBarRow(
+    label: String,
+    fraction: Float,
+    color: Color
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = TerminalWhite,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = "${(fraction * 100).toInt().coerceIn(0, 100)}%",
+                style = MaterialTheme.typography.labelSmall,
+                color = color,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(8.dp)
+                .clip(RoundedCornerShape(50))
+                .background(ObsidianBlack)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fraction.coerceIn(0.06f, 1f))
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(color)
+            )
+        }
+    }
+}
+

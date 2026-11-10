@@ -109,27 +109,24 @@ fun CyberRadialStatsRow(
     ) {
         RadialCyberGaugeCard(
             modifier = Modifier.weight(1f),
-            label = "Study Volume",
+            label = "Study Hours",
             centerValue = String.format(Locale.US, "%.1fh", totalWeekHours),
-            subLabel = "Target 21h",
             fraction = (totalWeekHours / 21f).coerceIn(0.08f, 1f) * animProgress,
             primaryColor = FreeCyan,
             secondaryColor = RoyalViolet
         )
         RadialCyberGaugeCard(
             modifier = Modifier.weight(1f),
-            label = "Focus Purity",
+            label = "Focus Score",
             centerValue = "$focusIntegrityScore%",
-            subLabel = if (totalWeekViolations == 0) "Zero Alerts" else "$totalWeekViolations Alerts",
             fraction = (focusIntegrityScore / 100f).coerceIn(0.08f, 1f) * animProgress,
             primaryColor = if (totalWeekViolations == 0) FreeGreen else WarningAmber,
             secondaryColor = FreeCyan
         )
         RadialCyberGaugeCard(
             modifier = Modifier.weight(1f),
-            label = "Streak Pace",
-            centerValue = String.format(Locale.US, "%.1fd", avgHabitStreak),
-            subLabel = "20d Target",
+            label = "Habit Streak",
+            centerValue = String.format(Locale.US, "%.0fd", avgHabitStreak),
             fraction = (avgHabitStreak / 20f).coerceIn(0.08f, 1f) * animProgress,
             primaryColor = FreeGreen,
             secondaryColor = WarningAmber
@@ -142,7 +139,6 @@ private fun RadialCyberGaugeCard(
     modifier: Modifier = Modifier,
     label: String,
     centerValue: String,
-    subLabel: String,
     fraction: Float,
     primaryColor: Color,
     secondaryColor: Color
@@ -155,7 +151,7 @@ private fun RadialCyberGaugeCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, primaryColor.copy(alpha = 0.3f), RoundedCornerShape(18.dp))
+                .border(1.dp, primaryColor.copy(alpha = 0.28f), RoundedCornerShape(18.dp))
                 .padding(vertical = 12.dp, horizontal = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -166,7 +162,6 @@ private fun RadialCyberGaugeCard(
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val stroke = 6.dp.toPx()
-                    // 240-degree open gauge arc
                     drawArc(
                         color = ElevatedBunker,
                         startAngle = 150f,
@@ -188,7 +183,9 @@ private fun RadialCyberGaugeCard(
                     text = centerValue,
                     style = MaterialTheme.typography.titleSmall,
                     color = TerminalWhite,
-                    fontWeight = FontWeight.ExtraBold
+                    fontWeight = FontWeight.ExtraBold,
+                    softWrap = false,
+                    maxLines = 1
                 )
             }
 
@@ -197,14 +194,7 @@ private fun RadialCyberGaugeCard(
                 style = MaterialTheme.typography.labelSmall,
                 color = primaryColor,
                 fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = subLabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = SteelSlate,
-                fontSize = 10.sp,
+                softWrap = false,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

@@ -153,82 +153,51 @@ fun AnalyticsHabitMonitorScreen(
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 1. Clean Top Header + Back to Options Bar when inside a Sub-Tab
+        // 1. Clean Top Header + 2-Tab Segmented Switcher (Overview & Habits vs Audio & Rank)
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 com.example.ui.components.ProfessionalSectionHeader(
                     title = "Analytics & Audio",
-                    infoText = "Tap any option below to open its full dedicated dashboard.",
+                    infoText = "Track your 7-day study hours, Digital Wellbeing telemetry, 20-day habit streaks, 40Hz deep focus audio, and peer leaderboard.",
                     accentColor = FreeCyan,
                     badgeText = "$focusIntegrityScore% Score",
                     badgeColor = scoreColor
                 )
 
-                if (selectedSubTab != 0) {
-                    val activeTabTitle = when (selectedSubTab) {
-                        1 -> "📊 Wellbeing & 7-Day Study Graph"
-                        2 -> "✅ Daily Habit Progress & Check-In"
-                        3 -> "🎧 40Hz Focus Audio & Background Guard"
-                        else -> "🏆 Global Rank & Peer Comparison"
-                    }
-                    Surface(
-                        color = BunkerSurface,
-                        shape = RoundedCornerShape(14.dp),
+                Surface(
+                    color = BunkerSurface,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, BorderHairline, RoundedCornerShape(14.dp))
+                ) {
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(1.dp, FreeCyan.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
-                            .clickable { selectedSubTab = 0 }
-                            .testTag("btn_back_to_analytics_options")
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Surface(
-                                    color = FreeCyan.copy(alpha = 0.18f),
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    Text(
-                                        text = "← Back",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = FreeCyan,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                    )
-                                }
-                                Text(
-                                    text = activeTabTitle,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = TerminalWhite,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Text(
-                                text = "All Options ☰",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = SteelSlate,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
+                        StatsSubTabButton(
+                            title = "Overview & Habits",
+                            icon = Icons.Default.AutoGraph,
+                            selected = selectedSubTab == 0,
+                            onClick = { selectedSubTab = 0 },
+                            modifier = Modifier.weight(1f)
+                        )
+                        StatsSubTabButton(
+                            title = "Audio & Rank",
+                            icon = Icons.Default.Headphones,
+                            selected = selectedSubTab == 1,
+                            onClick = { selectedSubTab = 1 },
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }
         }
 
-        // =========================================================================
-        // OPTION HUB MENU (selectedSubTab == 0) — Compact Summary + Option Cards
-        // =========================================================================
         if (selectedSubTab == 0) {
+            // 1. 7-Day Overview Card with Radial Cyber Gauges
             item {
                 Surface(
                     color = BunkerSurface,
@@ -290,57 +259,7 @@ fun AnalyticsHabitMonitorScreen(
                 }
             }
 
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AnalyticsOptionMenuCard(
-                        optionNumber = "1",
-                        title = "Wellbeing Telemetry & 7-Day Graph",
-                        subtitle = "📱 Screen: ${wellbeingSnapshot.totalScreenTimeMinutes / 60}h ${wellbeingSnapshot.totalScreenTimeMinutes % 60}m • 🔓 ${wellbeingSnapshot.phoneUnlockCount} Unlocks • Study ${studyMinsToday}m",
-                        badgeText = "Graph & Data 📊",
-                        badgeColor = FreeCyan,
-                        icon = Icons.Default.AutoGraph,
-                        accentColor = FreeCyan,
-                        onClick = { selectedSubTab = 1 }
-                    )
-
-                    AnalyticsOptionMenuCard(
-                        optionNumber = "2",
-                        title = "Daily Habit Progress & Check-In",
-                        subtitle = "20-day habit streaks & today's task check-ins (${habits.size} habits)",
-                        badgeText = "${habits.count { it.lastCompletedEpochDay == todayEpoch }}/${habits.size} Done",
-                        badgeColor = FreeGreen,
-                        icon = Icons.Default.CheckCircle,
-                        accentColor = FreeGreen,
-                        onClick = { selectedSubTab = 2 }
-                    )
-
-                    AnalyticsOptionMenuCard(
-                        optionNumber = "3",
-                        title = "40Hz Deep Focus Audio & Background Guard",
-                        subtitle = "40Hz Gamma Binaural focus sound & background blocker service",
-                        badgeText = if (isForegroundServiceRunning) "Guard ON" else "Audio Studio",
-                        badgeColor = if (isForegroundServiceRunning) FreeGreen else FreeCyan,
-                        icon = Icons.Default.Headphones,
-                        accentColor = FreeCyan,
-                        onClick = { selectedSubTab = 3 }
-                    )
-
-                    AnalyticsOptionMenuCard(
-                        optionNumber = "4",
-                        title = "Global Rank & Peer Comparison",
-                        subtitle = "Compare your study hours & streaks with Top 1% scholars",
-                        badgeText = "Rank 🏆",
-                        badgeColor = WarningAmber,
-                        icon = Icons.Default.AutoGraph,
-                        accentColor = WarningAmber,
-                        onClick = { selectedSubTab = 4 }
-                    )
-                }
-            }
-        }
-
-        if (selectedSubTab == 1) {
-            // TAB 1: Read-Only Digital Wellbeing Telemetry Card + 7-Day Study Trend Chart
+            // 2. Read-Only Digital Wellbeing Telemetry Card
             item {
                 Surface(
                     color = BunkerSurface,
@@ -355,49 +274,36 @@ fun AnalyticsHabitMonitorScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         com.example.ui.components.ProfessionalSectionHeader(
-                            title = "Wellbeing Telemetry",
+                            title = "Digital Wellbeing",
                             infoText = "Reads today's Screen Time, Phone Unlocks (>10s), App Launches, and Study vs Distraction ratio from Android UsageEvents in read-only mode with 0% background battery drain.",
                             accentColor = FreeCyan,
-                            badgeText = if (wellbeingSnapshot.isPermissionGranted) "Live OS Data" else "Permission Needed",
-                            badgeColor = if (wellbeingSnapshot.isPermissionGranted) FreeGreen else WarningAmber
-                        )
-
-                        if (!wellbeingSnapshot.isPermissionGranted) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(ObsidianBlack)
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Allow Usage Access to read phone unlocks & screen time",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = SteelSlate,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Button(
-                                    onClick = {
-                                        com.example.service.CoraminFocusAccessibilityService.openUsageAccessSettings(context)
-                                    },
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = FreeCyan,
-                                        contentColor = ObsidianBlack
-                                    ),
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                                ) {
-                                    Text(
-                                        text = "Allow",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                            badgeText = if (wellbeingSnapshot.isPermissionGranted) "Live" else null,
+                            badgeColor = FreeGreen,
+                            trailingContent = {
+                                if (!wellbeingSnapshot.isPermissionGranted) {
+                                    Button(
+                                        onClick = {
+                                            com.example.service.CoraminFocusAccessibilityService.openUsageAccessSettings(context)
+                                        },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = FreeCyan,
+                                            contentColor = ObsidianBlack
+                                        ),
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                        modifier = Modifier.height(28.dp)
+                                    ) {
+                                        Text(
+                                            text = "Allow Access",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            softWrap = false,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             }
-                        }
+                        )
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -406,55 +312,27 @@ fun AnalyticsHabitMonitorScreen(
                             WellbeingMetricTile(
                                 label = "Unlocks",
                                 value = "${wellbeingSnapshot.phoneUnlockCount}",
-                                sub = "Today (>10s)",
                                 accent = FreeCyan,
                                 modifier = Modifier.weight(1f)
                             )
                             WellbeingMetricTile(
                                 label = "Screen Time",
                                 value = "${wellbeingSnapshot.totalScreenTimeMinutes / 60}h ${wellbeingSnapshot.totalScreenTimeMinutes % 60}m",
-                                sub = "${wellbeingSnapshot.appLaunchesToday} Launches",
                                 accent = TerminalWhite,
                                 modifier = Modifier.weight(1f)
                             )
                             WellbeingMetricTile(
-                                label = "Study vs Waste",
+                                label = "Study / Social",
                                 value = "${studyMinsToday}m / ${wellbeingSnapshot.distractingMinutesToday}m",
-                                sub = "Focus vs Social",
                                 accent = if (studyMinsToday >= wellbeingSnapshot.distractingMinutesToday) FreeGreen else WarningAmber,
-                                modifier = Modifier.weight(1.25f)
+                                modifier = Modifier.weight(1.15f)
                             )
-                        }
-
-                        if (wellbeingSnapshot.topUsedApps.isNotEmpty()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(ObsidianBlack)
-                                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Top Used Today:",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = SteelSlate
-                                )
-                                Text(
-                                    text = wellbeingSnapshot.topUsedApps.joinToString(" • ") { "${it.first} (${it.second}m)" },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = FreeCyan,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
                         }
                     }
                 }
             }
 
+            // 3. Interactive 7-Day Study Trend Chart
             item {
                 com.example.ui.components.RechartsProductivityTrendCard(
                     days = sortedDays,
@@ -463,10 +341,8 @@ fun AnalyticsHabitMonitorScreen(
                     onLogCompleted57mBlock = onLogCompleted57mBlock
                 )
             }
-        }
 
-        if (selectedSubTab == 2) {
-            // TAB 2: Habit Progress & Check-In
+            // 4. Habit Progress & Check-In
             item {
                 Row(
                     modifier = Modifier
@@ -476,7 +352,7 @@ fun AnalyticsHabitMonitorScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Habit Progress (${habits.size})",
+                        text = "Habits (${habits.size})",
                         style = MaterialTheme.typography.titleMedium,
                         color = TerminalWhite,
                         fontWeight = FontWeight.Bold
@@ -507,10 +383,8 @@ fun AnalyticsHabitMonitorScreen(
                     onCheckIn = { onCheckInHabitToday(habit) }
                 )
             }
-        }
-
-        if (selectedSubTab == 3) {
-            // TAB 3: 40Hz Binaural Focus Audio + Background Service
+        } else {
+            // TAB 1: Audio & Rank (Background Service + 40Hz Binaural Focus Audio + Peer Leaderboard)
             item {
                 Surface(
                     modifier = Modifier
@@ -540,19 +414,14 @@ fun AnalyticsHabitMonitorScreen(
                                 tint = if (isForegroundServiceRunning) FreeGreen else SteelSlate,
                                 modifier = Modifier.size(20.dp)
                             )
-                            Column {
-                                Text(
-                                    text = "Background Blocker & Timer Service",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = TerminalWhite,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = if (isForegroundServiceRunning) "Running in notification bar" else "Tap to start background guard",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (isForegroundServiceRunning) FreeGreen else SteelSlate
-                                )
-                            }
+                            Text(
+                                text = "Background Blocker Service",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = TerminalWhite,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                         Switch(
                             checked = isForegroundServiceRunning,
@@ -571,10 +440,7 @@ fun AnalyticsHabitMonitorScreen(
                     is57mLockActive = true
                 )
             }
-        }
 
-        if (selectedSubTab == 4) {
-            // TAB 4: Peer Leaderboard & Head-to-Head Comparison
             item {
                 com.example.ui.components.ComparativeMotivationCard(
                     userWeeklyMinutes = totalWeekMinutes,
@@ -582,106 +448,6 @@ fun AnalyticsHabitMonitorScreen(
                     userBestStreakDays = habits.maxOfOrNull { it.currentStreakDay } ?: 0,
                     userViolationCount = totalWeekViolations,
                     onQuickAddStudySession = onLogCompleted57mBlock
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AnalyticsOptionMenuCard(
-    optionNumber: String,
-    title: String,
-    subtitle: String,
-    badgeText: String,
-    badgeColor: Color,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    accentColor: Color,
-    onClick: () -> Unit
-) {
-    Surface(
-        color = BunkerSurface,
-        shape = RoundedCornerShape(18.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .border(1.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 13.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(accentColor.copy(alpha = 0.14f))
-                        .border(1.dp, accentColor.copy(alpha = 0.4f), RoundedCornerShape(12.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = title,
-                        tint = accentColor,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = "$optionNumber. $title",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = TerminalWhite,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = SteelSlate,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Surface(
-                    color = badgeColor.copy(alpha = 0.16f),
-                    shape = RoundedCornerShape(50)
-                ) {
-                    Text(
-                        text = badgeText,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = badgeColor,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
-                Text(
-                    text = "➔",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = accentColor,
-                    fontWeight = FontWeight.Bold
                 )
             }
         }
@@ -731,7 +497,6 @@ private fun StatsSubTabButton(
 private fun WellbeingMetricTile(
     label: String,
     value: String,
-    sub: String,
     accent: Color,
     modifier: Modifier = Modifier
 ) {
@@ -741,28 +506,24 @@ private fun WellbeingMetricTile(
         modifier = modifier.border(1.dp, BorderHairline, RoundedCornerShape(14.dp))
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = SteelSlate,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
             Text(
                 text = value,
                 style = MaterialTheme.typography.titleSmall,
                 color = accent,
                 fontWeight = FontWeight.ExtraBold,
+                softWrap = false,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = sub,
+                text = label,
                 style = MaterialTheme.typography.labelSmall,
                 color = SteelSlate,
+                softWrap = false,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -778,7 +539,6 @@ private fun HabitMonitorTelemetryCard(
 ) {
     val checkedInToday = habit.lastCompletedEpochDay == todayEpoch
     val progressFraction = (habit.currentStreakDay / 20f).coerceIn(0f, 1f)
-    val activePhase = habit.activePhaseForNextDay()
     val statusColor = if (checkedInToday) FreeGreen else FreeCyan
 
     Surface(
@@ -792,7 +552,7 @@ private fun HabitMonitorTelemetryCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
@@ -800,23 +560,15 @@ private fun HabitMonitorTelemetryCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = habit.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = TerminalWhite,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "${activePhase.phaseName} • ${activePhase.dailyActionPlan}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = SteelSlate,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                Text(
+                    text = habit.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = TerminalWhite,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
 
                 Spacer(modifier = Modifier.width(10.dp))
 

@@ -299,131 +299,12 @@ fun ComparativeMotivationCard(
                 }
             }
 
-            // 2. Head-to-Head Comparison Bars
-            Surface(
-                color = ObsidianBlack,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    ComparisonBarRow(
-                        label = "You This Week",
-                        valueLabel = String.format(Locale.US, "%.1f hrs (%dm)", effectiveWeeklyMinutes / 60f, effectiveWeeklyMinutes),
-                        progress = (effectiveWeeklyMinutes / 1680f).coerceIn(0.08f, 1f),
-                        barColor = FreeCyan
-                    )
-
-                    if (comparisonMode == ComparisonMode.SELF_TARGET) {
-                        ComparisonBarRow(
-                            label = "Your Last Week",
-                            valueLabel = String.format(Locale.US, "%.1f hrs (%dm)", pastWeekMinutes / 60f, pastWeekMinutes),
-                            progress = (pastWeekMinutes / 1680f).coerceIn(0.08f, 1f),
-                            barColor = SteelSlate
-                        )
-
-                        ComparisonBarRow(
-                            label = "Your Weekly Target (${targetWeeklyHours}h)",
-                            valueLabel = String.format(Locale.US, "%.1f hrs (%dm)", customTargetMinutes / 60f, customTargetMinutes),
-                            progress = (customTargetMinutes / 1680f).coerceIn(0.08f, 1f),
-                            barColor = FreeGreen
-                        )
-                    } else {
-                        ComparisonBarRow(
-                            label = "Average Student Pace",
-                            valueLabel = String.format(Locale.US, "%.1f hrs (%dm)", peerAverageMinutes / 60f, peerAverageMinutes),
-                            progress = (peerAverageMinutes / 1680f).coerceIn(0.08f, 1f),
-                            barColor = SteelSlate
-                        )
-
-                        ComparisonBarRow(
-                            label = "Top 1% Benchmark",
-                            valueLabel = String.format(Locale.US, "%.1f hrs (%dm)", topOnePercentMinutes / 60f, topOnePercentMinutes),
-                            progress = (topOnePercentMinutes / 1680f).coerceIn(0.08f, 1f),
-                            barColor = WarningAmber
-                        )
-                    }
-                }
-            }
-
-            // 3. Motivational Next-Rank Action Bar
-            Surface(
-                color = ObsidianBlack,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.LocalFireDepartment,
-                            contentDescription = null,
-                            tint = WarningAmber,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = if (nextRivalAbove != null) {
-                                "${minutesToOvertake}m left to overtake ${nextRivalAbove.shortName}"
-                            } else {
-                                "#1 Rank Held • Defend your streak"
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = TerminalWhite,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    if (onQuickAddStudySession != null) {
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Button(
-                            onClick = onQuickAddStudySession,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = FreeCyan,
-                                contentColor = ObsidianBlack
-                            ),
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier
-                                .height(32.dp)
-                                .testTag("btn_boost_rank_57m")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Bolt,
-                                contentDescription = null,
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Spacer(modifier = Modifier.width(3.dp))
-                            Text(
-                                text = "+57m",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                softWrap = false,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 3. Clean Ranking Rows
+            // 2. Clean Single-Line Ranking Rows (Zero Text Clutter)
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 leaderboard.forEachIndexed { idx, rival ->
                     val rankNumber = idx + 1
                     Surface(
-                        color = if (rival.isCurrentUser) FreeCyan.copy(alpha = 0.15f) else ElevatedBunker.copy(alpha = 0.6f),
+                        color = if (rival.isCurrentUser) FreeCyan.copy(alpha = 0.14f) else ObsidianBlack.copy(alpha = 0.65f),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -436,7 +317,7 @@ fun ComparativeMotivationCard(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -447,13 +328,13 @@ fun ComparativeMotivationCard(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(28.dp)
+                                        .size(26.dp)
                                         .clip(CircleShape)
                                         .background(
                                             when {
                                                 rival.isCurrentUser -> FreeCyan
                                                 rankNumber == 1 -> WarningAmber
-                                                else -> ObsidianBlack
+                                                else -> ElevatedBunker
                                             }
                                         ),
                                     contentAlignment = Alignment.Center
@@ -468,67 +349,114 @@ fun ComparativeMotivationCard(
                                     )
                                 }
 
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Text(
-                                            text = rival.name,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = if (rival.isCurrentUser) FreeCyan else TerminalWhite,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f, fill = false)
-                                        )
-                                        Surface(
-                                            color = ObsidianBlack.copy(alpha = 0.65f),
-                                            shape = RoundedCornerShape(50)
-                                        ) {
-                                            Text(
-                                                text = rival.badge,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = if (rival.isCurrentUser) FreeGreen else WarningAmber,
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                softWrap = false,
-                                                maxLines = 1,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                            )
-                                        }
-                                    }
+                                Text(
+                                    text = rival.shortName,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = if (rival.isCurrentUser) FreeCyan else TerminalWhite,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+
+                                Surface(
+                                    color = ElevatedBunker,
+                                    shape = RoundedCornerShape(50)
+                                ) {
                                     Text(
-                                        text = rival.statusText,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = SteelSlate,
-                                        fontSize = 11.sp,
+                                        text = rival.badge,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (rival.isCurrentUser) FreeGreen else WarningAmber,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        softWrap = false,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                     )
                                 }
                             }
 
-                            Spacer(modifier = Modifier.width(8.dp))
-
-                            Column(horizontalAlignment = Alignment.End) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 Text(
-                                    text = String.format(Locale.US, "%.1f hrs", rival.weeklyMinutes / 60f),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = if (rival.isCurrentUser) FreeGreen else TerminalWhite,
-                                    fontWeight = FontWeight.Bold,
+                                    text = "🔥 ${rival.streakDays}d",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = SteelSlate,
                                     softWrap = false,
                                     maxLines = 1
                                 )
                                 Text(
-                                    text = "🔥 ${rival.streakDays}/20d",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = WarningAmber,
+                                    text = String.format(Locale.US, "%.1fh", rival.weeklyMinutes / 60f),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = if (rival.isCurrentUser) FreeGreen else TerminalWhite,
+                                    fontWeight = FontWeight.ExtraBold,
                                     softWrap = false,
                                     maxLines = 1
                                 )
                             }
                         }
+                    }
+                }
+            }
+
+            // 3. Compact Next-Rank Footer Pill + "+57m" Boost Button
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.LocalFireDepartment,
+                        contentDescription = null,
+                        tint = WarningAmber,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = if (nextRivalAbove != null) {
+                            "${minutesToOvertake}m to pass ${nextRivalAbove.shortName}"
+                        } else {
+                            "#1 Rank Held"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SteelSlate,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                if (onQuickAddStudySession != null) {
+                    Button(
+                        onClick = onQuickAddStudySession,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = FreeCyan,
+                            contentColor = ObsidianBlack
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .height(30.dp)
+                            .testTag("btn_boost_rank_57m")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Bolt,
+                            contentDescription = null,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text(
+                            text = "+57m",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            softWrap = false,
+                            maxLines = 1
+                        )
                     }
                 }
             }
