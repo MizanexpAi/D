@@ -72,29 +72,37 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
 
         val prefs = applicationContext.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
 
-        // Anti-Uninstall & Anti-Deactivation Protection inside Android Settings when Hard Lock or Strict Mode is active
-        if (pkg.contains("settings", ignoreCase = true) ||
+        // Anti-Uninstall & Anti-Deactivation Protection across Settings, PackageInstaller, ColorOS AppDetail & Home Launcher
+        val isSettingsOrInstallerPkg = pkg.contains("settings", ignoreCase = true) ||
             pkg.contains("packageinstaller", ignoreCase = true) ||
+            pkg.contains("appdetail", ignoreCase = true) ||
+            pkg.contains("appmanager", ignoreCase = true) ||
             pkg.contains("securitycenter", ignoreCase = true) ||
-            pkg.contains("safecenter", ignoreCase = true)
-        ) {
+            pkg.contains("safecenter", ignoreCase = true) ||
+            pkg.contains("permissioncontroller", ignoreCase = true)
+        val isLauncherPkg = pkg.contains("launcher", ignoreCase = true) ||
+            pkg.contains("miui.home", ignoreCase = true) ||
+            pkg.contains("trebuchet", ignoreCase = true)
+
+        if (isSettingsOrInstallerPkg || isLauncherPkg) {
             if (isMultiDayHardLockActive(prefs) || prefs.getBoolean(KEY_STRICT_MODE, true)) {
                 val root = rootInActiveWindow
-                if (isAttemptingToUninstallOrDeactivateCoramin(root, event)) {
+                if (isAttemptingToUninstallOrDeactivateCoramin(root, event, pkg, isLauncherPkg)) {
                     performGlobalAction(GLOBAL_ACTION_BACK)
                     performGlobalAction(GLOBAL_ACTION_HOME)
                     interceptAndShowRealBlockShield(
                         applicationContext,
                         prefs,
-                        "Settings Guard (Anti-Uninstall)"
+                        "Anti-Uninstall Shield"
                     )
                     showToastOnMain(
                         applicationContext,
-                        "🔒 Uninstalling or deactivating Coramin OS is blocked while Hard Lock or Strict Mode is active!"
+                        "🔒 Uninstalling or deactivating Coramin OS is blocked!"
                     )
+                    return
                 }
             }
-            return
+            if (isSettingsOrInstallerPkg) return
         }
 
         if (isIgnoredSystemPackage(applicationContext, pkg)) return
@@ -210,21 +218,97 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
 
     private fun isAttemptingToUninstallOrDeactivateCoramin(
         root: AccessibilityNodeInfo?,
-        event: AccessibilityEvent
+        event: AccessibilityEvent,
+        pkg: String,
+        isLauncherPkg: Boolean
     ): Boolean {
         val cls = event.className?.toString().orEmpty()
-        if (cls.contains("DeviceAdminAdd", ignoreCase = true) ||
-            cls.contains("UninstallerActivity", ignoreCase = true) ||
-            cls.contains("UninstallAppProgress", ignoreCase = true)
+        val isAdminAlreadyActive = CoraminDeviceAdminReceiver.isAntiUninstallActive(applicationContext)
+
+        // If user is on the DeviceAdminAdd screen:
+        // Allow it ONLY when Device Admin is NOT yet active (so user can tap "Activate"!),
+        // and immediately block it once Device Admin IS active (so user cannot tap "Deactivate"!).
+        if (cls.contains("DeviceAdminAdd", ignoreCase = true)) {
+            return isAdminAlreadyActive
+        }
+
+        if (cls.contains("UninstallerActivity", ignoreCase = true) ||
+            cls.contains("UninstallAppProgress", ignoreCase = true) ||
+            cls.contains("DeleteStagedFileOnResult", ignoreCase = true)
         ) {
             return true
         }
-        if (root == null) return false
 
-        val appMentioned = !runCatching { root.findAccessibilityNodeInfosByText("Coramin") }.getOrNull().isNullOrEmpty()
+        val eventTextJoined = buildString {
+            event.text?.forEach { append(it).append(" ") }
+            event.contentDescription?.let { append(it).append(" ") }
+        }
+
+        // Gather all visible roots (active window + any floating AlertDialog / BottomSheet windows)
+        val allRoots = mutableListOf<AccessibilityNodeInfo>()
+        if (root != null) allRoots.add(root)
+        runCatching {
+            windows?.forEach { win ->
+                win.root?.let { r ->
+                    if (r !in allRoots) allRoots.add(r)
+                }
+            }
+        }
+
+        val coraminInEvent = eventTextJoined.contains("Coramin", ignoreCase = true)
+        val coraminInRoots = allRoots.any { r ->
+            !runCatching { r.findAccessibilityNodeInfosByText("Coramin") }.getOrNull().isNullOrEmpty()
+        }
+        val appMentioned = coraminInEvent || coraminInRoots
+
+        // If the user clicked directly on "Uninstall" or "Deactivate"
+        if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+            val clickedLower = eventTextJoined.lowercase()
+            if (clickedLower.contains("uninstall") ||
+                clickedLower.contains("deactivate") ||
+                clickedLower.contains("force stop") ||
+                clickedLower.contains("আনইনস্টল")
+            ) {
+                if (appMentioned || isLauncherPkg || pkg.contains("packageinstaller", ignoreCase = true)) {
+                    return true
+                }
+            }
+        }
+
         if (!appMentioned) return false
 
-        // Blocks App Info (Uninstall / Force stop), Device Admin (Deactivate), Accessibility (Turn off / Stop), and Permission revocation
+        // On Home Screen Launcher: only block if an Uninstall dialog or long-press Uninstall option is open for Coramin
+        if (isLauncherPkg) {
+            val launcherDangerKeywords = listOf(
+                "Do you want to uninstall",
+                "Uninstall \"Coramin",
+                "Uninstall Coramin",
+                "Delete app",
+                "App info",
+                "Uninstall",
+                "আনইনস্টল"
+            )
+            if (launcherDangerKeywords.any { kw -> eventTextJoined.contains(kw, ignoreCase = true) }) {
+                return true
+            }
+            for (r in allRoots) {
+                for (word in launcherDangerKeywords) {
+                    val nodes = runCatching { r.findAccessibilityNodeInfosByText(word) }.getOrNull()
+                    if (!nodes.isNullOrEmpty()) return true
+                }
+            }
+            return false
+        }
+
+        // If user is currently activating Device Admin for the first time, allow the Activate screen
+        if (!isAdminAlreadyActive) {
+            val activatePrompt = allRoots.any { r ->
+                !runCatching { r.findAccessibilityNodeInfosByText("Activate this device admin app") }.getOrNull().isNullOrEmpty()
+            }
+            if (activatePrompt) return false
+        }
+
+        // Inside PackageInstaller / AppDetail / Settings: block Uninstall, Force Stop, Clear Data, or Deactivate
         val dangerKeywords = listOf(
             "Uninstall",
             "Deactivate",
@@ -233,14 +317,19 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             "Turn off",
             "Stop Coramin",
             "Disable",
-            "clear data",
+            "Clear data",
             "Clear storage",
             "আনইনস্টল",
             "বন্ধ করুন"
         )
-        for (word in dangerKeywords) {
-            val nodes = runCatching { root.findAccessibilityNodeInfosByText(word) }.getOrNull()
-            if (!nodes.isNullOrEmpty()) return true
+        if (dangerKeywords.any { kw -> eventTextJoined.contains(kw, ignoreCase = true) }) {
+            return true
+        }
+        for (r in allRoots) {
+            for (word in dangerKeywords) {
+                val nodes = runCatching { r.findAccessibilityNodeInfosByText(word) }.getOrNull()
+                if (!nodes.isNullOrEmpty()) return true
+            }
         }
         return false
     }

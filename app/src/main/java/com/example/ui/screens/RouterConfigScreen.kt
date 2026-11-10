@@ -423,6 +423,14 @@ fun RouterConfigScreen(
         if (selectedBlockerTab == 0) {
                 // TAB 0: OS PERMISSIONS + WELLBEING LIVE BAR + SOCIAL SHIELD + INSTALLED APPS
 
+                val grantedPermCount = listOf(
+                    isUsageAccessGranted,
+                    isOverlayGranted,
+                    isOsAccessibilityEnabled,
+                    isAntiUninstallAdminActive
+                ).count { it }
+                val allPermissionsReady = grantedPermCount == 4
+
                 Surface(
                     color = BunkerSurface,
                     shape = RoundedCornerShape(18.dp),
@@ -430,7 +438,7 @@ fun RouterConfigScreen(
                         .fillMaxWidth()
                         .border(
                             1.dp,
-                            if (isUsageAccessGranted && isOverlayGranted) FreeGreen.copy(alpha = 0.4f)
+                            if (allPermissionsReady) FreeGreen.copy(alpha = 0.4f)
                             else WarningAmber.copy(alpha = 0.6f),
                             RoundedCornerShape(18.dp)
                         )
@@ -454,13 +462,13 @@ fun RouterConfigScreen(
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(
-                                    imageVector = if (isUsageAccessGranted && isOverlayGranted) Icons.Default.CheckCircle else Icons.Default.Security,
+                                    imageVector = if (allPermissionsReady) Icons.Default.CheckCircle else Icons.Default.Security,
                                     contentDescription = null,
-                                    tint = if (isUsageAccessGranted && isOverlayGranted) FreeGreen else WarningAmber,
+                                    tint = if (allPermissionsReady) FreeGreen else WarningAmber,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
-                                    text = "OS Blocker Permissions",
+                                    text = "OS Blocker Permissions ($grantedPermCount/4)",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = TerminalWhite,
                                     fontWeight = FontWeight.Bold
@@ -472,13 +480,13 @@ fun RouterConfigScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Surface(
-                                    color = if (isUsageAccessGranted && isOverlayGranted) FreeGreen.copy(alpha = 0.16f) else WarningAmber.copy(alpha = 0.16f),
+                                    color = if (allPermissionsReady) FreeGreen.copy(alpha = 0.16f) else WarningAmber.copy(alpha = 0.16f),
                                     shape = RoundedCornerShape(50)
                                 ) {
                                     Text(
-                                        text = if (isUsageAccessGranted && isOverlayGranted) "Ready" else "Tap to Setup",
+                                        text = if (allPermissionsReady) "All Ready" else "Tap to Setup",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (isUsageAccessGranted && isOverlayGranted) FreeGreen else WarningAmber,
+                                        color = if (allPermissionsReady) FreeGreen else WarningAmber,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 10.sp,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -496,7 +504,7 @@ fun RouterConfigScreen(
                         AnimatedVisibility(visible = showPermissionsExpanded) {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 PermissionStepRow(
-                                    stepTitle = "1. Usage Access (Wellbeing Data + App Detect)",
+                                    stepTitle = "1. Usage Access (Wellbeing + App Detect)",
                                     infoDetail = "Enables read-only Digital Wellbeing telemetry (Screen Time, Unlocks) and standard foreground app blocking.",
                                     isGranted = isUsageAccessGranted,
                                     buttonText = if (isUsageAccessGranted) "Done" else "Allow",
@@ -510,11 +518,18 @@ fun RouterConfigScreen(
                                     onClick = { CoraminFocusAccessibilityService.openOverlaySettings(context) }
                                 )
                                 PermissionStepRow(
-                                    stepTitle = "3. Accessibility (Shorts, Web & Anti-Delete)",
+                                    stepTitle = "3. Accessibility (Shorts, Web & Settings Guard)",
                                     infoDetail = "Required for surgical YouTube Shorts/Reels blocking, browser website blocking, and Settings anti-uninstall guard.",
                                     isGranted = isOsAccessibilityEnabled,
                                     buttonText = if (isOsAccessibilityEnabled) "Done" else "Enable",
                                     onClick = { CoraminFocusAccessibilityService.openAccessibilitySettings(context) }
+                                )
+                                PermissionStepRow(
+                                    stepTitle = "4. Anti-Uninstall Admin (OS Delete Lock)",
+                                    infoDetail = "Activates Android Device Admin so the phone OS completely blocks uninstalling Coramin OS from the home screen or settings.",
+                                    isGranted = isAntiUninstallAdminActive,
+                                    buttonText = if (isAntiUninstallAdminActive) "Done" else "Activate",
+                                    onClick = { com.example.service.CoraminDeviceAdminReceiver.requestEnableAntiUninstall(context) }
                                 )
                             }
                         }
@@ -1186,6 +1201,9 @@ fun RouterConfigScreen(
                                         strictPinLockActive = true
                                         is30DayHardLockActive = true
                                         hardLockRemainingLabel = CoraminFocusAccessibilityService.getRemainingHardLockLabel(prefs)
+                                        if (!com.example.service.CoraminDeviceAdminReceiver.isAntiUninstallActive(context)) {
+                                            com.example.service.CoraminDeviceAdminReceiver.requestEnableAntiUninstall(context)
+                                        }
                                         Toast.makeText(
                                             context,
                                             "🔒 $days-Day Hard Lock activated!",
@@ -1232,6 +1250,9 @@ fun RouterConfigScreen(
                                     strictPinLockActive = true
                                     is30DayHardLockActive = true
                                     hardLockRemainingLabel = CoraminFocusAccessibilityService.getRemainingHardLockLabel(prefs)
+                                    if (!com.example.service.CoraminDeviceAdminReceiver.isAntiUninstallActive(context)) {
+                                        com.example.service.CoraminDeviceAdminReceiver.requestEnableAntiUninstall(context)
+                                    }
                                     Toast.makeText(
                                         context,
                                         "🔒 $days-Day Hard Lock activated!",
