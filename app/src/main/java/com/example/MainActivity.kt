@@ -424,17 +424,19 @@ fun CoraminHardcoreOsApp(
                     }
                 }
 
-                // Persistent Floating Quick Capture Note-Taking Overlay (Lockdown-Safe)
-                com.example.ui.components.QuickCaptureFloatingOverlay(
-                    currentBookTitle = selectedBook?.title,
-                    currentBookPage = selectedBook?.currentPage ?: 0,
-                    currentBookTotalPages = selectedBook?.totalPages ?: 1,
-                    is57mLockActive = uiState.is57mHardLockActive,
-                    remainingCycleSeconds = uiState.phaseRemainingSeconds,
-                    onAddMicroTask = viewModel::addMicroTask,
-                    onSyncNoteToJournal = viewModel::commitDailyProofLog,
-                    onUserStudyActivity = viewModel::recordUserStudyActivity
-                )
+                // Show Floating Quick Note Overlay ONLY on the PDF Reader tab so other screens stay 100% clean
+                if (uiState.selectedTab == MainTab.PDF_READER) {
+                    com.example.ui.components.QuickCaptureFloatingOverlay(
+                        currentBookTitle = selectedBook?.title,
+                        currentBookPage = selectedBook?.currentPage ?: 0,
+                        currentBookTotalPages = selectedBook?.totalPages ?: 1,
+                        is57mLockActive = uiState.is57mHardLockActive,
+                        remainingCycleSeconds = uiState.phaseRemainingSeconds,
+                        onAddMicroTask = viewModel::addMicroTask,
+                        onSyncNoteToJournal = viewModel::commitDailyProofLog,
+                        onUserStudyActivity = viewModel::recordUserStudyActivity
+                    )
+                }
 
                 // Screen-Time Guilt Overlay
                 if (uiState.isGuiltOverlayActive) {
@@ -465,8 +467,20 @@ fun CoraminHardcoreOsApp(
             )
         }
 
-        // Real-Time OS App Blocker Intercept Modal (Shows when YouTube / TikTok / Instagram / Facebook is blocked)
+        // Real-Time OS App Blocker Intercept Modal + Custom Motivational Video Player
         if (interceptedAppName != null) {
+            val videoConfig = androidx.compose.runtime.remember(interceptedAppName) {
+                com.example.video.MotivationVideoManager.loadConfig(context)
+            }
+            LaunchedEffect(interceptedAppName) {
+                if (videoConfig.voiceWarningEnabled) {
+                    com.example.audio.VoiceReminderEngine.speakMotivationWarningNow(
+                        context,
+                        videoConfig.warningMessage
+                    )
+                }
+            }
+
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = onDismissInterceptDialog,
                 containerColor = BunkerSurface,
@@ -478,11 +492,44 @@ fun CoraminHardcoreOsApp(
                     )
                 },
                 text = {
-                    Text(
-                        text = "Coramin Focus Shield blocked $interceptedAppName because your 57-minute Focus Session or Study Schedule is active. Stay focused on your study goal!",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = com.example.ui.theme.TerminalWhite
-                    )
+                    Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = videoConfig.warningMessage,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = com.example.ui.theme.TerminalWhite
+                        )
+                        if (videoConfig.enabled && videoConfig.hasCustomVideoFile && !videoConfig.localFilePath.isNullOrBlank()) {
+                            androidx.compose.material3.Surface(
+                                color = ObsidianBlack,
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 4.dp)
+                                    .border(
+                                        1.5.dp,
+                                        com.example.ui.theme.WarningAmber,
+                                        androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+                                    )
+                            ) {
+                                androidx.compose.ui.viewinterop.AndroidView(
+                                    factory = { ctx ->
+                                        android.widget.VideoView(ctx).apply {
+                                            setVideoPath(videoConfig.localFilePath)
+                                            setOnPreparedListener { mp ->
+                                                mp.isLooping = true
+                                                start()
+                                            }
+                                            start()
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(4.dp)
+                                        .let { m -> m }
+                                )
+                            }
+                        }
+                    }
                 },
                 confirmButton = {
                     androidx.compose.material3.Button(

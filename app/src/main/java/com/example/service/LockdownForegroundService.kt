@@ -39,7 +39,7 @@ data class ServiceLockdownSnapshot(
     val phaseRemainingSeconds: Int = 57 * 60,
     val phaseTotalSeconds: Int = 57 * 60,
     val sessionElapsedSeconds: Int = 0,
-    val todayStudySeconds: Long = 960L,
+    val todayStudySeconds: Long = 0L,
     val backgroundProtectedSeconds: Long = 0L,
     val isInAppForeground: Boolean = true,
     val backgroundGuardAutoSiren: Boolean = true
@@ -61,6 +61,12 @@ class LockdownForegroundService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP_SERVICE -> {
+                val prefs = getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
+                if (CoraminFocusAccessibilityService.isMultiDayHardLockActive(prefs)) {
+                    startInForegroundWithNotification()
+                    startBackgroundEngineLoop()
+                    return START_STICKY
+                }
                 stopLockdownService()
                 return START_NOT_STICKY
             }
@@ -122,20 +128,57 @@ class LockdownForegroundService : Service() {
         }
     }
 
+    private fun isPhoneScreenActive(): Boolean {
+        return try {
+            val pm = getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+            pm?.isInteractive != false
+        } catch (_: Throwable) {
+            true
+        }
+    }
+
     private fun startBackgroundEngineLoop() {
         if (tickerJob?.isActive == true) return
         tickerJob = serviceScope.launch {
             var halfSecondStep = 0
             while (isActive) {
+                val screenOn = isPhoneScreenActive()
+                if (!screenOn) {
+                    // Phone screen is OFF (user is not using the phone):
+                    // Sleep for 15 seconds at a time (0% CPU/battery drain), only checking if a scheduled Habit Voice Reminder is due!
+                    delay(15_000L)
+                    runCatching {
+                        val db = CoraminDatabase.getInstance(applicationContext)
+                        val habits = db.coraminDao().getAllHabitsOnce()
+                        com.example.audio.VoiceReminderEngine.checkAndTriggerDueHabitVoiceReminders(
+                            applicationContext,
+                            habits
+                        )
+                    }
+                    continue
+                }
+
                 delay(500L)
                 halfSecondStep++
 
-                // Fast 500ms OS App Blocker check (catches YouTube, TikTok, Instagram, Facebook immediately!)
+                // Fast 500ms OS App Blocker check ONLY while phone screen is ON and in use!
                 runCatching {
                     CoraminFocusAccessibilityService.checkAndInterceptForegroundApp(applicationContext)
                 }
 
                 if (halfSecondStep % 2 != 0) continue
+
+                // Every 10 seconds, check if any scheduled Habit Voice Reminder is due right now!
+                if (halfSecondStep % 20 == 0) {
+                    runCatching {
+                        val db = CoraminDatabase.getInstance(applicationContext)
+                        val habits = db.coraminDao().getAllHabitsOnce()
+                        com.example.audio.VoiceReminderEngine.checkAndTriggerDueHabitVoiceReminders(
+                            applicationContext,
+                            habits
+                        )
+                    }
+                }
 
                 val cfg = repository.loadConfig()
                 val cur = _serviceState.value

@@ -8,26 +8,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 
 private val CoraminDarkColorScheme = darkColorScheme(
-    primary = LockdownRed,
-    onPrimary = TerminalWhite,
-    primaryContainer = LockdownRedDim,
-    onPrimaryContainer = TerminalWhite,
-    secondary = FreeCyan,
+    primary = FreeCyan,
+    onPrimary = ObsidianBlack,
+    primaryContainer = FreeCyanDim,
+    onPrimaryContainer = FreeCyan,
+    secondary = FreeGreen,
     onSecondary = ObsidianBlack,
-    secondaryContainer = FreeCyanDim,
-    onSecondaryContainer = FreeCyan,
-    tertiary = FreeGreen,
+    secondaryContainer = FreeGreenDim,
+    onSecondaryContainer = FreeGreen,
+    tertiary = RoyalViolet,
     onTertiary = ObsidianBlack,
-    tertiaryContainer = FreeGreenDim,
-    onTertiaryContainer = FreeGreen,
+    tertiaryContainer = ElevatedBunker,
+    onTertiaryContainer = RoyalViolet,
     background = ObsidianBlack,
     onBackground = TerminalWhite,
     surface = BunkerSurface,
     onSurface = TerminalWhite,
     surfaceVariant = ElevatedBunker,
     onSurfaceVariant = SteelSlate,
-    error = WarningAmber,
-    onError = ObsidianBlack,
+    error = LockdownRed,
+    onError = TerminalWhite,
     outline = BorderHairline
 )
 
@@ -35,8 +35,8 @@ val BrutalistShapes = Shapes(
     extraSmall = RoundedCornerShape(10.dp),
     small = RoundedCornerShape(14.dp),
     medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(22.dp),
-    extraLarge = RoundedCornerShape(28.dp)
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(24.dp)
 )
 
 @Composable
@@ -46,10 +46,10 @@ fun MyApplicationTheme(
 ) {
     val activeScheme = if (isFreeWindowActive) {
         CoraminDarkColorScheme.copy(
-            primary = FreeCyan,
+            primary = FreeGreen,
             onPrimary = ObsidianBlack,
-            primaryContainer = FreeCyanDim,
-            onPrimaryContainer = FreeCyan
+            primaryContainer = FreeGreenDim,
+            onPrimaryContainer = FreeGreen
         )
     } else {
         CoraminDarkColorScheme

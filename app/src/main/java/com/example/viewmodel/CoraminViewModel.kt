@@ -149,6 +149,16 @@ class CoraminViewModel(
         val cfg = state.config
         val previousPhase = state.lockPhase
 
+        if (tickCounter % 10 == 0) {
+            inspectDeviceNetworkState()
+            runCatching {
+                com.example.audio.VoiceReminderEngine.checkAndTriggerDueHabitVoiceReminders(
+                    appContext,
+                    habits.value
+                )
+            }
+        }
+
         // 1. Evaluate Study Hours + Home Router Connected State
         val now = LocalTime.now()
         val nowMinutes = now.hour * 60 + now.minute
@@ -160,7 +170,17 @@ class CoraminViewModel(
             nowMinutes >= startMinutes || nowMinutes <= endMinutes
         }
 
-        val isLockdownEngaged = isWithinStudyHours && cfg.isHomeRouterConnected
+        val prefs = appContext.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
+        val homeWifiOnlyMode = prefs.getBoolean(
+            com.example.service.CoraminFocusAccessibilityService.KEY_HOME_WIFI_ONLY_MODE,
+            true
+        )
+        val isAtHomeWifi = if (homeWifiOnlyMode) {
+            cfg.isHomeRouterConnected && state.liveNetworkDetectedWifi
+        } else {
+            true
+        }
+        val isLockdownEngaged = isWithinStudyHours && isAtHomeWifi
 
         val nextPhase: LockPhase
         val nextRemainingSec: Int
@@ -858,16 +878,13 @@ class CoraminViewModel(
     }
 
     fun inspectDeviceNetworkState() {
-        val connectedWifi = try {
-            val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-            val net = cm?.activeNetwork
-            val caps = cm?.getNetworkCapabilities(net)
-            caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true ||
-                caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true
+        val prefs = appContext.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
+        val connectedHomeWifi = try {
+            com.example.service.CoraminFocusAccessibilityService.isCurrentlyAtHomeOnWifi(appContext, prefs)
         } catch (_: Throwable) {
             true
         }
-        _uiState.update { it.copy(liveNetworkDetectedWifi = connectedWifi) }
+        _uiState.update { it.copy(liveNetworkDetectedWifi = connectedHomeWifi) }
     }
 
     companion object {

@@ -249,102 +249,45 @@ fun RechartsProductivityTrendCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            FreeCyan.copy(alpha = 0.08f),
-                            BunkerSurface,
-                            ObsidianBlack.copy(alpha = 0.9f)
-                        )
-                    )
-                )
-                .border(1.dp, FreeCyan.copy(alpha = 0.38f), RoundedCornerShape(24.dp))
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .border(1.dp, BorderHairline, RoundedCornerShape(20.dp))
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 1. Header + "+57m Session" Action Pill
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(FreeCyan.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.AutoGraph,
-                            contentDescription = null,
-                            tint = FreeCyan,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    Column {
-                        Text(
-                            text = "Daily Productivity Trend",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = TerminalWhite,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "Focus Score % overlaid on Study Duration (mins)",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = SteelSlate
-                        )
+            // 1. Clean Header with `ⓘ` button + "+57m" Action Pill
+            ProfessionalSectionHeader(
+                title = "7-Day Study Trend",
+                infoText = "Blue bars show your daily study duration (minutes), green curve shows your Focus Score %, and amber line shows the 180m daily goal.",
+                leadingIcon = Icons.Default.AutoGraph,
+                accentColor = FreeCyan,
+                trailingContent = {
+                    if (onLogCompleted57mBlock != null) {
+                        Button(
+                            onClick = onLogCompleted57mBlock,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = ElevatedBunker,
+                                contentColor = FreeCyan
+                            ),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
+                            modifier = Modifier.testTag("btn_log_57m_study_block")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text(
+                                text = "57m",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
+            )
 
-                if (onLogCompleted57mBlock != null) {
-                    Button(
-                        onClick = onLogCompleted57mBlock,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = FreeCyan.copy(alpha = 0.18f),
-                            contentColor = FreeCyan
-                        ),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        modifier = Modifier.testTag("btn_log_57m_study_block")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "+57m Session",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
-
-            // 2. Recharts Legend Pills (Study Duration Bars + Focus Score Spline + 180m Goal Line)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    LegendPill(color = FreeCyan, label = "Study Duration (m)")
-                    LegendPill(color = FreeGreen, label = "Focus Score (%)")
-                    LegendPill(color = WarningAmber, label = "180m Goal")
-                }
-            }
-
-            // 3. Interactive Recharts Dual-Overlay Canvas (Study Duration Bars + Focus Score Area Spline + Crosshair)
+            // 2. Interactive Dual-Overlay Canvas
             RechartsFocusOverlayCanvas(
                 days = days,
                 selectedIndex = selectedIndex,
@@ -352,7 +295,7 @@ fun RechartsProductivityTrendCard(
                 onSelectDay = onSelectDay
             )
 
-            // 4. Interactive Day Selector Pills with Mini Focus Score Ring Indicator
+            // 3. Clean Day Selector Pills
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -362,197 +305,60 @@ fun RechartsProductivityTrendCard(
                     val dayScore = computeDailyFocusScore(day)
                     val cleanLabel = day.dayShortLabel.lowercase()
                         .replaceFirstChar { it.titlecase(Locale.US) }
-                    val dotColor = when {
-                        dayScore >= 85 -> FreeGreen
-                        dayScore >= 65 -> FreeCyan
-                        else -> WarningAmber
-                    }
 
                     Surface(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(10.dp))
                             .clickable { onSelectDay(idx) }
                             .testTag("chart_day_selector_$idx"),
-                        color = if (isSelected) FreeCyan.copy(alpha = 0.2f) else Color.Transparent,
-                        shape = RoundedCornerShape(12.dp)
+                        color = if (isSelected) FreeCyan.copy(alpha = 0.18f) else Color.Transparent,
+                        shape = RoundedCornerShape(10.dp)
                     ) {
                         Column(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
                                 text = cleanLabel,
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = if (isSelected) FreeCyan else SteelSlate,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                             )
-                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "$dayScore%",
+                                text = "${day.studyDurationMinutes}m",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (isSelected) FreeGreen else dotColor.copy(alpha = 0.8f),
+                                color = if (isSelected) FreeGreen else SteelSlate,
                                 fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
                     }
                 }
             }
 
-            // 5. Sleek Cyber HUD Tooltip Visual (Replaces Raw Text Summary with Visual Progress Bars & Score Ring)
+            // 4. Single-Line Selected Day Summary (Zero Clutter)
             if (selectedDay != null) {
-                val durationTargetProgress = (selectedDay.studyDurationMinutes.toFloat() /
-                    selectedDay.targetDurationMinutes.coerceAtLeast(60).toFloat()).coerceIn(0f, 1f)
-                val focusScoreProgress = (selectedFocusScore / 100f).coerceIn(0f, 1f)
-
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = ObsidianBlack.copy(alpha = 0.78f),
-                    shape = RoundedCornerShape(18.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(ObsidianBlack.copy(alpha = 0.55f))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(1.dp, FreeCyan.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        // Mini Focus Score Radial Ring for Selected Day
-                        Box(
-                            modifier = Modifier.size(58.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Canvas(modifier = Modifier.fillMaxSize()) {
-                                val sw = 5.5.dp.toPx()
-                                drawArc(
-                                    color = ElevatedBunker,
-                                    startAngle = -90f,
-                                    sweepAngle = 360f,
-                                    useCenter = false,
-                                    style = Stroke(width = sw, cap = StrokeCap.Round)
-                                )
-                                drawArc(
-                                    brush = Brush.sweepGradient(listOf(FreeGreen, FreeCyan, FreeGreen)),
-                                    startAngle = -90f,
-                                    sweepAngle = 360f * focusScoreProgress,
-                                    useCenter = false,
-                                    style = Stroke(width = sw, cap = StrokeCap.Round)
-                                )
-                            }
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    text = "$selectedFocusScore%",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = FreeGreen,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                                Text(
-                                    text = "Focus",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = SteelSlate,
-                                    fontSize = 8.sp
-                                )
-                            }
-                        }
-
-                        // Visual Dual Overlay Bars for the Selected Day
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "${selectedDay.dayShortLabel} • ${selectedDay.dateIso}",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = TerminalWhite,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Surface(
-                                    color = if (selectedDay.focusViolationCount == 0)
-                                        FreeGreen.copy(alpha = 0.16f)
-                                    else
-                                        LockdownRedBright.copy(alpha = 0.16f),
-                                    shape = RoundedCornerShape(50)
-                                ) {
-                                    Text(
-                                        text = "${selectedDay.deepWorkCyclesCompleted}× 57m • ${selectedDay.focusViolationCount} Alerts",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (selectedDay.focusViolationCount == 0) FreeGreen else LockdownRedBright,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 10.sp,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                    )
-                                }
-                            }
-
-                            // Visual Bar 1: Study Duration vs Target
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = "Study Duration",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = SteelSlate,
-                                        fontSize = 10.sp
-                                    )
-                                    Text(
-                                        text = "${selectedDay.studyDurationMinutes}m / ${selectedDay.targetDurationMinutes}m",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = FreeCyan,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 10.sp
-                                    )
-                                }
-                                LinearProgressIndicator(
-                                    progress = { durationTargetProgress },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(6.dp)
-                                        .clip(RoundedCornerShape(50)),
-                                    color = FreeCyan,
-                                    trackColor = ElevatedBunker
-                                )
-                            }
-
-                            // Visual Bar 2: Focus Score Overlay
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = "Focus Score Overlay",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = SteelSlate,
-                                        fontSize = 10.sp
-                                    )
-                                    Text(
-                                        text = "$selectedFocusScore / 100 pts • ${selectedDay.pagesReadCount}p read",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = FreeGreen,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 10.sp
-                                    )
-                                }
-                                LinearProgressIndicator(
-                                    progress = { focusScoreProgress },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(6.dp)
-                                        .clip(RoundedCornerShape(50)),
-                                    color = FreeGreen,
-                                    trackColor = ElevatedBunker
-                                )
-                            }
-                        }
-                    }
+                    Text(
+                        text = "${selectedDay.dayShortLabel} (${selectedDay.dateIso})",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TerminalWhite,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "${selectedDay.studyDurationMinutes}m read • ${selectedDay.pagesReadCount}p • $selectedFocusScore% Score",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = FreeCyan,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             }
         }

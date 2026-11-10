@@ -431,32 +431,25 @@ fun DeepFocusMiniPlayerBar(
                     )
                 }
 
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = selectedMode.title,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = TerminalWhite,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = if (isPlaying) "• PLAYING" else "• READY",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isPlaying) FreeGreen else SteelSlate,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
                     Text(
-                        text = "Tap to switch Binaural Beats or Lo-Fi White Noise",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = SteelSlate,
-                        fontSize = 10.sp,
+                        text = selectedMode.title,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = TerminalWhite,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = if (isPlaying) "• PLAYING" else "• READY",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isPlaying) FreeGreen else SteelSlate,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
                     )
                 }
             }

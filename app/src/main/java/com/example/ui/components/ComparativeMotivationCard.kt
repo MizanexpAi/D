@@ -195,114 +195,24 @@ fun ComparativeMotivationCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            RoyalViolet.copy(alpha = 0.16f),
-                            BunkerSurface,
-                            BunkerSurface
-                        )
-                    )
-                )
-                .border(1.dp, FreeCyan.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .border(1.dp, BorderHairline, RoundedCornerShape(24.dp))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 1. Header + Top Percentile Badge (Never wraps vertically)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(RoundedCornerShape(13.dp))
-                            .background(
-                                Brush.linearGradient(
-                                    listOf(WarningAmber.copy(alpha = 0.28f), FreeCyan.copy(alpha = 0.2f))
-                                )
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.EmojiEvents,
-                            contentDescription = null,
-                            tint = WarningAmber,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Study Leaderboard",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = TerminalWhite,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Lock,
-                                contentDescription = null,
-                                tint = FreeGreen,
-                                modifier = Modifier.size(12.dp)
-                            )
-                            Text(
-                                text = "100% Offline & Private Leaderboard",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = FreeGreen,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-                Surface(
-                    color = FreeGreen.copy(alpha = 0.16f),
-                    shape = RoundedCornerShape(50)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.TrendingUp,
-                            contentDescription = null,
-                            tint = FreeGreen,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = "Top $topPercentBadge%",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = FreeGreen,
-                            fontWeight = FontWeight.ExtraBold,
-                            softWrap = false,
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
+            // 1. Clean Header + Info Button + Top Percentile Badge
+            ProfessionalSectionHeader(
+                title = "Study Leaderboard",
+                infoText = "Compares your weekly study pace against either your own weekly goal & past week, or offline admission benchmarks (DMC / BUET / Varsity). All data stays 100% on your device.",
+                badgeText = "Top $topPercentBadge%",
+                badgeColor = FreeGreen
+            )
 
             // 1B. Mode Selector: Self vs Target OR Top Scholar Podium
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(ObsidianBlack.copy(alpha = 0.65f))
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(ObsidianBlack)
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
@@ -311,14 +221,14 @@ fun ComparativeMotivationCard(
                     Surface(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(9.dp))
                             .clickable { comparisonMode = mode }
                             .testTag("btn_comp_mode_${mode.name.lowercase()}"),
-                        color = if (selected) FreeCyan.copy(alpha = 0.2f) else Color.Transparent,
-                        shape = RoundedCornerShape(10.dp)
+                        color = if (selected) FreeCyan.copy(alpha = 0.18f) else Color.Transparent,
+                        shape = RoundedCornerShape(9.dp)
                     ) {
                         Row(
-                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 8.dp),
+                            modifier = Modifier.padding(vertical = 7.dp, horizontal = 8.dp),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -360,7 +270,7 @@ fun ComparativeMotivationCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Weekly Study Goal:",
+                        text = "Weekly Goal:",
                         style = MaterialTheme.typography.labelSmall,
                         color = SteelSlate
                     )
@@ -391,25 +301,14 @@ fun ComparativeMotivationCard(
 
             // 2. Head-to-Head Comparison Bars
             Surface(
-                color = ObsidianBlack.copy(alpha = 0.6f),
-                shape = RoundedCornerShape(18.dp),
+                color = ObsidianBlack,
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = if (comparisonMode == ComparisonMode.SELF_TARGET) {
-                            "Self-Comparison (You vs. Past Week vs. Goal)"
-                        } else {
-                            "Weekly Study Pace vs. Top Scholar Benchmarks"
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TerminalWhite,
-                        fontWeight = FontWeight.Bold
-                    )
-
                     ComparisonBarRow(
                         label = "You This Week",
                         valueLabel = String.format(Locale.US, "%.1f hrs (%dm)", effectiveWeeklyMinutes / 60f, effectiveWeeklyMinutes),
@@ -449,16 +348,16 @@ fun ComparativeMotivationCard(
                 }
             }
 
-            // 3. Motivational Next-Rank Challenge Banner
+            // 3. Motivational Next-Rank Action Bar
             Surface(
-                color = if (nextRivalAbove != null) FreeCyan.copy(alpha = 0.12f) else FreeGreen.copy(alpha = 0.14f),
-                shape = RoundedCornerShape(16.dp),
+                color = ObsidianBlack,
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -471,17 +370,19 @@ fun ComparativeMotivationCard(
                             imageVector = Icons.Default.LocalFireDepartment,
                             contentDescription = null,
                             tint = WarningAmber,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                         Text(
                             text = if (nextRivalAbove != null) {
-                                "Complete ${(minutesToOvertake / 57) + 1} more 57m focus block (${minutesToOvertake}m) to overtake ${nextRivalAbove.shortName}!"
+                                "${minutesToOvertake}m left to overtake ${nextRivalAbove.shortName}"
                             } else {
-                                "You beat all weekly targets! Keep defending your #1 streak."
+                                "#1 Rank Held • Defend your streak"
                             },
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.labelMedium,
                             color = TerminalWhite,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
@@ -493,16 +394,18 @@ fun ComparativeMotivationCard(
                                 containerColor = FreeCyan,
                                 contentColor = ObsidianBlack
                             ),
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            modifier = Modifier.testTag("btn_boost_rank_57m")
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier
+                                .height(32.dp)
+                                .testTag("btn_boost_rank_57m")
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Bolt,
                                 contentDescription = null,
-                                modifier = Modifier.size(14.dp)
+                                modifier = Modifier.size(13.dp)
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Spacer(modifier = Modifier.width(3.dp))
                             Text(
                                 text = "+57m",
                                 style = MaterialTheme.typography.labelSmall,
@@ -515,19 +418,8 @@ fun ComparativeMotivationCard(
                 }
             }
 
-            // 4. Comparison Table (Zero vertical badge wrapping!)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = if (comparisonMode == ComparisonMode.SELF_TARGET) {
-                        "Personal Milestone Ladder (Offline)"
-                    } else {
-                        "Study Benchmark Rankings (Offline)"
-                    },
-                    style = MaterialTheme.typography.labelLarge,
-                    color = TerminalWhite,
-                    fontWeight = FontWeight.Bold
-                )
-
+            // 3. Clean Ranking Rows
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 leaderboard.forEachIndexed { idx, rival ->
                     val rankNumber = idx + 1
                     Surface(

@@ -106,61 +106,15 @@ fun CycleEngineSettingsModule(
                 .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // 1. Clean Header & Active Mode Pill
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(FreeCyan.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.SettingsSuggest,
-                            contentDescription = null,
-                            tint = FreeCyan,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    Column {
-                        Text(
-                            text = "57/3 Cycle Schedule",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = TerminalWhite,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "Choose how your 57m focus and 3m break cycles run",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = SteelSlate
-                        )
-                    }
-                }
-
-                Surface(
-                    color = FreeCyan.copy(alpha = 0.16f),
-                    shape = RoundedCornerShape(50)
-                ) {
-                    Text(
-                        text = if (isClockAligned) "Clock Hour" else "Session Timer",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = FreeCyan,
-                        fontWeight = FontWeight.Bold,
-                        softWrap = false,
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                    )
-                }
-            }
+            // 1. Executive Header with `i` Info Button
+            ProfessionalSectionHeader(
+                title = "57/3 Cycle Engine",
+                infoText = "Choose between Clock Hour mode (unlocks a 3m break at the end of every real clock hour, e.g. XX:57–XX:00) or Continuous Session mode (runs like a 57m stopwatch followed by a 3m break).",
+                leadingIcon = Icons.Default.SettingsSuggest,
+                accentColor = FreeCyan,
+                badgeText = if (isClockAligned) "Clock Hour" else "Session Timer",
+                badgeColor = FreeCyan
+            )
 
             // 2. Smooth 60-Minute Cycle Timeline Preview
             Surface(
@@ -169,7 +123,7 @@ fun CycleEngineSettingsModule(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier.padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
@@ -179,7 +133,7 @@ fun CycleEngineSettingsModule(
                     ) {
                         Text(
                             text = if (isClockAligned) {
-                                "Time: $clockTimeStr • Break :${String.format(Locale.US, "%02d", config.clockBreakStartMinute)}"
+                                "Clock: $clockTimeStr • Break :${String.format(Locale.US, "%02d", config.clockBreakStartMinute)}"
                             } else {
                                 "Elapsed: ${sessionElapsedSeconds / 60}m ${sessionElapsedSeconds % 60}s / 60m"
                             },
@@ -203,7 +157,7 @@ fun CycleEngineSettingsModule(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(22.dp)
+                            .height(20.dp)
                             .clip(RoundedCornerShape(50))
                     ) {
                         Box(
@@ -214,7 +168,7 @@ fun CycleEngineSettingsModule(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "${config.sessionLockMinutes}m Deep Focus Lock",
+                                text = "${config.sessionLockMinutes}m Focus Lock",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TerminalWhite,
                                 fontWeight = FontWeight.SemiBold,
@@ -240,16 +194,15 @@ fun CycleEngineSettingsModule(
                 }
             }
 
-            // 3. Mode Selection Cards: Fixed Clock Hour vs Continuous Session
+            // 3. Mode Selection Cards: Fixed Clock Hour vs Continuous Session (Clean, no long paragraphs)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 CycleModeArchitectureCard(
                     isSelected = isClockAligned,
-                    title = "Fixed Clock Hour",
-                    badge = "XX:00 to XX:57",
-                    description = "Syncs with the real clock. Unlocks a 3-minute break at the end of every hour (XX:57–XX:00).",
+                    title = "Clock Hour",
+                    badge = "XX:00 → XX:57",
                     accentColor = FreeCyan,
                     icon = Icons.Default.AccessTime,
                     tag = "card_mode_fixed_clock",
@@ -259,9 +212,8 @@ fun CycleEngineSettingsModule(
 
                 CycleModeArchitectureCard(
                     isSelected = !isClockAligned,
-                    title = "Continuous Session",
-                    badge = "57m Study → 3m Break",
-                    description = "Runs like a stopwatch. Unlocks your 3-minute break after 57 full minutes of study.",
+                    title = "Session Timer",
+                    badge = "57m → 3m Break",
                     accentColor = FreeGreen,
                     icon = Icons.Default.Timer,
                     tag = "card_mode_continuous_session",
@@ -277,16 +229,10 @@ fun CycleEngineSettingsModule(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (isClockAligned) {
-                        Text(
-                            text = "Hourly Break Timing",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = TerminalWhite,
-                            fontWeight = FontWeight.SemiBold
-                        )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -296,10 +242,10 @@ fun CycleEngineSettingsModule(
                                 val active = config.clockBreakStartMinute == minStart
                                 Surface(
                                     color = if (active) FreeCyan else ObsidianBlack.copy(alpha = 0.65f),
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(10.dp),
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clip(RoundedCornerShape(12.dp))
+                                        .clip(RoundedCornerShape(10.dp))
                                         .clickable {
                                             onUpdateCycleParameters(
                                                 minStart,
@@ -312,17 +258,17 @@ fun CycleEngineSettingsModule(
                                         .testTag("btn_clock_split_$minStart")
                                 ) {
                                     Column(
-                                        modifier = Modifier.padding(vertical = 8.dp),
+                                        modifier = Modifier.padding(vertical = 7.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
                                         Text(
-                                            text = ":${minStart} to :00",
+                                            text = ":${minStart}–:00",
                                             style = MaterialTheme.typography.labelMedium,
                                             color = if (active) ObsidianBlack else TerminalWhite,
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(
-                                            text = "${minStart}m / ${breakLen}m",
+                                            text = "${minStart}m/${breakLen}m",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = if (active) ObsidianBlack else SteelSlate,
                                             fontSize = 10.sp
@@ -337,32 +283,25 @@ fun CycleEngineSettingsModule(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Session Stopwatch",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = TerminalWhite,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = "Restart your 57-minute session timer from 57:00",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = SteelSlate
-                                )
-                            }
+                            Text(
+                                text = "Session Stopwatch",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = TerminalWhite,
+                                fontWeight = FontWeight.SemiBold
+                            )
                             Button(
                                 onClick = onResetContinuousSession,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = FreeGreen,
                                     contentColor = ObsidianBlack
                                 ),
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier.testTag("btn_reset_continuous_session")
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.RestartAlt,
                                     contentDescription = "Reset 57m Session",
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(15.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
@@ -381,12 +320,12 @@ fun CycleEngineSettingsModule(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "Idle Study Reminder",
+                            text = "Idle Alert",
                             style = MaterialTheme.typography.labelMedium,
                             color = TerminalWhite
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf(120 to "2 min", 180 to "3 min", 300 to "5 min").forEach { (sec, label) ->
+                            listOf(120 to "2m", 180 to "3m", 300 to "5m").forEach { (sec, label) ->
                                 val selected = config.guiltIdleThresholdSeconds == sec
                                 Surface(
                                     color = if (selected) LockdownRed else ObsidianBlack.copy(alpha = 0.6f),
@@ -416,25 +355,18 @@ fun CycleEngineSettingsModule(
                         }
                     }
 
-                    // Auto Return to PDF Reader Toggle
+                    // Auto Return to PDF Reader Toggle (Single line, zero clutter)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Auto-Return to PDF Reader",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = TerminalWhite,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = "Automatically switches back to your book when the 3m break ends",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = SteelSlate
-                            )
-                        }
+                        Text(
+                            text = "Auto-Return to PDF Reader",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TerminalWhite,
+                            fontWeight = FontWeight.SemiBold
+                        )
                         Switch(
                             checked = config.autoForcePdfOnRelock,
                             onCheckedChange = { enabled ->
@@ -463,7 +395,7 @@ fun CycleEngineSettingsModule(
             ) {
                 OutlinedButton(
                     onClick = onTrigger3MinFreeBreakNow,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .weight(1f)
                         .testTag("btn_module_trigger_3m_break")
@@ -472,11 +404,11 @@ fun CycleEngineSettingsModule(
                         imageVector = Icons.Default.PlayArrow,
                         contentDescription = null,
                         tint = FreeGreen,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(15.dp)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
                     Text(
-                        text = "Start 3m Break",
+                        text = "3m Break",
                         style = MaterialTheme.typography.labelMedium,
                         color = FreeGreen,
                         fontWeight = FontWeight.Bold
@@ -486,7 +418,7 @@ fun CycleEngineSettingsModule(
                 Button(
                     onClick = onSlam57mLockNow,
                     colors = ButtonDefaults.buttonColors(containerColor = LockdownRed),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .weight(1f)
                         .testTag("btn_module_slam_57m_lock")
@@ -495,11 +427,11 @@ fun CycleEngineSettingsModule(
                         imageVector = Icons.Default.Bolt,
                         contentDescription = null,
                         tint = TerminalWhite,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(15.dp)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
                     Text(
-                        text = "Start 57m Focus",
+                        text = "57m Focus",
                         style = MaterialTheme.typography.labelMedium,
                         color = TerminalWhite,
                         fontWeight = FontWeight.Bold
@@ -515,7 +447,6 @@ private fun CycleModeArchitectureCard(
     isSelected: Boolean,
     title: String,
     badge: String,
-    description: String,
     accentColor: Color,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     tag: String,
@@ -524,18 +455,18 @@ private fun CycleModeArchitectureCard(
 ) {
     Surface(
         color = if (isSelected) accentColor.copy(alpha = 0.12f) else ElevatedBunker.copy(alpha = 0.6f),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(16.dp),
         modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(16.dp))
             .border(
                 width = if (isSelected) 1.5.dp else 1.dp,
                 color = if (isSelected) accentColor else BorderHairline,
-                shape = RoundedCornerShape(18.dp)
+                shape = RoundedCornerShape(16.dp)
             )
             .clickable(onClick = onClick)
             .testTag(tag)
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -545,16 +476,16 @@ private fun CycleModeArchitectureCard(
                     imageVector = icon,
                     contentDescription = null,
                     tint = if (isSelected) accentColor else SteelSlate,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(18.dp)
                 )
                 Icon(
                     imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
                     contentDescription = null,
                     tint = if (isSelected) accentColor else SteelSlate,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(16.dp)
                 )
             }
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
@@ -566,14 +497,6 @@ private fun CycleModeArchitectureCard(
                 style = MaterialTheme.typography.labelSmall,
                 color = accentColor,
                 fontWeight = FontWeight.SemiBold
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodySmall,
-                color = SteelSlate,
-                fontSize = 11.sp,
-                lineHeight = 15.sp
             )
         }
     }

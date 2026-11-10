@@ -1,13 +1,12 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,18 +19,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.EditCalendar
-import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.TableRows
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -39,27 +40,24 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -72,7 +70,6 @@ import com.example.ui.theme.FreeCyan
 import com.example.ui.theme.FreeGreen
 import com.example.ui.theme.LockdownRedBright
 import com.example.ui.theme.ObsidianBlack
-import com.example.ui.theme.RoyalViolet
 import com.example.ui.theme.SteelSlate
 import com.example.ui.theme.TerminalWhite
 import com.example.ui.theme.WarningAmber
@@ -81,7 +78,6 @@ import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HabitBuilderScreen(
     habits: List<HabitEntity>,
@@ -95,110 +91,116 @@ fun HabitBuilderScreen(
     onSimulateMissedDayReset: (HabitEntity) -> Unit,
     onDeleteHabit: (Long) -> Unit
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     var showCreateHabitDialog by remember { mutableStateOf(false) }
     var showWidgetPinModal by remember { mutableStateOf(false) }
+    // 0 = HabitKit Grid Cards, 1 = Loop Habit 5-Day Table
+    var selectedViewMode by remember { mutableIntStateOf(0) }
+    var expandedHabitId by remember { mutableStateOf<Long?>(null) }
     var inspectedDayByHabit by remember { mutableStateOf<Map<Long, Int>>(emptyMap()) }
+    var voiceScheduleRefreshTick by remember { mutableIntStateOf(0) }
+    var editingVoiceHabit by remember { mutableStateOf<HabitEntity?>(null) }
+
     val todayDate = LocalDate.now()
     val todayEpoch = todayDate.toEpochDay()
+    val completedTodayCount = habits.count { it.lastCompletedEpochDay == todayEpoch }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(ObsidianBlack)
             .testTag("habit_builder_screen"),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 1. Clean, Soothing Header + Widget Button + New Habit Button (HabitKit & Loop Inspired)
+        // 1. Minimalist HabitKit Top Header + View Switcher (Grid vs 5-Day Table)
         item {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = BunkerSurface,
-                shape = RoundedCornerShape(22.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, BorderHairline, RoundedCornerShape(22.dp))
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                com.example.ui.components.ProfessionalSectionHeader(
+                    title = "Habits",
+                    infoText = "20-Day Brutal Reset Tracker: Complete your habit every day for 20 days. Missing a single day resets the streak to Day 0. Tap any habit's 🔔 pill to set an automatic voice reminder.",
+                    accentColor = FreeGreen,
+                    badgeText = "$completedTodayCount/${habits.size} Today",
+                    badgeColor = if (completedTodayCount > 0) FreeGreen else SteelSlate,
+                    trailingContent = {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.LocalFireDepartment,
-                                contentDescription = null,
-                                tint = FreeGreen,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = "HabitKit + Loop Tracker",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = FreeGreen,
-                                fontWeight = FontWeight.Bold
-                            )
+                            IconButton(
+                                onClick = { showWidgetPinModal = !showWidgetPinModal },
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(BunkerSurface)
+                                    .border(1.dp, BorderHairline, RoundedCornerShape(10.dp))
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Widgets,
+                                    contentDescription = "Home Screen Widget",
+                                    tint = if (showWidgetPinModal) FreeCyan else SteelSlate,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+
+                            Button(
+                                onClick = { showCreateHabitDialog = true },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = FreeGreen,
+                                    contentColor = ObsidianBlack
+                                ),
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .height(34.dp)
+                                    .testTag("btn_open_create_habit")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Add,
+                                    contentDescription = "New Habit",
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "New",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    softWrap = false,
+                                    maxLines = 1
+                                )
+                            }
                         }
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "20-Day Study Habits",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = TerminalWhite,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "Tap any ✓ or day tile (1–20) to check or uncheck",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = SteelSlate
-                        )
                     }
+                )
 
+                // Clean Segmented Switcher: HabitKit Grid vs Loop 5-Day Table
+                Surface(
+                    color = BunkerSurface,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, BorderHairline, RoundedCornerShape(14.dp))
+                ) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        IconButton(
-                            onClick = { showWidgetPinModal = !showWidgetPinModal },
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(ElevatedBunker)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Widgets,
-                                contentDescription = "Home Screen Widget",
-                                tint = FreeCyan,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-
-                        Button(
-                            onClick = { showCreateHabitDialog = true },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = FreeGreen,
-                                contentColor = ObsidianBlack
-                            ),
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                            modifier = Modifier.testTag("btn_open_create_habit")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Add,
-                                contentDescription = "New Habit",
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "New",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                softWrap = false,
-                                maxLines = 1
-                            )
-                        }
+                        HabitViewSegmentTab(
+                            title = "20-Day Grid",
+                            icon = Icons.Default.GridView,
+                            selected = selectedViewMode == 0,
+                            onClick = { selectedViewMode = 0 },
+                            modifier = Modifier.weight(1f)
+                        )
+                        HabitViewSegmentTab(
+                            title = "5-Day Check",
+                            icon = Icons.Default.TableRows,
+                            selected = selectedViewMode == 1,
+                            onClick = { selectedViewMode = 1 },
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }
@@ -216,290 +218,308 @@ fun HabitBuilderScreen(
             }
         }
 
-        // 2. Loop Habit Tracker Style 5-Day Quick Checkmark Matrix Card (Video 1 Style!)
-        item {
-            LoopStyleFiveDayCheckMatrixCard(
-                habits = habits,
-                todayDate = todayDate,
-                todayEpoch = todayEpoch,
-                onToggleToday = { habit -> onCheckInHabitToday(habit) },
-                onTogglePastDayOffset = { habit, offsetDays ->
-                    val targetDay = (habit.currentStreakDay - offsetDays + 1).coerceIn(1, 20)
-                    onToggleHabitDay(habit, targetDay)
+        if (selectedViewMode == 1) {
+            // Loop Habit Tracker Clean 5-Day Checkmark Matrix
+            item {
+                LoopStyleFiveDayCheckMatrixCard(
+                    habits = habits,
+                    todayDate = todayDate,
+                    todayEpoch = todayEpoch,
+                    onToggleToday = { habit -> onCheckInHabitToday(habit) },
+                    onTogglePastDayOffset = { habit, offsetDays ->
+                        val targetDay = (habit.currentStreakDay - offsetDays + 1).coerceIn(1, 20)
+                        onToggleHabitDay(habit, targetDay)
+                    }
+                )
+            }
+        } else {
+            // HabitKit Pro Clean Cards (Minimalist Header + `i` Button + 2x10 Tile Grid + Voice Pill)
+            items(habits, key = { it.id }) { habit ->
+                val isCompletedToday = habit.lastCompletedEpochDay == todayEpoch
+                val phases = habit.parsedPhases()
+                val inspectedDay = inspectedDayByHabit[habit.id]
+                    ?: (habit.currentStreakDay.coerceAtLeast(1)).coerceIn(1, 20)
+                val inspectedPhase = phases.firstOrNull { inspectedDay in it.startDay..it.endDay }
+                    ?: habit.activePhaseForNextDay()
+                val completedDays = habit.completedDaySet()
+                val accentColor = if (isCompletedToday) FreeGreen else FreeCyan
+                val scorePct = ((habit.currentStreakDay / 20f) * 100f).roundToInt().coerceIn(0, 100)
+                val isExpanded = expandedHabitId == habit.id
+                val voiceSchedule = remember(habit.id, voiceScheduleRefreshTick) {
+                    com.example.audio.VoiceReminderEngine.getHabitSchedule(context, habit.id)
                 }
-            )
-        }
 
-        // 3. Clean, Soothing HabitKit Cards (Tile Grid + Score Ring + 1-Tap Toggle)
-        items(habits, key = { it.id }) { habit ->
-            val isCompletedToday = habit.lastCompletedEpochDay == todayEpoch
-            val phases = habit.parsedPhases()
-            val inspectedDay = inspectedDayByHabit[habit.id]
-                ?: (habit.currentStreakDay.coerceAtLeast(1)).coerceIn(1, 20)
-            val inspectedPhase = phases.firstOrNull { inspectedDay in it.startDay..it.endDay }
-                ?: habit.activePhaseForNextDay()
-            val completedDays = habit.completedDaySet()
-            val accentColor = if (isCompletedToday) FreeGreen else FreeCyan
-            val scorePct = ((habit.currentStreakDay / 20f) * 100f).roundToInt().coerceIn(0, 100)
-
-            Surface(
-                color = BunkerSurface,
-                shape = RoundedCornerShape(22.dp),
-                shadowElevation = 3.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("habit_card_${habit.id}")
-            ) {
-                Column(
+                Surface(
+                    color = BunkerSurface,
+                    shape = RoundedCornerShape(20.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .border(
                             width = 1.dp,
-                            color = if (isCompletedToday) FreeGreen.copy(alpha = 0.4f) else BorderHairline,
-                            shape = RoundedCornerShape(22.dp)
+                            color = if (isCompletedToday) FreeGreen.copy(alpha = 0.45f) else BorderHairline,
+                            shape = RoundedCornerShape(20.dp)
                         )
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .testTag("habit_card_${habit.id}")
                 ) {
-                    // Header: Title + Category +HabitKit 1-Tap Checkmark Button on Right
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        // Row 1: Crisp Title + `i` Info Button on Left | Streak Pill + Checkmark Square on Right
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
                             ) {
-                                Surface(
-                                    color = RoyalViolet.copy(alpha = 0.16f),
-                                    shape = RoundedCornerShape(50)
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(accentColor)
+                                )
+                                Text(
+                                    text = habit.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = TerminalWhite,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                // Compact `i` button to toggle Phase Plan & Options
+                                Box(
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .clip(CircleShape)
+                                        .background(if (isExpanded) FreeCyan.copy(alpha = 0.22f) else ElevatedBunker)
+                                        .border(
+                                            1.dp,
+                                            if (isExpanded) FreeCyan else BorderHairline,
+                                            CircleShape
+                                        )
+                                        .clickable {
+                                            expandedHabitId = if (isExpanded) null else habit.id
+                                        },
+                                    contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = habit.category,
+                                        text = "i",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = FreeCyan,
-                                        fontWeight = FontWeight.SemiBold,
-                                        softWrap = false,
-                                        maxLines = 1,
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                        color = if (isExpanded) FreeCyan else SteelSlate,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 11.sp
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.width(8.dp))
+
+                            // HabitKit Rounded Checkmark Button
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(if (isCompletedToday) FreeGreen else ElevatedBunker)
+                                    .border(
+                                        width = 1.dp,
+                                        color = if (isCompletedToday) FreeGreen else BorderHairline,
+                                        shape = RoundedCornerShape(11.dp)
+                                    )
+                                    .clickable { onCheckInHabitToday(habit) }
+                                    .testTag("btn_checkin_habit_${habit.id}"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = "Toggle Habit Today",
+                                    tint = if (isCompletedToday) ObsidianBlack else SteelSlate,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
+
+                        // Row 2: 20-Day HabitKit Tile Grid (2 clean rows of 10 tiles)
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            for (rowIndex in 0..1) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    for (colIndex in 1..10) {
+                                        val dayNum = rowIndex * 10 + colIndex
+                                        val isDone = completedDays.contains(dayNum) ||
+                                            (completedDays.isEmpty() && dayNum <= habit.currentStreakDay)
+                                        val isInspected = dayNum == inspectedDay && isExpanded
+                                        val cellBg = when {
+                                            isDone -> FreeGreen.copy(alpha = 0.28f)
+                                            isInspected -> FreeCyan.copy(alpha = 0.18f)
+                                            else -> ObsidianBlack.copy(alpha = 0.65f)
+                                        }
+                                        val cellBorder = when {
+                                            isDone -> FreeGreen.copy(alpha = 0.85f)
+                                            isInspected -> FreeCyan
+                                            else -> BorderHairline.copy(alpha = 0.6f)
+                                        }
+                                        val cellText = when {
+                                            isDone -> FreeGreen
+                                            isInspected -> FreeCyan
+                                            else -> SteelSlate
+                                        }
+
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(27.dp)
+                                                .clip(RoundedCornerShape(7.dp))
+                                                .background(cellBg)
+                                                .border(1.dp, cellBorder, RoundedCornerShape(7.dp))
+                                                .clickable {
+                                                    inspectedDayByHabit = inspectedDayByHabit + (habit.id to dayNum)
+                                                    onToggleHabitDay(habit, dayNum)
+                                                },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = "$dayNum",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontSize = 10.sp,
+                                                color = cellText,
+                                                softWrap = false,
+                                                maxLines = 1,
+                                                fontWeight = if (isDone) FontWeight.Bold else FontWeight.Medium
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Row 3: Minimalist Voice Pill + Streak Pill
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Surface(
+                                    color = if (voiceSchedule.enabled) FreeCyan.copy(alpha = 0.14f) else ElevatedBunker,
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable { editingVoiceHabit = habit }
+                                        .testTag("btn_voice_schedule_${habit.id}")
+                                ) {
+                                    Text(
+                                        text = if (voiceSchedule.enabled) {
+                                            "🔔 ${voiceSchedule.formattedTime()}"
+                                        } else {
+                                            "🔕 Set Time"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (voiceSchedule.enabled) FreeCyan else SteelSlate,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 10.sp,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                                     )
                                 }
 
                                 Surface(
-                                    color = accentColor.copy(alpha = 0.14f),
-                                    shape = RoundedCornerShape(50)
+                                    color = ElevatedBunker,
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable {
+                                            com.example.audio.VoiceReminderEngine.speakHabitReminderNow(
+                                                context = context,
+                                                habitTitle = habit.title,
+                                                actionPlan = inspectedPhase.dailyActionPlan
+                                            )
+                                        }
+                                        .testTag("btn_test_voice_${habit.id}")
                                 ) {
                                     Text(
-                                        text = "🔥 ${habit.currentStreakDay}/20 Days",
+                                        text = "🔊",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = accentColor,
-                                        fontWeight = FontWeight.Bold,
-                                        softWrap = false,
-                                        maxLines = 1,
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                        color = FreeGreen,
+                                        fontSize = 10.sp,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                     )
                                 }
                             }
-                            Spacer(modifier = Modifier.height(6.dp))
+
                             Text(
-                                text = habit.title,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = TerminalWhite,
+                                text = "🔥 ${habit.currentStreakDay}/20d • $scorePct%",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (habit.currentStreakDay > 0) FreeGreen else SteelSlate,
                                 fontWeight = FontWeight.Bold
                             )
                         }
 
-                        Spacer(modifier = Modifier.width(10.dp))
-
-                        // HabitKit Style Big Rounded Checkmark Toggle Button
-                        Box(
-                            modifier = Modifier
-                                .size(46.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(
-                                    if (isCompletedToday) FreeGreen else ElevatedBunker
-                                )
-                                .border(
-                                    width = 1.5.dp,
-                                    color = if (isCompletedToday) FreeGreen else FreeCyan.copy(alpha = 0.5f),
-                                    shape = RoundedCornerShape(14.dp)
-                                )
-                                .clickable { onCheckInHabitToday(habit) }
-                                .testTag("btn_checkin_habit_${habit.id}"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = "Toggle Habit Today",
-                                tint = if (isCompletedToday) ObsidianBlack else TerminalWhite,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-                    }
-
-                    // Smooth Progress Bar
-                    LinearProgressIndicator(
-                        progress = { (habit.currentStreakDay / 20f).coerceIn(0f, 1f) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(50)),
-                        color = accentColor,
-                        trackColor = ElevatedBunker
-                    )
-
-                    // Overview Stats Row (Loop Habit Tracker Overview Style: Score, Streak, Best, Resets)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        HabitOverviewStatPill(
-                            label = "Score",
-                            value = "$scorePct%",
-                            color = accentColor,
-                            modifier = Modifier.weight(1f)
-                        )
-                        HabitOverviewStatPill(
-                            label = "Streak",
-                            value = "${habit.currentStreakDay}d",
-                            color = FreeGreen,
-                            modifier = Modifier.weight(1f)
-                        )
-                        HabitOverviewStatPill(
-                            label = "Best",
-                            value = "${habit.bestStreakDay}d",
-                            color = FreeCyan,
-                            modifier = Modifier.weight(1f)
-                        )
-                        HabitOverviewStatPill(
-                            label = "Resets",
-                            value = "${habit.brutalResetCount}",
-                            color = if (habit.brutalResetCount > 0) WarningAmber else SteelSlate,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-
-                    // 20-Day HabitKit Interactive Tile Grid (2 exact rows of 10 tiles — never wraps Day 20 onto a 3rd row!)
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = "20-Day HabitKit Grid (Tap any day 1–20 to mark ✓ or unmark):",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = SteelSlate
-                        )
-
-                        for (rowIndex in 0..1) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        // Hidden Details Drawer (Revealed ONLY when tapping `i`)
+                        AnimatedVisibility(visible = isExpanded) {
+                            Surface(
+                                color = ObsidianBlack.copy(alpha = 0.7f),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(1.dp, FreeCyan.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
                             ) {
-                                for (colIndex in 1..10) {
-                                    val dayNum = rowIndex * 10 + colIndex
-                                    val isDone = completedDays.contains(dayNum) ||
-                                        (completedDays.isEmpty() && dayNum <= habit.currentStreakDay)
-                                    val isInspected = dayNum == inspectedDay
-                                    val cellBg = when {
-                                        isDone -> FreeGreen.copy(alpha = 0.3f)
-                                        isInspected -> FreeCyan.copy(alpha = 0.18f)
-                                        else -> ElevatedBunker
-                                    }
-                                    val cellBorder = when {
-                                        isDone -> FreeGreen
-                                        isInspected -> FreeCyan
-                                        else -> BorderHairline
-                                    }
-                                    val cellText = when {
-                                        isDone -> FreeGreen
-                                        isInspected -> FreeCyan
-                                        else -> SteelSlate
-                                    }
-
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(30.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(cellBg)
-                                            .border(
-                                                if (isInspected || isDone) 1.5.dp else 1.dp,
-                                                cellBorder,
-                                                RoundedCornerShape(8.dp)
-                                            )
-                                            .clickable {
-                                                inspectedDayByHabit = inspectedDayByHabit + (habit.id to dayNum)
-                                                onToggleHabitDay(habit, dayNum)
-                                            },
-                                        contentAlignment = Alignment.Center
-                                    ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "$dayNum",
+                                            text = "Day $inspectedDay • ${inspectedPhase.phaseName} (Best: ${habit.bestStreakDay}d)",
                                             style = MaterialTheme.typography.labelSmall,
-                                            fontSize = 11.sp,
-                                            color = cellText,
-                                            softWrap = false,
-                                            maxLines = 1,
-                                            fontWeight = if (isDone || isInspected) FontWeight.Bold else FontWeight.Medium
+                                            color = FreeCyan,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = inspectedPhase.dailyActionPlan,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = SteelSlate
                                         )
                                     }
-                                }
-                            }
-                        }
-                    }
 
-                    // Compact Inspected Phase Plan + Reset / Delete Footer
-                    Surface(
-                        color = ObsidianBlack.copy(alpha = 0.55f),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Day $inspectedDay • ${inspectedPhase.phaseName} (Days ${inspectedPhase.startDay}–${inspectedPhase.endDay})",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = FreeCyan,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = inspectedPhase.dailyActionPlan,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = SteelSlate,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(
-                                    onClick = { onSimulateMissedDayReset(habit) },
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .testTag("btn_brutal_reset_${habit.id}")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Restore,
-                                        contentDescription = "Reset to Day 0",
-                                        tint = LockdownRedBright,
-                                        modifier = Modifier.size(17.dp)
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { onDeleteHabit(habit.id) },
-                                    modifier = Modifier.size(32.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.DeleteOutline,
-                                        contentDescription = "Delete Habit",
-                                        tint = SteelSlate,
-                                        modifier = Modifier.size(17.dp)
-                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(
+                                            onClick = { onSimulateMissedDayReset(habit) },
+                                            modifier = Modifier
+                                                .size(30.dp)
+                                                .testTag("btn_brutal_reset_${habit.id}")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Restore,
+                                                contentDescription = "Reset to Day 0",
+                                                tint = LockdownRedBright,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { onDeleteHabit(habit.id) },
+                                            modifier = Modifier.size(30.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.DeleteOutline,
+                                                contentDescription = "Delete Habit",
+                                                tint = SteelSlate,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -507,6 +527,163 @@ fun HabitBuilderScreen(
                 }
             }
         }
+    }
+
+    // Voice Reminder Time Picker Modal for any Habit
+    editingVoiceHabit?.let { habit ->
+        val currentSched = remember(habit.id) {
+            com.example.audio.VoiceReminderEngine.getHabitSchedule(context, habit.id)
+        }
+        var enabled by remember(habit.id) { mutableStateOf(currentSched.enabled) }
+        var hourInput by remember(habit.id) { mutableStateOf(currentSched.hour24.toString()) }
+        var minInput by remember(habit.id) { mutableStateOf(String.format(Locale.US, "%02d", currentSched.minute)) }
+
+        AlertDialog(
+            onDismissRequest = { editingVoiceHabit = null },
+            containerColor = BunkerSurface,
+            shape = RoundedCornerShape(22.dp),
+            title = {
+                Text(
+                    text = "🔊 হ্যাবিট অটো ভয়েস রিমাইন্ডার",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = TerminalWhite,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "\"${habit.title}\"-এর নির্ধারিত সময় হলে অ্যাপ নিজে থেকেই উচ্চস্বরে কথা বলে আপনাকে মনে করিয়ে দেবে!",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SteelSlate
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Auto Voice Reminder সক্রিয় রাখুন",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = TerminalWhite,
+                            fontWeight = FontWeight.Bold
+                        )
+                        androidx.compose.material3.Switch(
+                            checked = enabled,
+                            onCheckedChange = { enabled = it }
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = hourInput,
+                            onValueChange = { hourInput = it.filter { ch -> ch.isDigit() }.take(2) },
+                            label = { Text("Hour (0–23)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = minInput,
+                            onValueChange = { minInput = it.filter { ch -> ch.isDigit() }.take(2) },
+                            label = { Text("Minute (0–59)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(
+                            "06:30 AM" to (6 to 30),
+                            "02:00 PM" to (14 to 0),
+                            "08:30 PM" to (20 to 30)
+                        ).forEach { (label, pair) ->
+                            Surface(
+                                color = ElevatedBunker,
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable {
+                                        hourInput = pair.first.toString()
+                                        minInput = String.format(Locale.US, "%02d", pair.second)
+                                        enabled = true
+                                    }
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(vertical = 6.dp)
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = FreeCyan,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Button(
+                        onClick = {
+                            com.example.audio.VoiceReminderEngine.speakHabitReminderNow(
+                                context = context,
+                                habitTitle = habit.title,
+                                actionPlan = habit.activePhaseForNextDay().dailyActionPlan
+                            )
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ElevatedBunker,
+                            contentColor = FreeGreen
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("🔊 এখনই ভয়েস টেস্ট করুন", fontWeight = FontWeight.Bold)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val hr = (hourInput.toIntOrNull() ?: 7).coerceIn(0, 23)
+                        val mn = (minInput.toIntOrNull() ?: 0).coerceIn(0, 59)
+                        com.example.audio.VoiceReminderEngine.saveHabitSchedule(
+                            context = context,
+                            habitId = habit.id,
+                            enabled = enabled,
+                            hour24 = hr,
+                            minute = mn
+                        )
+                        voiceScheduleRefreshTick++
+                        editingVoiceHabit = null
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = FreeGreen,
+                        contentColor = ObsidianBlack
+                    ),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Save Time", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingVoiceHabit = null }) {
+                    Text("Cancel", color = SteelSlate)
+                }
+            }
+        )
     }
 
     if (showCreateHabitDialog) {
@@ -530,10 +707,10 @@ fun HabitBuilderScreen(
         AlertDialog(
             onDismissRequest = { showCreateHabitDialog = false },
             containerColor = BunkerSurface,
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(22.dp),
             title = {
                 Text(
-                    text = "Create 20-Day Habit Plan",
+                    text = "New 20-Day Habit",
                     style = MaterialTheme.typography.titleLarge,
                     color = TerminalWhite,
                     fontWeight = FontWeight.Bold
@@ -565,7 +742,7 @@ fun HabitBuilderScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
                     Text(
-                        text = "Custom Phases (Days 1–20)",
+                        text = "Phases (Days 1–20)",
                         style = MaterialTheme.typography.labelLarge,
                         color = FreeCyan,
                         fontWeight = FontWeight.Bold
@@ -679,6 +856,45 @@ fun HabitBuilderScreen(
     }
 }
 
+@Composable
+private fun HabitViewSegmentTab(
+    title: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = if (selected) ElevatedBunker else Color.Transparent,
+        shape = RoundedCornerShape(10.dp),
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(vertical = 8.dp, horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) FreeCyan else SteelSlate,
+                modifier = Modifier.size(15.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                color = if (selected) TerminalWhite else SteelSlate,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
 /**
  * Loop Habit Tracker Style 5-Day Quick Checkmark Matrix:
  * Shows the full habit title on top and 5 full-width date columns below so zero habit names are ever truncated!
@@ -697,38 +913,24 @@ private fun LoopStyleFiveDayCheckMatrixCard(
 
     Surface(
         color = BunkerSurface,
-        shape = RoundedCornerShape(22.dp),
-        shadowElevation = 3.dp,
-        modifier = Modifier.fillMaxWidth()
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, BorderHairline, RoundedCornerShape(20.dp))
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, BorderHairline, RoundedCornerShape(22.dp))
-                .padding(16.dp),
+                .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Last 5 Days Quick Check-In",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TerminalWhite,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "Tap any day box below to toggle ✓ or ×",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = SteelSlate
-                    )
-                }
-            }
+            Text(
+                text = "Last 5 Days Check-In (Loop Style)",
+                style = MaterialTheme.typography.titleSmall,
+                color = TerminalWhite,
+                fontWeight = FontWeight.Bold
+            )
 
-            // Habit Cards with Full Title + 5 Full-Width Day Columns (Zero Truncation!)
             habits.forEach { habit ->
                 val isDoneToday = habit.lastCompletedEpochDay == todayEpoch
                 val streak = habit.currentStreakDay
@@ -746,7 +948,6 @@ private fun LoopStyleFiveDayCheckMatrixCard(
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        // Line 1: Score Ring + Full Habit Name + Score %
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -757,10 +958,10 @@ private fun LoopStyleFiveDayCheckMatrixCard(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(22.dp)) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(20.dp)) {
                                     CircularProgressIndicator(
                                         progress = { (pct / 100f).coerceIn(0.08f, 1f) },
-                                        modifier = Modifier.size(22.dp),
+                                        modifier = Modifier.size(20.dp),
                                         color = if (isDoneToday) FreeGreen else FreeCyan,
                                         trackColor = ElevatedBunker,
                                         strokeWidth = 2.5.dp
@@ -785,7 +986,6 @@ private fun LoopStyleFiveDayCheckMatrixCard(
                             )
                         }
 
-                        // Line 2: 5 Evenly Spaced Date + Checkmark Pills across the full width
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -855,44 +1055,6 @@ private fun LoopStyleFiveDayCheckMatrixCard(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun HabitOverviewStatPill(
-    label: String,
-    value: String,
-    color: Color,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        color = ObsidianBlack.copy(alpha = 0.55f),
-        shape = RoundedCornerShape(12.dp),
-        modifier = modifier
-    ) {
-        Column(
-            modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleSmall,
-                color = color,
-                fontWeight = FontWeight.ExtraBold,
-                softWrap = false,
-                maxLines = 1,
-                textAlign = TextAlign.Center
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = SteelSlate,
-                fontSize = 10.sp,
-                softWrap = false,
-                maxLines = 1,
-                textAlign = TextAlign.Center
-            )
         }
     }
 }

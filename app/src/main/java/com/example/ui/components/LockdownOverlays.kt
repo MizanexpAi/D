@@ -297,6 +297,20 @@ fun ScreenTimeGuiltOverlay(
     idleSeconds: Int,
     onResumeActiveStudy: () -> Unit
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val videoConfig = androidx.compose.runtime.remember {
+        com.example.video.MotivationVideoManager.loadConfig(context)
+    }
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (videoConfig.voiceWarningEnabled) {
+            com.example.audio.VoiceReminderEngine.speakMotivationWarningNow(
+                context,
+                videoConfig.warningMessage
+            )
+        }
+    }
+
     val infiniteTransition = rememberInfiniteTransition(label = "GuiltPulse")
     val pulseAlpha by infiniteTransition.animateFloat(
         initialValue = 0.25f,
@@ -319,36 +333,64 @@ fun ScreenTimeGuiltOverlay(
     ) {
         Surface(
             color = ObsidianBlack,
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(18.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .border(2.dp, LockdownRed, RoundedCornerShape(14.dp))
+                .border(2.dp, LockdownRed, RoundedCornerShape(18.dp))
                 .padding(2.dp)
         ) {
             Column(
-                modifier = Modifier.padding(22.dp),
+                modifier = Modifier.padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Icon(
                     imageVector = Icons.Default.WarningAmber,
                     contentDescription = "Screen Time Guilt Alert",
                     tint = LockdownRed,
-                    modifier = Modifier.size(48.dp)
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = "Still With Us? (${idleSeconds}s Idle)",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = LockdownRed,
-                    textAlign = TextAlign.Center
+                    modifier = Modifier.size(42.dp)
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "3 minutes passed during your 57-minute Focus Lock without turning a PDF page or checking off a task. Turn the page or log a step to keep your momentum going!",
+                    text = "⚠️ সময় অপচয় সতর্কবার্তা (${idleSeconds}s Idle)",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = LockdownRed,
+                    fontWeight = FontWeight.ExtraBold,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = videoConfig.warningMessage,
                     style = MaterialTheme.typography.bodyMedium,
                     color = TerminalWhite,
                     textAlign = TextAlign.Center
                 )
+
+                if (videoConfig.enabled && videoConfig.hasCustomVideoFile && !videoConfig.localFilePath.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Surface(
+                        color = BunkerSurface,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(210.dp)
+                            .border(1.5.dp, WarningAmber, RoundedCornerShape(14.dp))
+                    ) {
+                        androidx.compose.ui.viewinterop.AndroidView(
+                            factory = { ctx ->
+                                android.widget.VideoView(ctx).apply {
+                                    setVideoPath(videoConfig.localFilePath)
+                                    setOnPreparedListener { mp ->
+                                        mp.isLooping = true
+                                        start()
+                                    }
+                                    start()
+                                }
+                            },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(16.dp))
                 Button(
                     onClick = onResumeActiveStudy,

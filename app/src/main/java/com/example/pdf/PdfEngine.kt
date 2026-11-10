@@ -93,12 +93,29 @@ object PdfEngine {
         }
     }
 
+    @Volatile
+    private var darkStarterPdfsRefreshed: Boolean = false
+
     suspend fun renderPageBitmap(
         filePath: String,
         pageIndex: Int,
         zoomPercent: Int
     ): Bitmap? = withContext(Dispatchers.IO) {
         val file = File(filePath)
+        if (!darkStarterPdfsRefreshed && (
+                file.name == "Academic_Formula_And_Study_Guide_v2.pdf" ||
+                    file.name == "Deep_Systems_Architecture_Vol1.pdf"
+                )
+        ) {
+            darkStarterPdfsRefreshed = true
+            runCatching {
+                val parent = file.parentFile
+                if (parent != null) {
+                    generateHardcoreProtocolPdf(File(parent, "Academic_Formula_And_Study_Guide_v2.pdf"))
+                    generateSystemsArchitecturePdf(File(parent, "Deep_Systems_Architecture_Vol1.pdf"))
+                }
+            }
+        }
         if (!file.exists()) return@withContext null
         try {
             ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
@@ -447,102 +464,96 @@ object PdfEngine {
         val page = doc.startPage(pageInfo)
         val canvas = page.canvas
 
-        val bgPaint = Paint().apply { color = Color.rgb(248, 249, 251) }
+        // Sleek Apple Books / Readwise Dark Study Theme
+        val bgPaint = Paint().apply { color = Color.rgb(16, 20, 29) }
         canvas.drawRect(0f, 0f, 595f, 842f, bgPaint)
 
-        // Brutalist frame border
-        val borderPaint = Paint().apply {
-            color = Color.rgb(20, 23, 30)
-            style = Paint.Style.STROKE
-            strokeWidth = 3f
+        // Subtle outer card surface
+        val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(22, 28, 40)
+            style = Paint.Style.FILL
         }
-        canvas.drawRect(28f, 28f, 567f, 814f, borderPaint)
+        canvas.drawRoundRect(24f, 24f, 571f, 818f, 20f, 20f, cardPaint)
 
-        // Top header banner
-        val headerBgPaint = Paint().apply { color = Color.rgb(12, 14, 18) }
-        canvas.drawRect(28f, 28f, 567f, 118f, headerBgPaint)
+        // Subtle top header container
+        val headerBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(28, 36, 52)
+            style = Paint.Style.FILL
+        }
+        canvas.drawRoundRect(40f, 40f, 555f, 128f, 16f, 16f, headerBgPaint)
 
-        val redAccentPaint = Paint().apply { color = Color.rgb(255, 23, 68) }
-        canvas.drawRect(28f, 114f, 567f, 120f, redAccentPaint)
-
+        val cleanHeader = header.replace("//", "•")
         val metaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(0, 229, 255)
-            textSize = 10f
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            color = Color.rgb(56, 189, 248) // Soft Sky Blue
+            textSize = 10.5f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
         canvas.drawText(
-            "ACADEMIC STUDY REFERENCE // $bookCode // PAGE $pageNumber OF $totalPages",
-            44f,
-            52f,
+            "STUDY EDITION  •  PAGE $pageNumber OF $totalPages",
+            58f,
+            64f,
             metaPaint
         )
 
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            textSize = 16f
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            color = Color.rgb(248, 250, 252)
+            textSize = 15.5f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
-        canvas.drawText(header, 44f, 80f, titlePaint)
+        canvas.drawText(cleanHeader, 58f, 90f, titlePaint)
 
         val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(255, 145, 0)
+            color = Color.rgb(148, 163, 184)
             textSize = 11f
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
         }
-        canvas.drawText(subheader, 44f, 102f, subPaint)
+        canvas.drawText(subheader, 58f, 111f, subPaint)
 
         val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(22, 26, 34)
+            color = Color.rgb(226, 232, 240)
             textSize = 13.5f
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
         }
         val boldBodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(180, 12, 44)
+            color = Color.rgb(16, 185, 129) // Soft Emerald Mint
             textSize = 14f
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
 
-        var y = 164f
+        var y = 172f
         for (line in bodyLines) {
             val isHeading = line.endsWith(":") && (line.startsWith("1.") || line.startsWith("2.") || line.startsWith("3."))
-            canvas.drawText(line, 46f, y, if (isHeading) boldBodyPaint else bodyPaint)
+            canvas.drawText(line, 52f, y, if (isHeading) boldBodyPaint else bodyPaint)
             y += if (line.isEmpty()) 18f else 28f
         }
 
-        // Bottom study summary box
-        val boxPaint = Paint().apply {
-            color = Color.rgb(235, 238, 244)
+        // Minimalist bottom tip pill
+        val footerBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(28, 36, 52)
             style = Paint.Style.FILL
         }
-        canvas.drawRect(44f, 700f, 551f, 782f, boxPaint)
-        canvas.drawRect(44f, 700f, 551f, 782f, borderPaint)
+        canvas.drawRoundRect(40f, 736f, 555f, 794f, 14f, 14f, footerBgPaint)
 
         val footerTitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(20, 23, 30)
+            color = Color.rgb(56, 189, 248)
             textSize = 11f
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
         canvas.drawText(
-            "KEY REVISION CHECKPOINT [PAGE 0$pageNumber]",
+            "Study Tip • Page $pageNumber",
             58f,
-            724f,
+            758f,
             footerTitlePaint
         )
         val footerTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(60, 68, 82)
+            color = Color.rgb(148, 163, 184)
             textSize = 10.5f
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
         }
         canvas.drawText(
-            "• Tap 'Import PDF' at the top right to open any textbook or PDF from your phone.",
+            "Tap '+ PDF' above to open any textbook or PDF from your phone storage.",
             58f,
-            746f,
-            footerTextPaint
-        )
-        canvas.drawText(
-            "• Use the Quick Note button to save formulas, bookmarks, and revision points.",
-            58f,
-            766f,
+            778f,
             footerTextPaint
         )
 

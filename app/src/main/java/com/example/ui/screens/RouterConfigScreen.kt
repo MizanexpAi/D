@@ -18,11 +18,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -33,14 +33,16 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Router
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -83,6 +85,7 @@ import com.example.scripts.HardBlockScriptGenerator
 import com.example.service.CoraminFocusAccessibilityService
 import com.example.service.InstalledAppItem
 import com.example.ui.components.CycleEngineSettingsModule
+import com.example.ui.components.ProfessionalSectionHeader
 import com.example.ui.theme.BorderHairline
 import com.example.ui.theme.BunkerSurface
 import com.example.ui.theme.ElevatedBunker
@@ -91,7 +94,6 @@ import com.example.ui.theme.FreeGreen
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LockdownRed
 import com.example.ui.theme.ObsidianBlack
-import com.example.ui.theme.RoyalViolet
 import com.example.ui.theme.SteelSlate
 import com.example.ui.theme.TerminalWhite
 import com.example.ui.theme.WarningAmber
@@ -125,6 +127,9 @@ fun RouterConfigScreen(
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE) }
 
+    // 0 = Block Apps, 1 = Schedules, 2 = Strict & Lock
+    var selectedBlockerTab by remember { mutableIntStateOf(0) }
+
     var startHour by remember(config.studyStartHour) { mutableStateOf(config.studyStartHour.toString()) }
     var startMin by remember(config.studyStartMinute) { mutableStateOf(config.studyStartMinute.toString()) }
     var endHour by remember(config.studyEndHour) { mutableStateOf(config.studyEndHour.toString()) }
@@ -135,7 +140,6 @@ fun RouterConfigScreen(
     var blacklistedApps by remember(config.blacklistedAppsCsv) { mutableStateOf(config.blacklistedAppsCsv) }
     var blacklistedSites by remember(config.blacklistedSitesCsv) { mutableStateOf(config.blacklistedSitesCsv) }
 
-    // Persisted AppBlock / Stay Focused Strict Mode & App Blocker States
     var strictPinLockActive by remember {
         mutableStateOf(prefs.getBoolean(CoraminFocusAccessibilityService.KEY_STRICT_MODE, true))
     }
@@ -179,14 +183,59 @@ fun RouterConfigScreen(
     var isOsAccessibilityEnabled by remember {
         mutableStateOf(CoraminFocusAccessibilityService.isAccessibilityServiceEnabled(context))
     }
+    var isAntiUninstallAdminActive by remember {
+        mutableStateOf(com.example.service.CoraminDeviceAdminReceiver.isAntiUninstallActive(context))
+    }
+    var is30DayHardLockActive by remember {
+        mutableStateOf(CoraminFocusAccessibilityService.isMultiDayHardLockActive(prefs))
+    }
+    var hardLockRemainingLabel by remember {
+        mutableStateOf(CoraminFocusAccessibilityService.getRemainingHardLockLabel(prefs))
+    }
+    var customLockDaysInput by remember { mutableStateOf("30") }
+
+    // Custom Motivational Video state
+    var videoRefreshTick by remember { mutableIntStateOf(0) }
+    val motivationVideoConfig = remember(videoRefreshTick) {
+        com.example.video.MotivationVideoManager.loadConfig(context)
+    }
+    var videoMotivationEnabled by remember(motivationVideoConfig.enabled) {
+        mutableStateOf(motivationVideoConfig.enabled)
+    }
+    var voiceMotivationEnabled by remember(motivationVideoConfig.voiceWarningEnabled) {
+        mutableStateOf(motivationVideoConfig.voiceWarningEnabled)
+    }
+    var motivationWarningText by remember(motivationVideoConfig.warningMessage) {
+        mutableStateOf(motivationVideoConfig.warningMessage)
+    }
+    var showVideoPreviewDialog by remember { mutableStateOf(false) }
+    var showWarningTextEditor by remember { mutableStateOf(false) }
+    var showAdvancedNetworkConfig by remember { mutableStateOf(false) }
+
+    val pickMotivationVideoLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val ok = com.example.video.MotivationVideoManager.importCustomVideoFromUri(context, uri)
+            if (ok) {
+                videoRefreshTick++
+                Toast.makeText(context, "✅ মোটিভেশন ভিডিও সেভ হয়েছে!", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, "ভিডিও লোড করা যায়নি", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     val isBlockerPermissionReady = isUsageAccessGranted || isOsAccessibilityEnabled
+    var showPermissionsExpanded by remember {
+        mutableStateOf(!(isUsageAccessGranted && isOverlayGranted && isOsAccessibilityEnabled))
+    }
 
-    // Real Installed Apps from User's Phone (loaded via PackageManager + UsageStatsManager)
+    // Real Installed Apps from User's Phone
     var installedApps by remember { mutableStateOf<List<InstalledAppItem>>(emptyList()) }
     var totalPhoneScreenTimeMins by remember { mutableIntStateOf(0) }
     var appSearchQuery by remember { mutableStateOf("") }
-    var selectedAppFilterTab by remember { mutableIntStateOf(0) } // 0 = All, 1 = Blocked, 2 = Used Today
+    var selectedAppFilterTab by remember { mutableIntStateOf(0) }
     var installedAppsRefreshTick by remember { mutableIntStateOf(0) }
     var showAllInstalledApps by remember { mutableStateOf(false) }
 
@@ -209,13 +258,9 @@ fun RouterConfigScreen(
         totalPhoneScreenTimeMins = todayScreenMins
     }
 
-    // Anti-Cheat Strict Mode Challenge Dialog State
     var pendingProtectedAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var challengeMathInput by remember { mutableStateOf("") }
     var challengePhraseInput by remember { mutableStateOf("") }
-
-    // Keep advanced Wi-Fi / Router section collapsed by default so screen is 100% clean
-    var showAdvancedRouterSection by remember { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -224,6 +269,9 @@ fun RouterConfigScreen(
                 isUsageAccessGranted = CoraminFocusAccessibilityService.isUsageStatsPermissionGranted(context)
                 isOverlayGranted = CoraminFocusAccessibilityService.isOverlayPermissionGranted(context)
                 isOsAccessibilityEnabled = CoraminFocusAccessibilityService.isAccessibilityServiceEnabled(context)
+                isAntiUninstallAdminActive = com.example.service.CoraminDeviceAdminReceiver.isAntiUninstallActive(context)
+                is30DayHardLockActive = CoraminFocusAccessibilityService.isMultiDayHardLockActive(prefs)
+                hardLockRemainingLabel = CoraminFocusAccessibilityService.getRemainingHardLockLabel(prefs)
                 totalBlockedIntercepts = prefs.getInt(CoraminFocusAccessibilityService.KEY_TOTAL_BLOCKED_INTERCEPTS, 0)
                 installedAppsRefreshTick++
             }
@@ -233,7 +281,14 @@ fun RouterConfigScreen(
     }
 
     val guardWithStrictMode: (() -> Unit) -> Unit = { action ->
-        if (strictPinLockActive && lockPhase == LockPhase.HARD_LOCK_57M) {
+        if (CoraminFocusAccessibilityService.isMultiDayHardLockActive(prefs)) {
+            val rem = CoraminFocusAccessibilityService.getRemainingHardLockLabel(prefs)
+            Toast.makeText(
+                context,
+                "🔒 হার্ড-লক টাইমার চালু আছে ($rem)! সময় শেষ হওয়ার আগে কোনো অ্যাপ আনলক করা যাবে না।",
+                Toast.LENGTH_LONG
+            ).show()
+        } else if (strictPinLockActive && lockPhase == LockPhase.HARD_LOCK_57M) {
             challengeMathInput = ""
             challengePhraseInput = ""
             pendingProtectedAction = action
@@ -244,12 +299,7 @@ fun RouterConfigScreen(
 
     var selectedScriptTab by remember { mutableIntStateOf(0) }
     var showExportCodePreview by remember { mutableStateOf(false) }
-
-    val scriptTabs = listOf(
-        "Router Firewall",
-        "MacroDroid JSON",
-        "Tasker XML"
-    )
+    val scriptTabs = listOf("Router Firewall", "MacroDroid JSON", "Tasker XML")
 
     val livePreviewConfig = config.copy(
         studyStartHour = startHour.toIntOrNull()?.coerceIn(0, 23) ?: config.studyStartHour,
@@ -274,969 +324,1410 @@ fun RouterConfigScreen(
             .fillMaxSize()
             .background(ObsidianBlack)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = 14.dp, vertical = 10.dp)
             .testTag("router_config_screen"),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 1. REAL OS BLOCKER PERMISSION SETUP CARD (Works on Android 13/14/15 Sideloaded APKs!)
+        // 1. Executive Header + ⓘ Info Button
+        ProfessionalSectionHeader(
+            title = "Focus Blocker",
+            infoText = "Blocked $totalBlockedIntercepts distractions • Phone screen time today: ${totalPhoneScreenTimeMins / 60}h ${totalPhoneScreenTimeMins % 60}m. Toggle any app or short-video feed below to block it during study hours.",
+            accentColor = FreeCyan,
+            badgeText = if (is30DayHardLockActive) "🔒 $hardLockRemainingLabel" else if (strictPinLockActive) "🔒 Strict ON" else "Standard",
+            badgeColor = if (is30DayHardLockActive) LockdownRed else if (strictPinLockActive) WarningAmber else SteelSlate
+        )
+
+        // Clean 4-Pill Filter Switcher ("All" shows everything by default so nothing is hidden)
         Surface(
             color = BunkerSurface,
-            shape = RoundedCornerShape(22.dp),
-            shadowElevation = 4.dp,
-            modifier = Modifier.fillMaxWidth()
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, BorderHairline, RoundedCornerShape(14.dp))
         ) {
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(
-                        1.5.dp,
-                        if (isBlockerPermissionReady && isOverlayGranted) FreeGreen.copy(alpha = 0.6f)
-                        else WarningAmber.copy(alpha = 0.7f),
-                        RoundedCornerShape(22.dp)
-                    )
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    if (isBlockerPermissionReady) FreeGreen.copy(alpha = 0.18f)
-                                    else WarningAmber.copy(alpha = 0.2f)
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (isBlockerPermissionReady) Icons.Default.CheckCircle else Icons.Default.Security,
-                                contentDescription = null,
-                                tint = if (isBlockerPermissionReady) FreeGreen else WarningAmber,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (isBlockerPermissionReady && isOverlayGranted) {
-                                    "OS App Blocker Shield: ACTIVE ✅"
-                                } else {
-                                    "⚠️ Turn ON App Blocker Permissions"
-                                },
-                                style = MaterialTheme.typography.titleMedium,
-                                color = if (isBlockerPermissionReady && isOverlayGranted) FreeGreen else WarningAmber,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = if (isBlockerPermissionReady) {
-                                    "Blocked $totalBlockedIntercepts attempts • Today's Phone Usage: ${totalPhoneScreenTimeMins / 60}h ${totalPhoneScreenTimeMins % 60}m"
-                                } else {
-                                    "YouTube ও TikTok রিয়েল-টাইমে ব্লক করতে নিচের ২টি পারমিশন Allow করুন"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TerminalWhite
-                            )
-                        }
-                    }
-                }
-
-                // Step 1: Usage Access Permission (Never blocked by Android 13/14 Restricted Setting!)
-                PermissionStepRow(
-                    stepTitle = "1. Usage Access (অ্যাপ ডিটেক্টর ও ইউসেজ ট্র্যাকার)",
-                    stepSubtitle = if (isUsageAccessGranted) {
-                        "Granted ✅ — Real-time app detection & screen time tracking active"
-                    } else {
-                        "Tap 'Allow' → Coramin OS সিলেক্ট করে Usage Access অন করুন"
-                    },
-                    isGranted = isUsageAccessGranted,
-                    buttonText = if (isUsageAccessGranted) "Done" else "Allow",
-                    onClick = { CoraminFocusAccessibilityService.openUsageAccessSettings(context) }
+                BlockerSegmentTab(
+                    title = "All",
+                    icon = Icons.Default.Apps,
+                    selected = selectedBlockerTab == 0,
+                    onClick = { selectedBlockerTab = 0 },
+                    modifier = Modifier.weight(0.85f)
                 )
-
-                // Step 2: Display Over Other Apps Permission (Draws instant Full-Screen Block Shield over YouTube)
-                PermissionStepRow(
-                    stepTitle = "2. Display Over Apps (ফুল-স্ক্রিন ব্লক শিল্ড)",
-                    stepSubtitle = if (isOverlayGranted) {
-                        "Granted ✅ — Instant 0ms full-screen block shield over blocked apps"
-                    } else {
-                        "Tap 'Allow' → Coramin OS সিলেক্ট করে Display over other apps অন করুন"
-                    },
-                    isGranted = isOverlayGranted,
-                    buttonText = if (isOverlayGranted) "Done" else "Allow",
-                    onClick = { CoraminFocusAccessibilityService.openOverlaySettings(context) }
+                BlockerSegmentTab(
+                    title = "Apps",
+                    icon = Icons.Default.Shield,
+                    selected = selectedBlockerTab == 1,
+                    onClick = { selectedBlockerTab = 1 },
+                    modifier = Modifier.weight(1f)
                 )
-
-                // Step 3: Accessibility Service (For surgical Shorts & Reels detection inside apps)
-                PermissionStepRow(
-                    stepTitle = "3. Shorts & Reels Detector (Accessibility)",
-                    stepSubtitle = if (isOsAccessibilityEnabled) {
-                        "Granted ✅ — Surgically detects YouTube Shorts & Instagram Reels"
-                    } else {
-                        "Optional: Installed Apps → Coramin OS → Turn ON"
-                    },
-                    isGranted = isOsAccessibilityEnabled,
-                    buttonText = if (isOsAccessibilityEnabled) "Done" else "Enable",
-                    onClick = { CoraminFocusAccessibilityService.openAccessibilitySettings(context) }
+                BlockerSegmentTab(
+                    title = "Schedule",
+                    icon = Icons.Default.Schedule,
+                    selected = selectedBlockerTab == 2,
+                    onClick = { selectedBlockerTab = 2 },
+                    modifier = Modifier.weight(1.1f)
+                )
+                BlockerSegmentTab(
+                    title = "Strict & Lock",
+                    icon = Icons.Default.Lock,
+                    selected = selectedBlockerTab == 3,
+                    onClick = { selectedBlockerTab = 3 },
+                    modifier = Modifier.weight(1.25f)
                 )
             }
         }
 
-        // 2. QUICK SHORT-VIDEO & SOCIAL BLOCKER + STRICT MODE CARD
-        Surface(
-            color = BunkerSurface,
-            shape = RoundedCornerShape(22.dp),
-            shadowElevation = 4.dp,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, BorderHairline, RoundedCornerShape(22.dp))
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(LockdownRed.copy(alpha = 0.18f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Shield,
-                                contentDescription = null,
-                                tint = LockdownRed,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Quick App & Short-Video Blocker",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = TerminalWhite,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "Instant block switches for YouTube, Shorts, Reels, TikTok & Facebook",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = SteelSlate
-                            )
-                        }
-                    }
-
-                    Surface(
-                        color = if (strictPinLockActive) LockdownRed.copy(alpha = 0.18f) else ElevatedBunker,
-                        shape = RoundedCornerShape(50)
-                    ) {
-                        Text(
-                            text = if (strictPinLockActive) "STRICT ON" else "NORMAL",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (strictPinLockActive) LockdownRed else SteelSlate,
-                            fontWeight = FontWeight.ExtraBold,
-                            softWrap = false,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                        )
-                    }
-                }
-
-                // Strict Mode Lock Row
-                FullWidthBlockerToggleRow(
-                    title = "Hardcore Strict Mode (Anti-Cheat Lock)",
-                    subtitle = "Locks notification Pause button & requires math/phrase check to unlock early",
-                    enabled = strictPinLockActive,
-                    isPermissionReady = true,
-                    activeColor = WarningAmber,
-                    onToggle = { wantEnabled ->
-                        if (!wantEnabled) {
-                            guardWithStrictMode {
-                                strictPinLockActive = false
-                                prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_STRICT_MODE, false).apply()
-                            }
-                        } else {
-                            strictPinLockActive = true
-                            prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_STRICT_MODE, true).apply()
-                        }
-                    }
-                )
-
-                // 1. Block Full YouTube App
-                FullWidthBlockerToggleRow(
-                    title = "YouTube (Block Entire App)",
-                    subtitle = "Blocks opening YouTube completely with an instant full-screen shield",
-                    enabled = blockYoutubeFullApp,
-                    isPermissionReady = isBlockerPermissionReady,
-                    onToggle = { wantOn ->
-                        if (!wantOn) {
-                            guardWithStrictMode {
-                                blockYoutubeFullApp = false
-                                prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_YOUTUBE_FULL_APP, false).apply()
-                                installedAppsRefreshTick++
-                            }
-                        } else {
-                            blockYoutubeFullApp = true
-                            prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_YOUTUBE_FULL_APP, true).apply()
-                            installedAppsRefreshTick++
-                            if (!isBlockerPermissionReady) {
-                                CoraminFocusAccessibilityService.openUsageAccessSettings(context)
-                            }
-                        }
-                    }
-                )
-
-                // 2. Block YouTube Shorts Only
-                FullWidthBlockerToggleRow(
-                    title = "YouTube Shorts (Shorts Feed Blocker)",
-                    subtitle = "Blocks YouTube Shorts scrolling when full YouTube app is allowed",
-                    enabled = blockYoutubeShorts,
-                    isPermissionReady = isBlockerPermissionReady,
-                    onToggle = { wantOn ->
-                        if (!wantOn) {
-                            guardWithStrictMode {
-                                blockYoutubeShorts = false
-                                prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_YOUTUBE_SHORTS, false).apply()
-                            }
-                        } else {
-                            blockYoutubeShorts = true
-                            prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_YOUTUBE_SHORTS, true).apply()
-                        }
-                    }
-                )
-
-                // 3. Block Instagram & Reels
-                FullWidthBlockerToggleRow(
-                    title = "Instagram & Reels",
-                    subtitle = "Blocks Instagram app and Reels scrolling",
-                    enabled = blockInstagramReels,
-                    isPermissionReady = isBlockerPermissionReady,
-                    onToggle = { wantOn ->
-                        if (!wantOn) {
-                            guardWithStrictMode {
-                                blockInstagramReels = false
-                                prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_INSTAGRAM_REELS, false).apply()
-                                installedAppsRefreshTick++
-                            }
-                        } else {
-                            blockInstagramReels = true
-                            prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_INSTAGRAM_REELS, true).apply()
-                            installedAppsRefreshTick++
-                        }
-                    }
-                )
-
-                // 4. Block TikTok
-                FullWidthBlockerToggleRow(
-                    title = "TikTok (Full App & Feed)",
-                    subtitle = "Blocks TikTok completely during focus",
-                    enabled = blockTikTokFeed,
-                    isPermissionReady = isBlockerPermissionReady,
-                    onToggle = { wantOn ->
-                        if (!wantOn) {
-                            guardWithStrictMode {
-                                blockTikTokFeed = false
-                                prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_TIKTOK, false).apply()
-                                installedAppsRefreshTick++
-                            }
-                        } else {
-                            blockTikTokFeed = true
-                            prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_TIKTOK, true).apply()
-                            installedAppsRefreshTick++
-                        }
-                    }
-                )
-
-                // 5. Block Facebook & Watch
-                FullWidthBlockerToggleRow(
-                    title = "Facebook & Messenger Watch",
-                    subtitle = "Blocks Facebook feed, Reels, and Watch videos",
-                    enabled = blockFacebookWatch,
-                    isPermissionReady = isBlockerPermissionReady,
-                    onToggle = { wantOn ->
-                        if (!wantOn) {
-                            guardWithStrictMode {
-                                blockFacebookWatch = false
-                                prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_FACEBOOK, false).apply()
-                                installedAppsRefreshTick++
-                            }
-                        } else {
-                            blockFacebookWatch = true
-                            prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_FACEBOOK, true).apply()
-                            installedAppsRefreshTick++
-                        }
-                    }
-                )
-
-                // 6. Block Reddit, X (Twitter) & Snapchat
-                FullWidthBlockerToggleRow(
-                    title = "Reddit, X (Twitter) & Snapchat",
-                    subtitle = "Blocks social feeds and messaging distractions",
-                    enabled = blockRedditSocial,
-                    isPermissionReady = isBlockerPermissionReady,
-                    onToggle = { wantOn ->
-                        if (!wantOn) {
-                            guardWithStrictMode {
-                                blockRedditSocial = false
-                                prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_REDDIT_SOCIAL, false).apply()
-                                installedAppsRefreshTick++
-                            }
-                        } else {
-                            blockRedditSocial = true
-                            prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_REDDIT_SOCIAL, true).apply()
-                            installedAppsRefreshTick++
-                        }
-                    }
-                )
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Text(
-                    text = "Recurring Study Block Schedules",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = FreeCyan,
-                    fontWeight = FontWeight.Bold
-                )
-
-                SchedulePresetRow(
-                    title = "Morning Deep Study",
-                    timeWindow = "06:00 AM – 08:00 AM • Every Day",
-                    enabled = morningScheduleEnabled,
-                    onToggle = { wantOn ->
-                        if (!wantOn) {
-                            guardWithStrictMode {
-                                morningScheduleEnabled = false
-                                prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_MORNING, false).apply()
-                            }
-                        } else {
-                            morningScheduleEnabled = true
-                            prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_MORNING, true).apply()
-                        }
-                    }
-                )
-
-                SchedulePresetRow(
-                    title = "Afternoon Focus Block",
-                    timeWindow = "02:00 PM – 05:00 PM • Every Day",
-                    enabled = afternoonScheduleEnabled,
-                    onToggle = { wantOn ->
-                        if (!wantOn) {
-                            guardWithStrictMode {
-                                afternoonScheduleEnabled = false
-                                prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_AFTERNOON, false).apply()
-                            }
-                        } else {
-                            afternoonScheduleEnabled = true
-                            prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_AFTERNOON, true).apply()
-                        }
-                    }
-                )
-
-                SchedulePresetRow(
-                    title = "Night Revision Lock",
-                    timeWindow = "08:00 PM – 11:00 PM • Every Day",
-                    enabled = nightScheduleEnabled,
-                    onToggle = { wantOn ->
-                        if (!wantOn) {
-                            guardWithStrictMode {
-                                nightScheduleEnabled = false
-                                prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_NIGHT, false).apply()
-                            }
-                        } else {
-                            nightScheduleEnabled = true
-                            prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_NIGHT, true).apply()
-                        }
-                    }
-                )
-            }
-        }
-
-        // 2B. REAL INSTALLED APPS ON YOUR PHONE (AppBlock / Stay Focused / Regain Picker)
-        Surface(
-            color = BunkerSurface,
-            shape = RoundedCornerShape(22.dp),
-            shadowElevation = 4.dp,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, FreeCyan.copy(alpha = 0.35f), RoundedCornerShape(22.dp))
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(FreeCyan.copy(alpha = 0.16f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Apps,
-                                contentDescription = null,
-                                tint = FreeCyan,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Installed Apps on Your Phone (${installedApps.size})",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = TerminalWhite,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "Real apps detected on your device • Block any app with 1 tap",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = SteelSlate
-                            )
-                        }
-                    }
-
-                    IconButton(
-                        onClick = { installedAppsRefreshTick++ },
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(ElevatedBunker)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = "Refresh Installed Apps",
-                            tint = FreeCyan,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-
-                OutlinedTextField(
-                    value = appSearchQuery,
-                    onValueChange = { appSearchQuery = it },
-                    placeholder = { Text("Search installed apps (e.g., Chrome, Free Fire, WhatsApp)...") },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = null,
-                            tint = FreeCyan
-                        )
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+        if (selectedBlockerTab == 0 || selectedBlockerTab == 1) {
+                // TAB 0/1: COMPACT PERMISSIONS + SOCIAL BLOCKERS + INSTALLED APPS
+                Surface(
+                    color = BunkerSurface,
+                    shape = RoundedCornerShape(18.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("input_search_installed_apps")
-                )
-
-                val filterLabels = listOf(
-                    "All Apps (${installedApps.size})",
-                    "Blocked (${installedApps.count { it.isBlocked }})",
-                    "Used Today (${installedApps.count { it.usageMinutesToday > 0 }})"
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .border(
+                            1.dp,
+                            if (isUsageAccessGranted && isOverlayGranted) FreeGreen.copy(alpha = 0.4f)
+                            else WarningAmber.copy(alpha = 0.6f),
+                            RoundedCornerShape(18.dp)
+                        )
                 ) {
-                    filterLabels.forEachIndexed { idx, label ->
-                        val selected = selectedAppFilterTab == idx
-                        Surface(
-                            color = if (selected) FreeCyan else ElevatedBunker,
-                            shape = RoundedCornerShape(50),
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
                             modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(50))
-                                .clickable { selectedAppFilterTab = idx }
+                                .fillMaxWidth()
+                                .clickable { showPermissionsExpanded = !showPermissionsExpanded },
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = if (isUsageAccessGranted && isOverlayGranted) Icons.Default.CheckCircle else Icons.Default.Security,
+                                    contentDescription = null,
+                                    tint = if (isUsageAccessGranted && isOverlayGranted) FreeGreen else WarningAmber,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "OS Blocker Permissions",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = TerminalWhite,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Surface(
+                                    color = if (isUsageAccessGranted && isOverlayGranted) FreeGreen.copy(alpha = 0.16f) else WarningAmber.copy(alpha = 0.16f),
+                                    shape = RoundedCornerShape(50)
+                                ) {
+                                    Text(
+                                        text = if (isUsageAccessGranted && isOverlayGranted) "Ready" else "Setup Needed",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isUsageAccessGranted && isOverlayGranted) FreeGreen else WarningAmber,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 10.sp,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                                Icon(
+                                    imageVector = if (showPermissionsExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                    contentDescription = null,
+                                    tint = SteelSlate,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+
+                        AnimatedVisibility(visible = showPermissionsExpanded) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                PermissionStepRow(
+                                    stepTitle = "1. Usage Access",
+                                    infoDetail = "Detects when YouTube, TikTok, or any blocked app is opened.",
+                                    isGranted = isUsageAccessGranted,
+                                    buttonText = if (isUsageAccessGranted) "Done" else "Allow",
+                                    onClick = { CoraminFocusAccessibilityService.openUsageAccessSettings(context) }
+                                )
+                                PermissionStepRow(
+                                    stepTitle = "2. Display Over Apps",
+                                    infoDetail = "Shows the full-screen focus shield & motivational video over blocked apps.",
+                                    isGranted = isOverlayGranted,
+                                    buttonText = if (isOverlayGranted) "Done" else "Allow",
+                                    onClick = { CoraminFocusAccessibilityService.openOverlaySettings(context) }
+                                )
+                                PermissionStepRow(
+                                    stepTitle = "3. Accessibility Service",
+                                    infoDetail = "Blocks YouTube Shorts & Instagram Reels inside apps and protects against uninstall.",
+                                    isGranted = isOsAccessibilityEnabled,
+                                    buttonText = if (isOsAccessibilityEnabled) "Done" else "Enable",
+                                    onClick = { CoraminFocusAccessibilityService.openAccessibilitySettings(context) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Quick Short-Video & Social Blocker Card (Zero clutter, single-line switches + `i` info)
+                Surface(
+                    color = BunkerSurface,
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, BorderHairline, RoundedCornerShape(18.dp))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ProfessionalSectionHeader(
+                            title = "Social & Short-Video Shield",
+                            infoText = "Instantly blocks distracting social apps or surgical short-form feeds (YouTube Shorts & Instagram Reels) during focus sessions.",
+                            leadingIcon = Icons.Default.Shield,
+                            accentColor = LockdownRed
+                        )
+
+                        FullWidthBlockerToggleRow(
+                            title = "YouTube (Full App)",
+                            infoDetail = "Blocks opening the entire YouTube app during study sessions.",
+                            enabled = blockYoutubeFullApp,
+                            isPermissionReady = isBlockerPermissionReady,
+                            onToggle = { wantOn ->
+                                if (!wantOn) {
+                                    guardWithStrictMode {
+                                        blockYoutubeFullApp = false
+                                        prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_YOUTUBE_FULL_APP, false).apply()
+                                        installedAppsRefreshTick++
+                                    }
+                                } else {
+                                    blockYoutubeFullApp = true
+                                    prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_YOUTUBE_FULL_APP, true).apply()
+                                    installedAppsRefreshTick++
+                                }
+                            }
+                        )
+
+                        FullWidthBlockerToggleRow(
+                            title = "YouTube Shorts Only",
+                            infoDetail = "Allows educational YouTube videos while blocking the Shorts player.",
+                            enabled = blockYoutubeShorts,
+                            isPermissionReady = isBlockerPermissionReady,
+                            onToggle = { wantOn ->
+                                if (!wantOn) {
+                                    guardWithStrictMode {
+                                        blockYoutubeShorts = false
+                                        prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_YOUTUBE_SHORTS, false).apply()
+                                    }
+                                } else {
+                                    blockYoutubeShorts = true
+                                    prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_YOUTUBE_SHORTS, true).apply()
+                                }
+                            }
+                        )
+
+                        FullWidthBlockerToggleRow(
+                            title = "Instagram & Reels",
+                            infoDetail = "Blocks Instagram app and Reels scrolling.",
+                            enabled = blockInstagramReels,
+                            isPermissionReady = isBlockerPermissionReady,
+                            onToggle = { wantOn ->
+                                if (!wantOn) {
+                                    guardWithStrictMode {
+                                        blockInstagramReels = false
+                                        prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_INSTAGRAM_REELS, false).apply()
+                                        installedAppsRefreshTick++
+                                    }
+                                } else {
+                                    blockInstagramReels = true
+                                    prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_INSTAGRAM_REELS, true).apply()
+                                    installedAppsRefreshTick++
+                                }
+                            }
+                        )
+
+                        FullWidthBlockerToggleRow(
+                            title = "TikTok",
+                            infoDetail = "Blocks TikTok app completely.",
+                            enabled = blockTikTokFeed,
+                            isPermissionReady = isBlockerPermissionReady,
+                            onToggle = { wantOn ->
+                                if (!wantOn) {
+                                    guardWithStrictMode {
+                                        blockTikTokFeed = false
+                                        prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_TIKTOK, false).apply()
+                                        installedAppsRefreshTick++
+                                    }
+                                } else {
+                                    blockTikTokFeed = true
+                                    prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_TIKTOK, true).apply()
+                                    installedAppsRefreshTick++
+                                }
+                            }
+                        )
+
+                        FullWidthBlockerToggleRow(
+                            title = "Facebook & Watch",
+                            infoDetail = "Blocks Facebook app, Reels, and Watch video feed.",
+                            enabled = blockFacebookWatch,
+                            isPermissionReady = isBlockerPermissionReady,
+                            onToggle = { wantOn ->
+                                if (!wantOn) {
+                                    guardWithStrictMode {
+                                        blockFacebookWatch = false
+                                        prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_FACEBOOK, false).apply()
+                                        installedAppsRefreshTick++
+                                    }
+                                } else {
+                                    blockFacebookWatch = true
+                                    prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_FACEBOOK, true).apply()
+                                    installedAppsRefreshTick++
+                                }
+                            }
+                        )
+
+                        FullWidthBlockerToggleRow(
+                            title = "Reddit & X (Twitter)",
+                            infoDetail = "Blocks Reddit and X social feeds during focus hours.",
+                            enabled = blockRedditSocial,
+                            isPermissionReady = isBlockerPermissionReady,
+                            onToggle = { wantOn ->
+                                if (!wantOn) {
+                                    guardWithStrictMode {
+                                        blockRedditSocial = false
+                                        prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_REDDIT_SOCIAL, false).apply()
+                                        installedAppsRefreshTick++
+                                    }
+                                } else {
+                                    blockRedditSocial = true
+                                    prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_REDDIT_SOCIAL, true).apply()
+                                    installedAppsRefreshTick++
+                                }
+                            }
+                        )
+                    }
+                }
+
+                // Real Installed Apps Picker Card
+                Surface(
+                    color = BunkerSurface,
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, BorderHairline, RoundedCornerShape(18.dp))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ProfessionalSectionHeader(
+                            title = "Installed Apps (${installedApps.size})",
+                            infoText = "All launchable apps installed on your phone, sorted by blocked status and today's screen time usage.",
+                            leadingIcon = Icons.Default.Apps,
+                            accentColor = FreeCyan,
+                            trailingContent = {
+                                IconButton(
+                                    onClick = { installedAppsRefreshTick++ },
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(ElevatedBunker)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Refresh,
+                                        contentDescription = "Refresh Apps",
+                                        tint = FreeCyan,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
+                        )
+
+                        OutlinedTextField(
+                            value = appSearchQuery,
+                            onValueChange = { appSearchQuery = it },
+                            placeholder = { Text("Search apps...") },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Search,
+                                    contentDescription = null,
+                                    tint = FreeCyan
+                                )
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("input_search_installed_apps")
+                        )
+
+                        val filterLabels = listOf(
+                            "All (${installedApps.size})",
+                            "Blocked (${installedApps.count { it.isBlocked }})",
+                            "Used (${installedApps.count { it.usageMinutesToday > 0 }})"
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            filterLabels.forEachIndexed { idx, label ->
+                                val selected = selectedAppFilterTab == idx
+                                Surface(
+                                    color = if (selected) FreeCyan else ElevatedBunker,
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable { selectedAppFilterTab = idx }
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (selected) ObsidianBlack else TerminalWhite,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        val filteredApps = remember(installedApps, appSearchQuery, selectedAppFilterTab) {
+                            installedApps.filter { app ->
+                                val matchesQuery = appSearchQuery.isBlank() ||
+                                    app.appName.contains(appSearchQuery, ignoreCase = true) ||
+                                    app.packageName.contains(appSearchQuery, ignoreCase = true)
+                                val matchesTab = when (selectedAppFilterTab) {
+                                    1 -> app.isBlocked
+                                    2 -> app.usageMinutesToday > 0
+                                    else -> true
+                                }
+                                matchesQuery && matchesTab
+                            }
+                        }
+
+                        val visibleApps = if (showAllInstalledApps || appSearchQuery.isNotBlank()) {
+                            filteredApps
+                        } else {
+                            filteredApps.take(10)
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            visibleApps.forEach { appItem ->
+                                InstalledAppBlockerRow(
+                                    app = appItem,
+                                    onToggleBlock = { wantBlocked ->
+                                        val applyToggle = {
+                                            CoraminFocusAccessibilityService.setPackageBlocked(
+                                                context = context,
+                                                packageName = appItem.packageName,
+                                                blocked = wantBlocked
+                                            )
+                                            when (appItem.packageName) {
+                                                "com.google.android.youtube" -> blockYoutubeFullApp = wantBlocked
+                                                "com.instagram.android" -> blockInstagramReels = wantBlocked
+                                                "com.zhiliaoapp.musically", "com.ss.android.ugc.trill" -> blockTikTokFeed = wantBlocked
+                                                "com.facebook.katana", "com.facebook.lite" -> blockFacebookWatch = wantBlocked
+                                            }
+                                            installedAppsRefreshTick++
+                                        }
+                                        if (!wantBlocked) {
+                                            guardWithStrictMode { applyToggle() }
+                                        } else {
+                                            applyToggle()
+                                        }
+                                    }
+                                )
+                            }
+                        }
+
+                        if (filteredApps.size > 10 && appSearchQuery.isBlank()) {
+                            TextButton(
+                                onClick = { showAllInstalledApps = !showAllInstalledApps },
+                                modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (selected) ObsidianBlack else TerminalWhite,
+                                    text = if (showAllInstalledApps) "Show Less" else "View All ${filteredApps.size} Apps",
+                                    color = FreeCyan,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+        }
+
+        if (selectedBlockerTab == 0 || selectedBlockerTab == 2) {
+                // TAB 0/2: RECURRING STUDY SCHEDULES + 57/3 CYCLE SETTINGS
+                Surface(
+                    color = BunkerSurface,
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, BorderHairline, RoundedCornerShape(18.dp))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ProfessionalSectionHeader(
+                            title = "Daily Study Schedules",
+                            infoText = "Automatically activates app blocking during your scheduled morning, afternoon, and night study blocks.",
+                            leadingIcon = Icons.Default.Schedule,
+                            accentColor = FreeGreen
+                        )
+
+                        SchedulePresetRow(
+                            title = "Morning Deep Study",
+                            timeWindow = "06:00 – 08:00 AM",
+                            enabled = morningScheduleEnabled,
+                            onToggle = { wantOn ->
+                                if (!wantOn) {
+                                    guardWithStrictMode {
+                                        morningScheduleEnabled = false
+                                        prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_MORNING, false).apply()
+                                    }
+                                } else {
+                                    morningScheduleEnabled = true
+                                    prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_MORNING, true).apply()
+                                }
+                            }
+                        )
+
+                        SchedulePresetRow(
+                            title = "Afternoon Focus",
+                            timeWindow = "02:00 – 05:00 PM",
+                            enabled = afternoonScheduleEnabled,
+                            onToggle = { wantOn ->
+                                if (!wantOn) {
+                                    guardWithStrictMode {
+                                        afternoonScheduleEnabled = false
+                                        prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_AFTERNOON, false).apply()
+                                    }
+                                } else {
+                                    afternoonScheduleEnabled = true
+                                    prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_AFTERNOON, true).apply()
+                                }
+                            }
+                        )
+
+                        SchedulePresetRow(
+                            title = "Night Revision",
+                            timeWindow = "08:00 – 11:00 PM",
+                            enabled = nightScheduleEnabled,
+                            onToggle = { wantOn ->
+                                if (!wantOn) {
+                                    guardWithStrictMode {
+                                        nightScheduleEnabled = false
+                                        prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_NIGHT, false).apply()
+                                    }
+                                } else {
+                                    nightScheduleEnabled = true
+                                    prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_NIGHT, true).apply()
+                                }
+                            }
+                        )
+                    }
+                }
+
+                CycleEngineSettingsModule(
+                    config = config,
+                    lockPhase = lockPhase,
+                    phaseRemainingSeconds = phaseRemainingSeconds,
+                    sessionElapsedSeconds = sessionElapsedSeconds,
+                    onSelectCycleMode = onSelectCycleMode,
+                    onUpdateCycleParameters = onUpdateCycleParameters,
+                    onResetContinuousSession = onResetContinuousSession,
+                    onTrigger3MinFreeBreakNow = {
+                        guardWithStrictMode { onTrigger3MinFreeBreakNow() }
+                    },
+                    onSlam57mLockNow = onSlam57mLockNow
+                )
+        }
+
+        if (selectedBlockerTab == 0 || selectedBlockerTab == 3) {
+                // TAB 0/3: 30-DAY HARD LOCK + ANTI-UNINSTALL + VIDEO MOTIVATION + STRICT & NETWORK
+                // 1. 30-DAY HARD LOCK TIMER CARD (Clean title + `i` info button)
+                Surface(
+                    color = BunkerSurface,
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(
+                            1.dp,
+                            if (is30DayHardLockActive) LockdownRed.copy(alpha = 0.7f) else BorderHairline,
+                            RoundedCornerShape(18.dp)
+                        )
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ProfessionalSectionHeader(
+                            title = "Multi-Day Hard Lock",
+                            infoText = "যে অ্যাপগুলো লক করবেন তা নির্ধারিত সময় (যেমন ৭ দিন, ১৫ দিন বা ১ মাস/৩০ দিন) শেষ হওয়ার আগে কেউ আনলক করতে বা Strict Mode বন্ধ করতে পারবে না।",
+                            leadingIcon = Icons.Default.Lock,
+                            accentColor = if (is30DayHardLockActive) LockdownRed else WarningAmber,
+                            badgeText = if (is30DayHardLockActive) hardLockRemainingLabel else "Unlocked",
+                            badgeColor = if (is30DayHardLockActive) LockdownRed else SteelSlate
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(
+                                "7 Days" to 7,
+                                "15 Days" to 15,
+                                "30 Days (1M)" to 30
+                            ).forEach { (label, days) ->
+                                Button(
+                                    onClick = {
+                                        CoraminFocusAccessibilityService.activateMultiDayHardLock(context, days)
+                                        strictPinLockActive = true
+                                        is30DayHardLockActive = true
+                                        hardLockRemainingLabel = CoraminFocusAccessibilityService.getRemainingHardLockLabel(prefs)
+                                        Toast.makeText(
+                                            context,
+                                            "🔒 $days দিনের হার্ড-লক চালু হয়েছে!",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (days == 30) LockdownRed else ElevatedBunker,
+                                        contentColor = TerminalWhite
+                                    ),
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = customLockDaysInput,
+                                onValueChange = { customLockDaysInput = it.filter { ch -> ch.isDigit() }.take(3) },
+                                label = { Text("Days (1–365)") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
+                            )
+                            Button(
+                                onClick = {
+                                    val days = (customLockDaysInput.toIntOrNull() ?: 30).coerceIn(1, 365)
+                                    CoraminFocusAccessibilityService.activateMultiDayHardLock(context, days)
+                                    strictPinLockActive = true
+                                    is30DayHardLockActive = true
+                                    hardLockRemainingLabel = CoraminFocusAccessibilityService.getRemainingHardLockLabel(prefs)
+                                    Toast.makeText(
+                                        context,
+                                        "🔒 $days দিনের হার্ড-লক চালু হয়েছে!",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = WarningAmber,
+                                    contentColor = ObsidianBlack
+                                ),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text("Lock", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+
+                // 2. ANTI-UNINSTALL PROTECTION CARD (Clean title + `i` button)
+                Surface(
+                    color = BunkerSurface,
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(
+                            1.dp,
+                            if (isAntiUninstallAdminActive) FreeGreen.copy(alpha = 0.45f) else BorderHairline,
+                            RoundedCornerShape(18.dp)
+                        )
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ProfessionalSectionHeader(
+                            title = "Anti-Uninstall Shield",
+                            infoText = "Android Device Admin ও Settings Guard চালু করলে লক চলাকালীন কেউ এই অ্যাপটি আনইনস্টল বা Force Stop করতে পারবে না।",
+                            leadingIcon = Icons.Default.Security,
+                            accentColor = if (isAntiUninstallAdminActive) FreeGreen else WarningAmber,
+                            badgeText = if (isAntiUninstallAdminActive) "Protected" else "Inactive",
+                            badgeColor = if (isAntiUninstallAdminActive) FreeGreen else WarningAmber
+                        )
+
+                        Button(
+                            onClick = {
+                                com.example.service.CoraminDeviceAdminReceiver.requestEnableAntiUninstall(context)
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (isAntiUninstallAdminActive) ElevatedBunker else FreeGreen,
+                                contentColor = if (isAntiUninstallAdminActive) FreeGreen else ObsidianBlack
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("btn_enable_anti_uninstall")
+                        ) {
+                            Text(
+                                text = if (isAntiUninstallAdminActive) {
+                                    "✓ Device Admin Active"
+                                } else {
+                                    "Enable Anti-Uninstall Shield"
+                                },
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+
+                // 3. CUSTOM MOTIVATIONAL VIDEO CARD (Clean title + `i` button)
+                Surface(
+                    color = BunkerSurface,
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, BorderHairline, RoundedCornerShape(18.dp))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ProfessionalSectionHeader(
+                            title = "Video Motivation Alert",
+                            infoText = "যখনই সময় অপচয় করবেন বা লক করা অ্যাপ খুলবেন, স্ক্রিনে ওয়ার্নিংয়ের পর আপনার বাছাই করা মোটিভেশনাল ভিডিও ও ভয়েস অটো চলতে শুরু করবে।",
+                            leadingIcon = Icons.Default.Movie,
+                            accentColor = FreeCyan,
+                            badgeText = if (motivationVideoConfig.hasCustomVideoFile) "Video Ready" else "Default",
+                            badgeColor = if (motivationVideoConfig.hasCustomVideoFile) FreeGreen else SteelSlate
+                        )
+
+                        FullWidthBlockerToggleRow(
+                            title = "Auto-Play Motivation Video",
+                            infoDetail = if (motivationVideoConfig.hasCustomVideoFile) {
+                                "Active file: ${motivationVideoConfig.displayName}"
+                            } else {
+                                "Select a video file from your phone below."
+                            },
+                            enabled = videoMotivationEnabled,
+                            isPermissionReady = true,
+                            activeColor = FreeCyan,
+                            onToggle = { wantOn ->
+                                videoMotivationEnabled = wantOn
+                                com.example.video.MotivationVideoManager.saveSettings(
+                                    context = context,
+                                    enabled = wantOn,
+                                    voiceWarningEnabled = voiceMotivationEnabled,
+                                    warningMessage = motivationWarningText
+                                )
+                                videoRefreshTick++
+                            }
+                        )
+
+                        FullWidthBlockerToggleRow(
+                            title = "Voice Warning Speech",
+                            infoDetail = "Speaks your custom warning message out loud when triggered.",
+                            enabled = voiceMotivationEnabled,
+                            isPermissionReady = true,
+                            activeColor = FreeGreen,
+                            onToggle = { wantOn ->
+                                voiceMotivationEnabled = wantOn
+                                com.example.video.MotivationVideoManager.saveSettings(
+                                    context = context,
+                                    enabled = videoMotivationEnabled,
+                                    voiceWarningEnabled = wantOn,
+                                    warningMessage = motivationWarningText
+                                )
+                                videoRefreshTick++
+                            }
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    pickMotivationVideoLauncher.launch(arrayOf("video/*"))
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = FreeCyan,
+                                    contentColor = ObsidianBlack
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("btn_pick_motivation_video")
+                            ) {
+                                Text(
+                                    text = if (motivationVideoConfig.hasCustomVideoFile) "Change Video" else "Select Video",
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                        }
-                    }
-                }
 
-                val filteredApps = remember(installedApps, appSearchQuery, selectedAppFilterTab) {
-                    installedApps.filter { app ->
-                        val matchesQuery = appSearchQuery.isBlank() ||
-                            app.appName.contains(appSearchQuery, ignoreCase = true) ||
-                            app.packageName.contains(appSearchQuery, ignoreCase = true)
-                        val matchesTab = when (selectedAppFilterTab) {
-                            1 -> app.isBlocked
-                            2 -> app.usageMinutesToday > 0
-                            else -> true
-                        }
-                        matchesQuery && matchesTab
-                    }
-                }
-
-                val visibleApps = if (showAllInstalledApps || appSearchQuery.isNotBlank()) {
-                    filteredApps
-                } else {
-                    filteredApps.take(12)
-                }
-
-                if (visibleApps.isEmpty()) {
-                    Surface(
-                        color = ObsidianBlack.copy(alpha = 0.55f),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "No matching apps found.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = SteelSlate,
-                            modifier = Modifier.padding(14.dp)
-                        )
-                    }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        visibleApps.forEach { appItem ->
-                            InstalledAppBlockerRow(
-                                app = appItem,
-                                onToggleBlock = { wantBlocked ->
-                                    val applyToggle = {
-                                        CoraminFocusAccessibilityService.setPackageBlocked(
-                                            context = context,
-                                            packageName = appItem.packageName,
-                                            blocked = wantBlocked
-                                        )
-                                        // Keep top quick toggles in sync if it's one of the main apps
-                                        when (appItem.packageName) {
-                                            "com.google.android.youtube" -> blockYoutubeFullApp = wantBlocked
-                                            "com.instagram.android" -> blockInstagramReels = wantBlocked
-                                            "com.zhiliaoapp.musically", "com.ss.android.ugc.trill" -> blockTikTokFeed = wantBlocked
-                                            "com.facebook.katana", "com.facebook.lite" -> blockFacebookWatch = wantBlocked
-                                        }
-                                        installedAppsRefreshTick++
-                                    }
-                                    if (!wantBlocked) {
-                                        guardWithStrictMode { applyToggle() }
-                                    } else {
-                                        applyToggle()
-                                    }
-                                }
-                            )
-                        }
-                    }
-
-                    if (filteredApps.size > 12 && appSearchQuery.isBlank()) {
-                        TextButton(
-                            onClick = { showAllInstalledApps = !showAllInstalledApps },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = if (showAllInstalledApps) {
-                                    "Show Fewer Apps"
-                                } else {
-                                    "Show All ${filteredApps.size} Installed Apps"
+                            Button(
+                                onClick = {
+                                    com.example.audio.VoiceReminderEngine.speakMotivationWarningNow(
+                                        context,
+                                        motivationWarningText
+                                    )
+                                    showVideoPreviewDialog = true
                                 },
-                                color = FreeCyan,
-                                fontWeight = FontWeight.Bold
-                            )
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = ElevatedBunker,
+                                    contentColor = WarningAmber
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("btn_preview_motivation_video")
+                            ) {
+                                Text(
+                                    text = "Preview",
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
                         }
-                    }
-                }
-            }
-        }
 
-        // 3. 57/3 Cycle Schedule Settings Card
-        CycleEngineSettingsModule(
-            config = config,
-            lockPhase = lockPhase,
-            phaseRemainingSeconds = phaseRemainingSeconds,
-            sessionElapsedSeconds = sessionElapsedSeconds,
-            onSelectCycleMode = onSelectCycleMode,
-            onUpdateCycleParameters = onUpdateCycleParameters,
-            onResetContinuousSession = onResetContinuousSession,
-            onTrigger3MinFreeBreakNow = {
-                guardWithStrictMode { onTrigger3MinFreeBreakNow() }
-            },
-            onSlam57mLockNow = onSlam57mLockNow
-        )
-
-        // 4. Study Hours, Wi-Fi & Custom Rules Card (Collapsed by default for clean UI)
-        Surface(
-            color = BunkerSurface,
-            shape = RoundedCornerShape(22.dp),
-            shadowElevation = 4.dp,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, BorderHairline.copy(alpha = 0.7f), RoundedCornerShape(22.dp))
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { showAdvancedRouterSection = !showAdvancedRouterSection },
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(RoyalViolet.copy(alpha = 0.2f)),
-                            contentAlignment = Alignment.Center
+                        TextButton(
+                            onClick = { showWarningTextEditor = !showWarningTextEditor },
+                            contentPadding = PaddingValues(0.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Router,
-                                contentDescription = null,
-                                tint = FreeCyan,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Advanced Study Hours & Wi-Fi Trigger",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = TerminalWhite,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "Active window: ${config.studyStartHour}:00 – ${config.studyEndHour}:${String.format("%02d", config.studyEndMinute)} (Tap to edit)",
-                                style = MaterialTheme.typography.bodySmall,
+                                text = if (showWarningTextEditor) "Hide Warning Message Editor" else "Edit Custom Warning Message",
+                                style = MaterialTheme.typography.labelSmall,
                                 color = SteelSlate
                             )
                         }
+
+                        AnimatedVisibility(visible = showWarningTextEditor) {
+                            OutlinedTextField(
+                                value = motivationWarningText,
+                                onValueChange = {
+                                    motivationWarningText = it
+                                    com.example.video.MotivationVideoManager.saveSettings(
+                                        context = context,
+                                        enabled = videoMotivationEnabled,
+                                        voiceWarningEnabled = voiceMotivationEnabled,
+                                        warningMessage = it
+                                    )
+                                },
+                                label = { Text("Warning Message") },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
-                    Icon(
-                        imageVector = if (showAdvancedRouterSection) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                        contentDescription = "Toggle Advanced Settings",
-                        tint = FreeCyan
-                    )
                 }
 
-                AnimatedVisibility(visible = showAdvancedRouterSection) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedTextField(
-                                value = startHour,
-                                onValueChange = { startHour = it.filter { ch -> ch.isDigit() }.take(2) },
-                                label = { Text("Start Hr") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.weight(1f)
-                            )
-                            OutlinedTextField(
-                                value = startMin,
-                                onValueChange = { startMin = it.filter { ch -> ch.isDigit() }.take(2) },
-                                label = { Text("Start Min") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.weight(1f)
-                            )
-                            OutlinedTextField(
-                                value = endHour,
-                                onValueChange = { endHour = it.filter { ch -> ch.isDigit() }.take(2) },
-                                label = { Text("End Hr") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.weight(1f)
-                            )
-                            OutlinedTextField(
-                                value = endMin,
-                                onValueChange = { endMin = it.filter { ch -> ch.isDigit() }.take(2) },
-                                label = { Text("End Min") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
+                // 4. STRICT MODE, WI-FI & WEBSITE SHIELD (Clean & Collapsible with `i` button)
+                val liveWifiInfo = remember(installedAppsRefreshTick) {
+                    CoraminFocusAccessibilityService.getLiveWifiStatusAndGateway(context)
+                }
+                val isLiveWifiOnline = liveWifiInfo.first
+                val detectedGatewayIp = liveWifiInfo.second
+                var homeWifiOnlyMode by remember {
+                    mutableStateOf(prefs.getBoolean(CoraminFocusAccessibilityService.KEY_HOME_WIFI_ONLY_MODE, true))
+                }
+                var savedHomeGatewayIp by remember {
+                    mutableStateOf(prefs.getString(CoraminFocusAccessibilityService.KEY_SAVED_HOME_GATEWAY_IP, "") ?: "")
+                }
+                val isCurrentlyAtHome = remember(isLiveWifiOnline, detectedGatewayIp, savedHomeGatewayIp, installedAppsRefreshTick) {
+                    CoraminFocusAccessibilityService.isCurrentlyAtHomeOnWifi(context, prefs)
+                }
+                var blockBrowserWebsites by remember {
+                    mutableStateOf(prefs.getBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_BROWSER_WEBSITES, true))
+                }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedTextField(
-                                value = routerSsid,
-                                onValueChange = { routerSsid = it },
-                                label = { Text("Home Wi-Fi Name (SSID)") },
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("input_router_ssid")
-                            )
-                            OutlinedTextField(
-                                value = routerIp,
-                                onValueChange = { routerIp = it },
-                                label = { Text("Router IP") },
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("input_router_ip")
-                            )
-                        }
+                Surface(
+                    color = BunkerSurface,
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, BorderHairline, RoundedCornerShape(18.dp))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ProfessionalSectionHeader(
+                            title = "Home Wi-Fi, Website & Strict Shield",
+                            infoText = "Home Wi-Fi কানেক্ট মানে আপনি ঘরে আছেন—তখন অটোমেটিক ব্লক চালু থাকবে। আর ঘরের বাইরে গেলে (Home Wi-Fi ডিসকানেক্টেড / মোবাইল ডাটা) ব্লক অটো-পজ হয়ে যাবে যাতে বাইরে জরুরি অ্যাপ ব্যবহার করতে পারেন। চাইলে নিচের সুইচ অফ করে ২৪ ঘণ্টা সব জায়গায়ও ব্লক রাখতে পারবেন।",
+                            leadingIcon = Icons.Default.Terminal,
+                            accentColor = FreeCyan,
+                            badgeText = if (isCurrentlyAtHome) "🏠 At Home ($detectedGatewayIp)" else if (homeWifiOnlyMode) "🚶 Outside (Unlocked)" else "🔒 24/7 Block",
+                            badgeColor = if (isCurrentlyAtHome) FreeGreen else WarningAmber
+                        )
 
+                        // Live Home Presence Status Banner + Bind Home Wi-Fi Button
                         Surface(
-                            color = ElevatedBunker.copy(alpha = 0.65f),
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.fillMaxWidth()
+                            color = ObsidianBlack,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(
+                                    1.dp,
+                                    if (isCurrentlyAtHome) FreeGreen.copy(alpha = 0.4f) else WarningAmber.copy(alpha = 0.4f),
+                                    RoundedCornerShape(12.dp)
+                                )
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Connected to Home Study Wi-Fi",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = if (isRouterConnected) FreeGreen else TerminalWhite,
-                                        fontWeight = FontWeight.SemiBold
+                                        text = if (isCurrentlyAtHome) {
+                                            "🏠 Home Wi-Fi Connected • Block Active"
+                                        } else if (homeWifiOnlyMode) {
+                                            "🚶 Outside Home Wi-Fi • Apps Unlocked Outside"
+                                        } else {
+                                            "🔒 Everywhere Mode • Blocked Inside & Outside"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (isCurrentlyAtHome) FreeGreen else WarningAmber,
+                                        fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = "Activates your 57/3 focus timer automatically during study hours",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = SteelSlate
+                                        text = if (savedHomeGatewayIp.isNotBlank()) {
+                                            "Home Router IP: $savedHomeGatewayIp (Live: $detectedGatewayIp)"
+                                        } else {
+                                            "Any Wi-Fi = Home (Live Gateway: $detectedGatewayIp)"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = SteelSlate,
+                                        fontSize = 10.sp
                                     )
                                 }
-                                Switch(
-                                    checked = isRouterConnected,
-                                    onCheckedChange = { isRouterConnected = it },
-                                    colors = SwitchDefaults.colors(
-                                        checkedThumbColor = ObsidianBlack,
-                                        checkedTrackColor = FreeGreen
+
+                                Spacer(modifier = Modifier.width(8.dp))
+
+                                Button(
+                                    onClick = {
+                                        if (savedHomeGatewayIp.isNotBlank()) {
+                                            savedHomeGatewayIp = ""
+                                            prefs.edit().remove(CoraminFocusAccessibilityService.KEY_SAVED_HOME_GATEWAY_IP).apply()
+                                            Toast.makeText(context, "যেকোনো Wi-Fi এখন Home Wi-Fi হিসেবে কাজ করবে", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            savedHomeGatewayIp = detectedGatewayIp
+                                            routerIp = detectedGatewayIp
+                                            prefs.edit().putString(CoraminFocusAccessibilityService.KEY_SAVED_HOME_GATEWAY_IP, detectedGatewayIp).apply()
+                                            Toast.makeText(context, "✅ বর্তমান রাউটার ($detectedGatewayIp) Home Wi-Fi হিসেবে লক হয়েছে!", Toast.LENGTH_SHORT).show()
+                                        }
+                                        installedAppsRefreshTick++
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (savedHomeGatewayIp.isNotBlank()) ElevatedBunker else FreeCyan,
+                                        contentColor = if (savedHomeGatewayIp.isNotBlank()) FreeCyan else ObsidianBlack
                                     ),
-                                    modifier = Modifier.testTag("switch_router_connected")
-                                )
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = if (savedHomeGatewayIp.isNotBlank()) "Reset IP" else "Set Home Wi-Fi",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        softWrap = false,
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
 
-                        OutlinedTextField(
-                            value = blacklistedApps,
-                            onValueChange = { blacklistedApps = it },
-                            label = { Text("Custom Blocked Package Names (Optional)") },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("input_blacklisted_apps")
+                        FullWidthBlockerToggleRow(
+                            title = "Home Wi-Fi Only (ঘরে থাকলে ব্লক, বাইরে ফ্রি)",
+                            infoDetail = "চালু থাকলে শুধু ঘরের Home Wi-Fi কানেক্ট থাকা অবস্থায় অ্যাপ ব্লক থাকবে। ঘরের বাইরে (মোবাইল ডাটা বা ওয়াইফাই ছাড়া) গেলে অটোমেটিক আনলক হয়ে যাবে।",
+                            enabled = homeWifiOnlyMode,
+                            isPermissionReady = true,
+                            activeColor = FreeGreen,
+                            onToggle = { wantEnabled ->
+                                val applyChange = {
+                                    homeWifiOnlyMode = wantEnabled
+                                    isRouterConnected = wantEnabled
+                                    prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_HOME_WIFI_ONLY_MODE, wantEnabled).apply()
+                                    onSaveConfig(
+                                        startHour.toIntOrNull() ?: 6,
+                                        startMin.toIntOrNull() ?: 0,
+                                        endHour.toIntOrNull() ?: 23,
+                                        endMin.toIntOrNull() ?: 59,
+                                        routerSsid,
+                                        routerIp.ifBlank { detectedGatewayIp },
+                                         true,
+                                        config.cycleMode,
+                                        blacklistedApps,
+                                        blacklistedSites
+                                    )
+                                    installedAppsRefreshTick++
+                                }
+                                if (wantEnabled) {
+                                    // Enabling "Home Wi-Fi Only" could be used to bypass via turning Wi-Fi off, so guard with strict mode if turning it ON during lock
+                                    guardWithStrictMode { applyChange() }
+                                } else {
+                                    applyChange()
+                                }
+                            }
                         )
 
-                        OutlinedTextField(
-                            value = blacklistedSites,
-                            onValueChange = { blacklistedSites = it },
-                            label = { Text("Blocked Websites During Focus") },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("input_blacklisted_sites")
+                        FullWidthBlockerToggleRow(
+                            title = "Strict Mode (Anti-Cheat)",
+                            infoDetail = "Requires solving a math & phrase challenge to pause or unlock during a 57m session.",
+                            enabled = strictPinLockActive,
+                            isPermissionReady = true,
+                            activeColor = WarningAmber,
+                            onToggle = { wantEnabled ->
+                                if (!wantEnabled) {
+                                    guardWithStrictMode {
+                                        strictPinLockActive = false
+                                        prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_STRICT_MODE, false).apply()
+                                    }
+                                } else {
+                                    strictPinLockActive = true
+                                    prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_STRICT_MODE, true).apply()
+                                }
+                            }
                         )
 
-                        Button(
-                            onClick = {
-                                onSaveConfig(
-                                    startHour.toIntOrNull() ?: 6,
-                                    startMin.toIntOrNull() ?: 0,
-                                    endHour.toIntOrNull() ?: 23,
-                                    endMin.toIntOrNull() ?: 59,
-                                    routerSsid,
-                                    routerIp,
-                                    isRouterConnected,
-                                    config.cycleMode,
-                                    blacklistedApps,
-                                    blacklistedSites
-                                )
-                                Toast.makeText(
-                                    context,
-                                    "Study & Wi-Fi settings saved",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = FreeCyan,
-                                contentColor = ObsidianBlack
-                            ),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("btn_save_router_config")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Save,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Save Study Settings",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                softWrap = false,
-                                maxLines = 1
-                            )
-                        }
+                        FullWidthBlockerToggleRow(
+                            title = "Block Websites in Browsers",
+                            infoDetail = "Blocks distracting domains ($blacklistedSites) inside Chrome, Brave, Firefox, Samsung Browser, and Edge.",
+                            enabled = blockBrowserWebsites,
+                            isPermissionReady = isOsAccessibilityEnabled,
+                            activeColor = FreeCyan,
+                            onToggle = { wantEnabled ->
+                                if (!wantEnabled) {
+                                    guardWithStrictMode {
+                                        blockBrowserWebsites = false
+                                        prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_BROWSER_WEBSITES, false).apply()
+                                    }
+                                } else {
+                                    blockBrowserWebsites = true
+                                    prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_BROWSER_WEBSITES, true).apply()
+                                }
+                            }
+                        )
 
-                        // Optional Script Export inside Advanced Section
+                        // 1-Tap Real Wi-Fi, Private DNS & Router Admin Action Row
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Terminal,
-                                    contentDescription = null,
-                                    tint = FreeCyan,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = "Router / MacroDroid Script Export",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = SteelSlate
-                                )
-                            }
-                            Text(
-                                text = if (showExportCodePreview) "Hide Script" else "View Script",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = FreeCyan,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.clickable { showExportCodePreview = !showExportCodePreview }
-                            )
-                        }
-
-                        if (showExportCodePreview) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                scriptTabs.forEachIndexed { idx, tabTitle ->
-                                    val active = selectedScriptTab == idx
-                                    Surface(
-                                        color = if (active) FreeCyan else ElevatedBunker,
-                                        shape = RoundedCornerShape(50),
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(50))
-                                            .clickable { selectedScriptTab = idx }
-                                            .testTag("script_tab_$idx")
-                                    ) {
-                                        Text(
-                                            text = tabTitle,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (active) ObsidianBlack else TerminalWhite,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                        )
-                                    }
-                                }
-                            }
-                            Surface(
-                                color = ObsidianBlack.copy(alpha = 0.7f),
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("generated_script_box")
-                            ) {
-                                Text(
-                                    text = generatedScript.take(1200),
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = SteelSlate,
-                                    modifier = Modifier
-                                        .padding(12.dp)
-                                        .horizontalScroll(rememberScrollState())
-                                )
-                            }
                             Button(
                                 onClick = {
-                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                    clipboard?.setPrimaryClip(
-                                        ClipData.newPlainText("Coramin_HardBlock_Script", generatedScript)
-                                    )
-                                    Toast.makeText(
-                                        context,
-                                        "${scriptTabs[selectedScriptTab]} copied to clipboard",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                                    CoraminFocusAccessibilityService.openSystemWifiPanel(context)
                                 },
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = ElevatedBunker,
                                     contentColor = FreeCyan
                                 ),
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = "Wi-Fi Panel",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
+
+                            Button(
+                                onClick = {
+                                    CoraminFocusAccessibilityService.openPrivateDnsSettings(context, "family.adguard-dns.com")
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = ElevatedBunker,
+                                    contentColor = FreeGreen
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = "Private DNS",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
+
+                            Button(
+                                onClick = {
+                                    val targetIp = routerIp.ifBlank { detectedGatewayIp }
+                                    CoraminFocusAccessibilityService.openRouterAdminPage(context, targetIp)
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = ElevatedBunker,
+                                    contentColor = WarningAmber
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = "Router Admin",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showAdvancedNetworkConfig = !showAdvancedNetworkConfig }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Advanced Study Hours & Router Rules",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = FreeCyan,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Icon(
+                                imageVector = if (showAdvancedNetworkConfig) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                contentDescription = null,
+                                tint = FreeCyan,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+
+                        if (showAdvancedNetworkConfig) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = startHour,
+                                    onValueChange = { startHour = it.filter { ch -> ch.isDigit() }.take(2) },
+                                    label = { Text("Start Hr") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OutlinedTextField(
+                                    value = startMin,
+                                    onValueChange = { startMin = it.filter { ch -> ch.isDigit() }.take(2) },
+                                    label = { Text("Start Min") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OutlinedTextField(
+                                    value = endHour,
+                                    onValueChange = { endHour = it.filter { ch -> ch.isDigit() }.take(2) },
+                                    label = { Text("End Hr") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OutlinedTextField(
+                                    value = endMin,
+                                    onValueChange = { endMin = it.filter { ch -> ch.isDigit() }.take(2) },
+                                    label = { Text("End Min") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = routerSsid,
+                                    onValueChange = { routerSsid = it },
+                                    label = { Text("Wi-Fi SSID") },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("input_router_ssid")
+                                )
+                                OutlinedTextField(
+                                    value = routerIp,
+                                    onValueChange = { routerIp = it },
+                                    label = { Text("Router IP") },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("input_router_ip")
+                                )
+                            }
+
+                            OutlinedTextField(
+                                value = blacklistedApps,
+                                onValueChange = { blacklistedApps = it },
+                                label = { Text("Blocked Packages") },
+                                shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .testTag("btn_copy_generated_script")
+                                    .testTag("input_blacklisted_apps")
+                            )
+
+                            OutlinedTextField(
+                                value = blacklistedSites,
+                                onValueChange = { blacklistedSites = it },
+                                label = { Text("Blocked Websites") },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("input_blacklisted_sites")
+                            )
+
+                            Button(
+                                onClick = {
+                                    onSaveConfig(
+                                        startHour.toIntOrNull() ?: 6,
+                                        startMin.toIntOrNull() ?: 0,
+                                        endHour.toIntOrNull() ?: 23,
+                                        endMin.toIntOrNull() ?: 59,
+                                        routerSsid,
+                                        routerIp,
+                                        isRouterConnected,
+                                        config.cycleMode,
+                                        blacklistedApps,
+                                        blacklistedSites
+                                    )
+                                    Toast.makeText(context, "Settings saved", Toast.LENGTH_SHORT).show()
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = FreeCyan,
+                                    contentColor = ObsidianBlack
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("btn_save_router_config")
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.ContentCopy,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
+                                Icon(imageVector = Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(text = "Save Settings", fontWeight = FontWeight.Bold)
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
                                 Text(
-                                    text = "Copy ${scriptTabs[selectedScriptTab]} Script",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold
+                                    text = "Automation Script Export",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = SteelSlate
                                 )
+                                Text(
+                                    text = if (showExportCodePreview) "Hide" else "Show",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = FreeCyan,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.clickable { showExportCodePreview = !showExportCodePreview }
+                                )
+                            }
+
+                            if (showExportCodePreview) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    scriptTabs.forEachIndexed { idx, tabTitle ->
+                                        val active = selectedScriptTab == idx
+                                        Surface(
+                                            color = if (active) FreeCyan else ElevatedBunker,
+                                            shape = RoundedCornerShape(50),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(50))
+                                                .clickable { selectedScriptTab = idx }
+                                                .testTag("script_tab_$idx")
+                                        ) {
+                                            Text(
+                                                text = tabTitle,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (active) ObsidianBlack else TerminalWhite,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                Surface(
+                                    color = ObsidianBlack.copy(alpha = 0.7f),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth().testTag("generated_script_box")
+                                ) {
+                                    Text(
+                                        text = generatedScript.take(1200),
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = SteelSlate,
+                                        modifier = Modifier.padding(12.dp).horizontalScroll(rememberScrollState())
+                                    )
+                                }
+                                Button(
+                                    onClick = {
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                        clipboard?.setPrimaryClip(ClipData.newPlainText("Coramin_Script", generatedScript))
+                                        Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = ElevatedBunker, contentColor = FreeCyan),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth().testTag("btn_copy_generated_script")
+                                ) {
+                                    Icon(imageVector = Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(text = "Copy Script", fontWeight = FontWeight.Bold)
+                                }
+                            } else {
+                                Box(modifier = Modifier.testTag("generated_script_box"))
                             }
                         } else {
                             Box(modifier = Modifier.testTag("generated_script_box"))
                         }
                     }
                 }
-            }
         }
+    }
+
+    // Live Custom Motivational Video + Warning Preview Modal
+    if (showVideoPreviewDialog) {
+        val currentCfg = com.example.video.MotivationVideoManager.loadConfig(context)
+        AlertDialog(
+            onDismissRequest = { showVideoPreviewDialog = false },
+            containerColor = BunkerSurface,
+            shape = RoundedCornerShape(22.dp),
+            title = {
+                Text(
+                    text = "⚠️ সময় অপচয় সতর্কবার্তা",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = LockdownRed,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = motivationWarningText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TerminalWhite
+                    )
+                    if (currentCfg.hasCustomVideoFile && !currentCfg.localFilePath.isNullOrBlank()) {
+                        Surface(
+                            color = ObsidianBlack,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .size(width = 300.dp, height = 200.dp)
+                                .border(1.5.dp, WarningAmber, RoundedCornerShape(14.dp))
+                        ) {
+                            androidx.compose.ui.viewinterop.AndroidView(
+                                factory = { ctx ->
+                                    android.widget.VideoView(ctx).apply {
+                                        setVideoPath(currentCfg.localFilePath)
+                                        setOnPreparedListener { mp ->
+                                            mp.isLooping = true
+                                            start()
+                                        }
+                                        start()
+                                    }
+                                },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    } else {
+                        Surface(
+                            color = ObsidianBlack.copy(alpha = 0.7f),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, WarningAmber, RoundedCornerShape(14.dp))
+                        ) {
+                            Text(
+                                text = "🎬 কোনো কাস্টম ভিডিও সিলেক্ট করা হয়নি। 'Select Video' বাটনে ট্যাপ করে ফোন থেকে মোটিভেশনাল ভিডিও যোগ করুন।",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = WarningAmber,
+                                modifier = Modifier.padding(14.dp)
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { showVideoPreviewDialog = false },
+                    colors = ButtonDefaults.buttonColors(containerColor = FreeGreen, contentColor = ObsidianBlack),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("পড়াশোনায় ফিরে যান", fontWeight = FontWeight.Bold)
+                }
+            }
+        )
     }
 
     // Strict Mode Anti-Cheat Challenge Modal
@@ -1244,7 +1735,7 @@ fun RouterConfigScreen(
         AlertDialog(
             onDismissRequest = { pendingProtectedAction = null },
             containerColor = BunkerSurface,
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(22.dp),
             title = {
                 Text(
                     text = "🔒 Strict Mode Anti-Cheat Lock",
@@ -1256,7 +1747,7 @@ fun RouterConfigScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Your 57-minute Focus Lock is currently active! To disable a blocker or unlock early, solve both anti-cheat checks below:",
+                        text = "Your 57-minute Focus Lock is active. Solve both checks below to unlock early:",
                         style = MaterialTheme.typography.bodySmall,
                         color = TerminalWhite
                     )
@@ -1288,13 +1779,9 @@ fun RouterConfigScreen(
                             val action = pendingProtectedAction
                             pendingProtectedAction = null
                             action?.invoke()
-                            Toast.makeText(context, "Strict Mode challenge passed", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Strict Mode unlocked", Toast.LENGTH_SHORT).show()
                         } else {
-                            Toast.makeText(
-                                context,
-                                "Incorrect answer! Stay focused on your 57m study block.",
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            Toast.makeText(context, "Incorrect! Keep studying.", Toast.LENGTH_SHORT).show()
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = LockdownRed, contentColor = TerminalWhite),
@@ -1313,31 +1800,70 @@ fun RouterConfigScreen(
 }
 
 @Composable
+private fun BlockerSegmentTab(
+    title: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = if (selected) ElevatedBunker else Color.Transparent,
+        shape = RoundedCornerShape(10.dp),
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(vertical = 8.dp, horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) FreeCyan else SteelSlate,
+                modifier = Modifier.size(14.dp)
+            )
+            Spacer(modifier = Modifier.width(5.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (selected) TerminalWhite else SteelSlate,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
 private fun InstalledAppBlockerRow(
     app: InstalledAppItem,
     onToggleBlock: (Boolean) -> Unit
 ) {
     Surface(
-        color = if (app.isBlocked) LockdownRed.copy(alpha = 0.12f) else ObsidianBlack.copy(alpha = 0.6f),
-        shape = RoundedCornerShape(16.dp),
+        color = if (app.isBlocked) LockdownRed.copy(alpha = 0.08f) else ObsidianBlack.copy(alpha = 0.55f),
+        shape = RoundedCornerShape(14.dp),
         modifier = Modifier
             .fillMaxWidth()
             .border(
                 width = 1.dp,
-                color = if (app.isBlocked) LockdownRed.copy(alpha = 0.45f) else BorderHairline,
-                shape = RoundedCornerShape(16.dp)
+                color = if (app.isBlocked) LockdownRed.copy(alpha = 0.35f) else BorderHairline,
+                shape = RoundedCornerShape(14.dp)
             )
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.weight(1f)
             ) {
                 val imageBitmap = remember(app.packageName, app.iconBitmap) {
@@ -1348,14 +1874,14 @@ private fun InstalledAppBlockerRow(
                         bitmap = imageBitmap,
                         contentDescription = app.appName,
                         modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(8.dp))
                     )
                 } else {
                     Box(
                         modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(8.dp))
                             .background(ElevatedBunker),
                         contentAlignment = Alignment.Center
                     ) {
@@ -1363,33 +1889,34 @@ private fun InstalledAppBlockerRow(
                             imageVector = Icons.Default.Apps,
                             contentDescription = null,
                             tint = FreeCyan,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
 
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = app.appName,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = TerminalWhite,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    val usageLabel = if (app.usageMinutesToday > 0) {
-                        "Used ${app.usageMinutesToday}m today • ${app.packageName}"
-                    } else {
-                        "0m today • ${app.packageName}"
+                Text(
+                    text = app.appName,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = TerminalWhite,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+
+                if (app.usageMinutesToday > 0) {
+                    Surface(
+                        color = ElevatedBunker,
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text(
+                            text = "${app.usageMinutesToday}m",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (app.usageMinutesToday >= 30) WarningAmber else SteelSlate,
+                            fontSize = 10.sp,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
                     }
-                    Text(
-                        text = usageLabel,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (app.usageMinutesToday >= 30) WarningAmber else SteelSlate,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
             }
 
@@ -1410,136 +1937,168 @@ private fun InstalledAppBlockerRow(
 @Composable
 private fun PermissionStepRow(
     stepTitle: String,
-    stepSubtitle: String,
+    infoDetail: String,
     isGranted: Boolean,
     buttonText: String,
     onClick: () -> Unit
 ) {
+    var showDetail by remember { mutableStateOf(false) }
+
     Surface(
-        color = if (isGranted) FreeGreen.copy(alpha = 0.12f) else ObsidianBlack.copy(alpha = 0.65f),
-        shape = RoundedCornerShape(14.dp),
+        color = if (isGranted) FreeGreen.copy(alpha = 0.08f) else ObsidianBlack.copy(alpha = 0.6f),
+        shape = RoundedCornerShape(12.dp),
         modifier = Modifier
             .fillMaxWidth()
             .border(
                 1.dp,
-                if (isGranted) FreeGreen.copy(alpha = 0.45f) else WarningAmber.copy(alpha = 0.45f),
-                RoundedCornerShape(14.dp)
+                if (isGranted) FreeGreen.copy(alpha = 0.35f) else WarningAmber.copy(alpha = 0.35f),
+                RoundedCornerShape(12.dp)
             )
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = stepTitle,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (isGranted) FreeGreen else TerminalWhite,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Icon(
+                        imageVector = Icons.Outlined.Info,
+                        contentDescription = "Info",
+                        tint = SteelSlate,
+                        modifier = Modifier
+                            .size(14.dp)
+                            .clickable { showDetail = !showDetail }
+                    )
+                }
+                Button(
+                    onClick = onClick,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isGranted) ElevatedBunker else WarningAmber,
+                        contentColor = if (isGranted) FreeGreen else ObsidianBlack
+                    ),
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = buttonText,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+            AnimatedVisibility(visible = showDetail) {
                 Text(
-                    text = stepTitle,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (isGranted) FreeGreen else TerminalWhite,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = stepSubtitle,
+                    text = infoDetail,
                     style = MaterialTheme.typography.bodySmall,
                     color = SteelSlate,
-                    fontSize = 11.sp
-                )
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            Button(
-                onClick = onClick,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isGranted) ElevatedBunker else WarningAmber,
-                    contentColor = if (isGranted) FreeGreen else ObsidianBlack
-                ),
-                shape = RoundedCornerShape(10.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-            ) {
-                Text(
-                    text = buttonText,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.ExtraBold,
-                    softWrap = false,
-                    maxLines = 1
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(top = 4.dp)
                 )
             }
         }
     }
 }
 
+/**
+ * Executive Single-Line Switch Row:
+ * Hides all subtitle clutter behind a tiny `ⓘ` icon!
+ */
 @Composable
 private fun FullWidthBlockerToggleRow(
     title: String,
-    subtitle: String,
+    infoDetail: String,
     enabled: Boolean,
     isPermissionReady: Boolean,
     activeColor: Color = LockdownRed,
     onToggle: (Boolean) -> Unit
 ) {
+    var showDetail by remember { mutableStateOf(false) }
+
     Surface(
-        color = if (enabled) activeColor.copy(alpha = 0.12f) else ObsidianBlack.copy(alpha = 0.55f),
-        shape = RoundedCornerShape(16.dp),
+        color = if (enabled) activeColor.copy(alpha = 0.08f) else ObsidianBlack.copy(alpha = 0.5f),
+        shape = RoundedCornerShape(14.dp),
         modifier = Modifier
             .fillMaxWidth()
             .border(
                 width = 1.dp,
-                color = if (enabled) activeColor.copy(alpha = 0.45f) else BorderHairline,
-                shape = RoundedCornerShape(16.dp)
+                color = if (enabled) activeColor.copy(alpha = 0.35f) else BorderHairline,
+                shape = RoundedCornerShape(14.dp)
             )
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.weight(1f)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Icon(
-                    imageVector = Icons.Default.Block,
-                    contentDescription = null,
-                    tint = if (enabled) activeColor else SteelSlate,
-                    modifier = Modifier.size(18.dp)
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Block,
+                        contentDescription = null,
+                        tint = if (enabled) activeColor else SteelSlate,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TerminalWhite,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clip(CircleShape)
+                            .clickable { showDetail = !showDetail },
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = TerminalWhite,
-                            fontWeight = FontWeight.Bold
+                        Icon(
+                            imageVector = Icons.Outlined.Info,
+                            contentDescription = "Details",
+                            tint = if (showDetail) activeColor else SteelSlate.copy(alpha = 0.7f),
+                            modifier = Modifier.size(13.dp)
                         )
                     }
-                    Text(
-                        text = if (enabled && !isPermissionReady) {
-                            "⚠️ Turn ON Usage Access above to activate blocking"
-                        } else {
-                            subtitle
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (enabled && !isPermissionReady) WarningAmber else SteelSlate,
-                        fontSize = 11.sp
-                    )
                 }
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            Switch(
-                checked = enabled,
-                onCheckedChange = onToggle,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = ObsidianBlack,
-                    checkedTrackColor = activeColor
+                Switch(
+                    checked = enabled,
+                    onCheckedChange = onToggle,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = ObsidianBlack,
+                        checkedTrackColor = activeColor
+                    )
                 )
-            )
+            }
+
+            AnimatedVisibility(visible = showDetail || (enabled && !isPermissionReady)) {
+                Text(
+                    text = if (enabled && !isPermissionReady) {
+                        "⚠️ Tap OS Blocker Permissions above to activate blocking."
+                    } else {
+                        infoDetail
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (enabled && !isPermissionReady) WarningAmber else SteelSlate,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+                )
+            }
         }
     }
 }
@@ -1552,43 +2111,48 @@ private fun SchedulePresetRow(
     onToggle: (Boolean) -> Unit
 ) {
     Surface(
-        color = ElevatedBunker.copy(alpha = 0.65f),
+        color = ObsidianBlack.copy(alpha = 0.55f),
         shape = RoundedCornerShape(14.dp),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, BorderHairline, RoundedCornerShape(14.dp))
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+                .padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.weight(1f)
             ) {
                 Icon(
                     imageVector = Icons.Default.Schedule,
                     contentDescription = null,
                     tint = if (enabled) FreeGreen else SteelSlate,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(15.dp)
                 )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = TerminalWhite,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = TerminalWhite,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Surface(
+                    color = ElevatedBunker,
+                    shape = RoundedCornerShape(50)
+                ) {
                     Text(
                         text = timeWindow,
                         style = MaterialTheme.typography.labelSmall,
                         color = if (enabled) FreeGreen else SteelSlate,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        fontSize = 10.sp,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
             }

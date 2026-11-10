@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -24,12 +23,10 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.GppBad
 import androidx.compose.material.icons.filled.Send
-import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -41,14 +38,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.R
 import com.example.data.ProofLogEntity
 import com.example.data.ViolationEntity
 import com.example.ui.theme.BorderHairline
@@ -80,166 +73,81 @@ fun AccountabilityScreen(
 ) {
     var proofDraft by remember { mutableStateOf("") }
     val dateFormat = remember { SimpleDateFormat("MMM d, hh:mm a", Locale.US) }
+    val todayMinutes = (todayReadingSeconds / 60L).toInt()
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(ObsidianBlack)
             .testTag("accountability_screen"),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 1. Eye-Catching Hero Banner Card
+        // 1. Clean Minimalist Header + Today's Real Summary Strip
         item {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(145.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .border(
-                        1.dp,
-                        if (isNoZeroDayCleared) FreeGreen.copy(alpha = 0.45f) else FreeCyan.copy(alpha = 0.35f),
-                        RoundedCornerShape(24.dp)
-                    )
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_cyber_banner_1793980994777),
-                    contentDescription = "Study Journal Header",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                com.example.ui.components.ProfessionalSectionHeader(
+                    title = "Study Journal",
+                    infoText = "Log your daily study chapters and review blocked app history. Completing at least 15 minutes of reading or 1 habit/task clears your No-Zero-Day goal.",
+                    accentColor = FreeGreen,
+                    badgeText = if (isNoZeroDayCleared) "✓ Goal Met" else "In Progress",
+                    badgeColor = if (isNoZeroDayCleared) FreeGreen else SteelSlate
                 )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    ObsidianBlack.copy(alpha = 0.25f),
-                                    ObsidianBlack.copy(alpha = 0.88f)
-                                )
-                            )
-                        )
-                        .padding(18.dp),
-                    contentAlignment = Alignment.BottomStart
+
+                // 3-Pill Real Today Stats Row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Surface(
-                            color = if (isNoZeroDayCleared) FreeGreen.copy(alpha = 0.2f) else WarningAmber.copy(alpha = 0.2f),
-                            shape = RoundedCornerShape(50)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Verified,
-                                    contentDescription = null,
-                                    tint = if (isNoZeroDayCleared) FreeGreen else WarningAmber,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = if (isNoZeroDayCleared) "Daily Goal Achieved" else "No Zero Day Pending",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isNoZeroDayCleared) FreeGreen else WarningAmber,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                        Text(
-                            text = "Daily Study Journal & Proof",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = TerminalWhite,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "Record what you learned today and review your focus sessions.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = SteelSlate
-                        )
-                    }
+                    JournalStatBox(
+                        label = "Read Today",
+                        value = "${todayMinutes}m",
+                        accent = FreeCyan,
+                        modifier = Modifier.weight(1f)
+                    )
+                    JournalStatBox(
+                        label = "Pages Turned",
+                        value = "$todayPagesTurned",
+                        accent = FreeGreen,
+                        modifier = Modifier.weight(1f)
+                    )
+                    JournalStatBox(
+                        label = "Tasks & Habits",
+                        value = "$completedHabitsAndTasksToday",
+                        accent = WarningAmber,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
         }
 
-        // 2. Radial Cyber Visual Gauges (100% Real Study Stats)
-        item {
-            val todayHours = todayReadingSeconds / 3600f
-            val totalLoggedHours = proofLogs.sumOf { it.activeReadingMinutes } / 60f + todayHours
-            val focusScore = (100 - violations.size * 7).coerceIn(35, 100)
-            com.example.ui.components.CyberRadialStatsRow(
-                totalWeekHours = totalLoggedHours,
-                focusIntegrityScore = focusScore,
-                avgHabitStreak = completedHabitsAndTasksToday.toFloat(),
-                totalWeekViolations = violations.size,
-                animProgress = 1f
-            )
-        }
-
-        // 2B. Comparative Motivation & Peer Benchmark Card (100% Real User Progress)
-        item {
-            val totalLoggedMins = proofLogs.sumOf { it.activeReadingMinutes } + (todayReadingSeconds / 60L).toInt()
-            com.example.ui.components.ComparativeMotivationCard(
-                userWeeklyMinutes = totalLoggedMins,
-                userTodayMinutes = (todayReadingSeconds / 60L).toInt(),
-                userBestStreakDays = completedHabitsAndTasksToday,
-                userViolationCount = violations.size
-            )
-        }
-
-        // 3. Daily Study Reflection & Proof Form
+        // 2. Clean Daily Study Log Input Card
         item {
             Surface(
                 color = BunkerSurface,
-                shape = RoundedCornerShape(22.dp),
-                shadowElevation = 4.dp,
-                modifier = Modifier.fillMaxWidth()
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, BorderHairline, RoundedCornerShape(20.dp))
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.dp, FreeCyan.copy(alpha = 0.3f), RoundedCornerShape(22.dp))
-                        .padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(FreeCyan.copy(alpha = 0.16f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.FactCheck,
-                                contentDescription = null,
-                                tint = FreeCyan,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Column {
-                            Text(
-                                text = "Log Today's Study Progress",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = TerminalWhite,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "Write down key chapters, concepts, or problems you completed",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = SteelSlate
-                            )
-                        }
-                    }
+                    com.example.ui.components.ProfessionalSectionHeader(
+                        title = "New Study Entry",
+                        infoText = "Write down chapters, formulas, or exercises completed today to build your permanent study log.",
+                        leadingIcon = Icons.Default.FactCheck,
+                        accentColor = FreeCyan
+                    )
 
                     OutlinedTextField(
                         value = proofDraft,
                         onValueChange = { proofDraft = it },
                         placeholder = { Text("What did you study or accomplish today?") },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("input_daily_proof")
@@ -256,7 +164,7 @@ fun AccountabilityScreen(
                             containerColor = FreeGreen,
                             contentColor = ObsidianBlack
                         ),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("btn_submit_daily_proof")
@@ -264,7 +172,7 @@ fun AccountabilityScreen(
                         Icon(
                             imageVector = Icons.Default.Send,
                             contentDescription = null,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(15.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
@@ -277,103 +185,111 @@ fun AccountabilityScreen(
             }
         }
 
-        // 4. Saved Study Entries
+        // 3. Saved Study Entries
         item {
             Text(
-                text = "Recent Study Entries (${proofLogs.size})",
-                style = MaterialTheme.typography.titleMedium,
+                text = "Saved Study Entries (${proofLogs.size})",
+                style = MaterialTheme.typography.titleSmall,
                 color = TerminalWhite,
                 fontWeight = FontWeight.Bold
             )
         }
 
-        items(proofLogs, key = { "proof_${it.id}" }) { log ->
-            Surface(
-                color = BunkerSurface,
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("proof_log_item_${log.id}")
-            ) {
-                Column(
+        if (proofLogs.isEmpty()) {
+            item {
+                Surface(
+                    color = BunkerSurface,
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.dp, BorderHairline.copy(alpha = 0.7f), RoundedCornerShape(18.dp))
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                        .border(1.dp, BorderHairline, RoundedCornerShape(16.dp))
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Text(
+                        text = "No study entries saved yet. Log your first study session above!",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SteelSlate,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
+            }
+        } else {
+            items(proofLogs, key = { "proof_${it.id}" }) { log ->
+                Surface(
+                    color = BunkerSurface,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, BorderHairline, RoundedCornerShape(16.dp))
+                        .testTag("proof_log_item_${log.id}")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.CheckCircle,
-                                contentDescription = null,
-                                tint = FreeGreen,
-                                modifier = Modifier.size(16.dp)
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.CheckCircle,
+                                    contentDescription = null,
+                                    tint = FreeGreen,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = dateFormat.format(Date(log.timestamp)),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = FreeGreen,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                             Text(
-                                text = dateFormat.format(Date(log.timestamp)),
+                                text = "${log.activeReadingMinutes}m read • ${log.pagesReadCount}p",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = FreeGreen,
-                                fontWeight = FontWeight.SemiBold
+                                color = FreeCyan
                             )
                         }
-                        Surface(
-                            color = ElevatedBunker,
-                            shape = RoundedCornerShape(50)
-                        ) {
-                            Text(
-                                text = "${log.activeReadingMinutes}m read • ${log.pagesReadCount} pages",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = FreeCyan,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
+                        Text(
+                            text = log.statement,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TerminalWhite
+                        )
                     }
-                    Text(
-                        text = log.statement,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = TerminalWhite
-                    )
                 }
             }
         }
 
-        // 5. Focus Alert History
+        // 4. Focus Alert & Blocked App History
         item {
-            Spacer(modifier = Modifier.height(4.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Focus Alert & Blocked App History (${violations.size})",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = TerminalWhite,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "Blocked Apps & Alert History (${violations.size})",
+                style = MaterialTheme.typography.titleSmall,
+                color = TerminalWhite,
+                fontWeight = FontWeight.Bold
+            )
         }
 
         if (violations.isEmpty()) {
             item {
                 Surface(
                     color = BunkerSurface,
-                    shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, BorderHairline, RoundedCornerShape(16.dp))
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(1.dp, FreeGreen.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
-                            .padding(16.dp),
+                            .padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -381,13 +297,12 @@ fun AccountabilityScreen(
                             imageVector = Icons.Default.CheckCircle,
                             contentDescription = null,
                             tint = FreeGreen,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = "No focus alerts recorded. Great job staying focused!",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = FreeGreen,
-                            fontWeight = FontWeight.Medium
+                            text = "Zero distractions recorded today.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = FreeGreen
                         )
                     }
                 }
@@ -396,44 +311,42 @@ fun AccountabilityScreen(
             items(violations, key = { "viol_${it.id}" }) { violation ->
                 Surface(
                     color = BunkerSurface,
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .border(1.dp, LockdownRed.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
                         .testTag("violation_item_${violation.id}")
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(1.dp, LockdownRed.copy(alpha = 0.4f), RoundedCornerShape(18.dp))
-                            .padding(14.dp),
+                            .padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(32.dp)
                                 .clip(CircleShape)
-                                .background(LockdownRed.copy(alpha = 0.16f)),
+                                .background(LockdownRed.copy(alpha = 0.14f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.GppBad,
                                 contentDescription = null,
                                 tint = LockdownRedBright,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = dateFormat.format(Date(violation.timestamp)),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = WarningAmber,
-                                fontWeight = FontWeight.SemiBold
+                                color = WarningAmber
                             )
-                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = violation.description,
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = TerminalWhite
                             )
                         }
@@ -445,33 +358,32 @@ fun AccountabilityScreen(
 }
 
 @Composable
-private fun TelemetryMetricBox(
+private fun JournalStatBox(
     label: String,
     value: String,
-    subtext: String,
     accent: Color,
     modifier: Modifier = Modifier
 ) {
     Surface(
         color = BunkerSurface,
-        shape = RoundedCornerShape(18.dp),
-        modifier = modifier
+        shape = RoundedCornerShape(14.dp),
+        modifier = modifier.border(1.dp, BorderHairline, RoundedCornerShape(14.dp))
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(1.dp, accent.copy(alpha = 0.3f), RoundedCornerShape(18.dp))
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(text = label, style = MaterialTheme.typography.labelSmall, color = SteelSlate)
             Text(
                 text = value,
                 style = MaterialTheme.typography.titleMedium,
                 color = accent,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.ExtraBold
             )
-            Text(text = subtext, style = MaterialTheme.typography.labelSmall, color = SteelSlate)
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = SteelSlate
+            )
         }
     }
 }
