@@ -32,10 +32,15 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Generate Debug Keystore
+      - name: Restore Debug Keystore & Env
         run: |
-          if [ ! -f debug.keystore ]; then
+          if [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          elif [ ! -f debug.keystore ]; then
             keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          if [ ! -f .env ] && [ -f .env.example ]; then
+            cp .env.example .env
           fi
 
       - name: Build Debug APK
@@ -50,12 +55,19 @@ jobs:
           path: Coramin-OS.apk
           if-no-files-found: error
 
+      - name: Move v1.0-latest Tag to Current Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag -fa v1.0-latest -m "Coramin OS v5.0 Latest APK"
+          git push origin v1.0-latest --force
+
       - name: Publish Direct APK to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0-latest
-          name: "Coramin OS - Direct Installable APK"
-          body: "Tap **Coramin-OS.apk** below to download and install directly on your Android phone."
+          name: "Coramin OS v5.0 - Direct Installable APK"
+          body: "Tap **Coramin-OS.apk** below to download and install the latest v5.0 update directly on your Android phone."
           files: Coramin-OS.apk
           prerelease: false
         env:
