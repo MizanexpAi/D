@@ -21,11 +21,13 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Accept Android SDK Licenses
+      - name: Accept Android SDK Licenses & Install SDK 36.1
         run: |
           mkdir -p "$ANDROID_HOME/licenses"
           printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee\nd56f5187479451eabf01fb78af6dfcb131a6481e\n84831b9409646a918e30573bab4c9c91346d8abd\n" > "$ANDROID_HOME/licenses/android-sdk-license"
           printf "\n84831b9409646a918e30573bab4c9c91346d8abd\n" > "$ANDROID_HOME/licenses/android-sdk-preview-license"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" || true
 
       - name: Setup Gradle 9.3.1
         uses: gradle/actions/setup-gradle@v4
@@ -46,29 +48,25 @@ jobs:
       - name: Build Debug APK
         run: |
           gradle :app:assembleDebug --no-daemon --stacktrace
+          cp app/build/outputs/apk/debug/app-debug.apk Coramin-OS-v5.0.apk
           cp app/build/outputs/apk/debug/app-debug.apk Coramin-OS.apk
 
       - name: Upload APK to Actions Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Coramin-OS-APK
-          path: Coramin-OS.apk
+          name: Coramin-OS-v5.0-APK
+          path: Coramin-OS-v5.0.apk
           if-no-files-found: error
 
-      - name: Move v1.0-latest Tag to Current Commit
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag -fa v1.0-latest -m "Coramin OS v5.0 Latest APK"
-          git push origin v1.0-latest --force
-
-      - name: Publish Direct APK to GitHub Releases
+      - name: Publish Direct APK to GitHub Releases (v5.0)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0-latest
-          name: "Coramin OS v5.0 - Direct Installable APK"
-          body: "Tap **Coramin-OS.apk** below to download and install the latest v5.0 update directly on your Android phone."
-          files: Coramin-OS.apk
+          tag_name: v5.0
+          name: "Coramin OS v5.0 - Latest Installable APK"
+          body: "Tap **Coramin-OS-v5.0.apk** below to download and install the latest v5.0 update directly on your Android phone."
+          files: |
+            Coramin-OS-v5.0.apk
+            Coramin-OS.apk
           prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
