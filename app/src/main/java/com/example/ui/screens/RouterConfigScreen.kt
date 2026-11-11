@@ -526,10 +526,14 @@ fun RouterConfigScreen(
                                 )
                                 PermissionStepRow(
                                     stepTitle = "4. Anti-Uninstall Admin (OS Delete Lock)",
-                                    infoDetail = "Activates Android Device Admin so the phone OS completely blocks uninstalling Coramin OS from the home screen or settings.",
+                                    infoDetail = "Locks Home Screen & Settings Uninstall so Coramin OS cannot be deleted during active focus locks.",
                                     isGranted = isAntiUninstallAdminActive,
                                     buttonText = if (isAntiUninstallAdminActive) "Done" else "Activate",
-                                    onClick = { com.example.service.CoraminDeviceAdminReceiver.requestEnableAntiUninstall(context) }
+                                    onClick = {
+                                        com.example.service.CoraminDeviceAdminReceiver.requestEnableAntiUninstall(context)
+                                        isAntiUninstallAdminActive = com.example.service.CoraminDeviceAdminReceiver.isAntiUninstallActive(context)
+                                        strictPinLockActive = true
+                                    }
                                 )
                             }
                         }
@@ -1301,6 +1305,8 @@ fun RouterConfigScreen(
                         Button(
                             onClick = {
                                 com.example.service.CoraminDeviceAdminReceiver.requestEnableAntiUninstall(context)
+                                isAntiUninstallAdminActive = com.example.service.CoraminDeviceAdminReceiver.isAntiUninstallActive(context)
+                                strictPinLockActive = true
                             },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = if (isAntiUninstallAdminActive) ElevatedBunker else FreeGreen,

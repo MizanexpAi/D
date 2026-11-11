@@ -243,22 +243,20 @@ class CoraminViewModel(
         }
 
         // 2. Detect Phase Transitions (57m Lock -> 3m Free Window OR 3m Free Window -> Auto Re-Lock)
-        var forcedTab = state.selectedTab
+        val forcedTab = state.selectedTab
         var slamMessage = state.lockSlamBannerMessage
         if (previousPhase != LockPhase.FREE_WINDOW_3M && nextPhase == LockPhase.FREE_WINDOW_3M) {
             SoundEngine.playBreakUnlockedChime()
             slamMessage = null
         } else if (previousPhase == LockPhase.FREE_WINDOW_3M && nextPhase == LockPhase.HARD_LOCK_57M) {
             SoundEngine.playLockSlamAlert()
-            if (cfg.autoForcePdfOnRelock) {
-                forcedTab = MainTab.PDF_READER
-            }
-            slamMessage = "00:00 REACHED // RED LOCKDOWN GATE SLAMMED SHUT — FORCE-FOCUSED TO PDF READER"
+            slamMessage = null
         }
 
-        // 3. Active Reading Timer (Only counts when reading PDF during 57-minute lock phase)
+        // 3. Active Study Timer: Counts during ANY active 57-minute Focus Lock session (whether the user
+        // is studying in another app, studying offline with physical books, or using any tab in Coramin OS!)
         var updatedConfig = cfg
-        if (nextPhase == LockPhase.HARD_LOCK_57M && forcedTab == MainTab.PDF_READER) {
+        if (nextPhase == LockPhase.HARD_LOCK_57M) {
             val newReadingSec = cfg.todayActiveReadingSeconds + 1
             updatedConfig = cfg.copy(todayActiveReadingSeconds = newReadingSec)
             if (newReadingSec % 5L == 0L) {
@@ -269,41 +267,19 @@ class CoraminViewModel(
                     repository.syncTodayTelemetry(additionalStudyMinutes = 1)
                 }
             }
-            val activeBookId = state.selectedBookId
-            if (activeBookId != null && newReadingSec % 5L == 0L) {
-                val activeBook = books.value.firstOrNull { it.id == activeBookId }
-                if (activeBook != null) {
-                    viewModelScope.launch {
-                        repository.updateBook(
-                            activeBook.copy(activeReadingSeconds = activeBook.activeReadingSeconds + 5)
-                        )
+            if (forcedTab == MainTab.PDF_READER) {
+                val activeBookId = state.selectedBookId
+                if (activeBookId != null && newReadingSec % 5L == 0L) {
+                    val activeBook = books.value.firstOrNull { it.id == activeBookId }
+                    if (activeBook != null) {
+                        viewModelScope.launch {
+                            repository.updateBook(
+                                activeBook.copy(activeReadingSeconds = activeBook.activeReadingSeconds + 5)
+                            )
+                        }
                     }
                 }
             }
-        }
-
-        // 4. Screen-Time Guilt Overlay (Flashes red if no PDF page turned or task logged for threshold seconds during lock phase)
-        val guiltThreshold = cfg.guiltIdleThresholdSeconds.coerceIn(60, 600)
-        val nextIdleSeconds = if (nextPhase == LockPhase.HARD_LOCK_57M) {
-            state.secondsSinceLastInteraction + 1
-        } else {
-            0
-        }
-        val wasGuiltActive = state.isGuiltOverlayActive
-        val isNowGuiltActive = nextPhase == LockPhase.HARD_LOCK_57M && nextIdleSeconds >= guiltThreshold
-        if (!wasGuiltActive && isNowGuiltActive) {
-            SoundEngine.playGuiltWarningPulse()
-            viewModelScope.launch {
-                val violation = ViolationEntity(
-                    type = "INACTIVITY_GUILT_3M",
-                    description = "No PDF page turned or habit/task logged for 180s during 57m Lock.",
-                    lockSecondsRemaining = nextRemainingSec
-                )
-                repository.insertViolation(violation)
-                repository.syncTodayTelemetry(additionalViolations = 1)
-            }
-        } else if (isNowGuiltActive && nextIdleSeconds % 15 == 0) {
-            SoundEngine.playGuiltWarningPulse()
         }
 
         val nextTickerIdx = if (tickCounter % 6 == 0) {
@@ -322,8 +298,8 @@ class CoraminViewModel(
                 sessionElapsedSeconds = nextSessionElapsed,
                 manualOverridePhase = nextManualOverride,
                 manualOverrideSecondsLeft = nextManualSec,
-                secondsSinceLastInteraction = nextIdleSeconds,
-                isGuiltOverlayActive = isNowGuiltActive,
+                secondsSinceLastInteraction = 0,
+                isGuiltOverlayActive = false,
                 lockSlamBannerMessage = slamMessage,
                 peerTickerIndex = nextTickerIdx
             )

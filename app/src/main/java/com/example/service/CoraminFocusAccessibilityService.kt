@@ -86,20 +86,24 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
 
         if (isSettingsOrInstallerPkg || isLauncherPkg) {
             if (isMultiDayHardLockActive(prefs) || prefs.getBoolean(KEY_STRICT_MODE, true)) {
-                val root = rootInActiveWindow
-                if (isAttemptingToUninstallOrDeactivateCoramin(root, event, pkg, isLauncherPkg)) {
-                    performGlobalAction(GLOBAL_ACTION_BACK)
-                    performGlobalAction(GLOBAL_ACTION_HOME)
-                    interceptAndShowRealBlockShield(
-                        applicationContext,
-                        prefs,
-                        "Anti-Uninstall Shield"
-                    )
-                    showToastOnMain(
-                        applicationContext,
-                        "🔒 Uninstalling or deactivating Coramin OS is blocked!"
-                    )
-                    return
+                val nowAntiMs = System.currentTimeMillis()
+                if (nowAntiMs - lastAntiUninstallBlockMs >= 2000L) {
+                    val root = rootInActiveWindow
+                    if (isAttemptingToUninstallOrDeactivateCoramin(root, event, isLauncherPkg)) {
+                        lastAntiUninstallBlockMs = nowAntiMs
+                        performGlobalAction(GLOBAL_ACTION_BACK)
+                        performGlobalAction(GLOBAL_ACTION_HOME)
+                        interceptAndShowRealBlockShield(
+                            applicationContext,
+                            prefs,
+                            "Anti-Uninstall Shield"
+                        )
+                        showToastOnMain(
+                            applicationContext,
+                            "🔒 Protected by Focus Guard"
+                        )
+                        return
+                    }
                 }
             }
             if (isSettingsOrInstallerPkg) return
@@ -216,120 +220,112 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         return null
     }
 
+    private fun collectVisibleNodeTexts(
+        node: AccessibilityNodeInfo?,
+        outList: MutableList<String>,
+        depth: Int = 0
+    ) {
+        if (node == null || depth > 14) return
+        if (node.isVisibleToUser) {
+            node.text?.toString()?.trim()?.let {
+                if (it.isNotEmpty() &&
+                    !it.contains("Focus Guard", ignoreCase = true) &&
+                    !it.contains("Anti-Uninstall Shield", ignoreCase = true) &&
+                    !it.contains("FOCUS SHIELD ACTIVE", ignoreCase = true)
+                ) {
+                    outList.add(it)
+                }
+            }
+        }
+        val count = node.childCount
+        for (i in 0 until count) {
+            val child = runCatching { node.getChild(i) }.getOrNull()
+            if (child != null) {
+                collectVisibleNodeTexts(child, outList, depth + 1)
+            }
+        }
+    }
+
+    private fun clickCancelButtonIfPresent(root: AccessibilityNodeInfo?) {
+        if (root == null) return
+        val cancelWords = listOf("Cancel", "CANCEL", "বাতিল")
+        for (word in cancelWords) {
+            val nodes = runCatching { root.findAccessibilityNodeInfosByText(word) }.getOrNull()
+            if (!nodes.isNullOrEmpty()) {
+                for (n in nodes) {
+                    if (n.isClickable) {
+                        runCatching { n.performAction(AccessibilityNodeInfo.ACTION_CLICK) }
+                    } else {
+                        runCatching { n.parent?.performAction(AccessibilityNodeInfo.ACTION_CLICK) }
+                    }
+                }
+            }
+        }
+    }
+
     private fun isAttemptingToUninstallOrDeactivateCoramin(
         root: AccessibilityNodeInfo?,
         event: AccessibilityEvent,
-        pkg: String,
         isLauncherPkg: Boolean
     ): Boolean {
-        val cls = event.className?.toString().orEmpty()
-        val isAdminAlreadyActive = CoraminDeviceAdminReceiver.isAntiUninstallActive(applicationContext)
+        if (root == null) return false
+        val rootPkg = root.packageName?.toString().orEmpty()
+        // Never inspect our own app window
+        if (rootPkg == applicationContext.packageName) return false
 
-        // If user is on the DeviceAdminAdd screen:
-        // Allow it ONLY when Device Admin is NOT yet active (so user can tap "Activate"!),
-        // and immediately block it once Device Admin IS active (so user cannot tap "Deactivate"!).
-        if (cls.contains("DeviceAdminAdd", ignoreCase = true)) {
-            return isAdminAlreadyActive
+        val visibleTexts = mutableListOf<String>()
+        collectVisibleNodeTexts(root, visibleTexts)
+        if (visibleTexts.isEmpty()) return false
+
+        // 1. On Home Screen Launcher:
+        // The "Coramin OS" app icon is always sitting on the Home Screen, so we MUST NOT trigger
+        // just because "Coramin OS" is on the Home Screen while the user long-presses Facebook!
+        // On the Launcher, ONLY trigger if a single dialog TextView explicitly asks to uninstall Coramin
+        // (e.g., 'Uninstall "Coramin OS"?' or 'Do you want to uninstall Coramin OS?').
+        if (isLauncherPkg) {
+            val isCoraminUninstallDialog = visibleTexts.any { line ->
+                line.contains("Coramin", ignoreCase = true) &&
+                    (line.contains("uninstall", ignoreCase = true) || line.contains("আনইনস্টল"))
+            }
+            if (isCoraminUninstallDialog) {
+                clickCancelButtonIfPresent(root)
+                return true
+            }
+            return false
         }
+
+        // 2. Inside PackageInstaller / Settings / AppDetail / AppManager:
+        // Here the Home Screen icons are NOT present. Check if this screen is specifically for "Coramin".
+        val cls = event.className?.toString().orEmpty()
+        val hasCoraminTitle = visibleTexts.any { line ->
+            line.equals("Coramin OS", ignoreCase = true) || line.contains("Coramin OS", ignoreCase = true)
+        }
+        if (!hasCoraminTitle) return false
 
         if (cls.contains("UninstallerActivity", ignoreCase = true) ||
             cls.contains("UninstallAppProgress", ignoreCase = true) ||
             cls.contains("DeleteStagedFileOnResult", ignoreCase = true)
         ) {
+            clickCancelButtonIfPresent(root)
             return true
         }
 
-        val eventTextJoined = buildString {
-            event.text?.forEach { append(it).append(" ") }
-            event.contentDescription?.let { append(it).append(" ") }
-        }
-
-        // Gather all visible roots (active window + any floating AlertDialog / BottomSheet windows)
-        val allRoots = mutableListOf<AccessibilityNodeInfo>()
-        if (root != null) allRoots.add(root)
-        runCatching {
-            windows?.forEach { win ->
-                win.root?.let { r ->
-                    if (r !in allRoots) allRoots.add(r)
-                }
-            }
-        }
-
-        val coraminInEvent = eventTextJoined.contains("Coramin", ignoreCase = true)
-        val coraminInRoots = allRoots.any { r ->
-            !runCatching { r.findAccessibilityNodeInfosByText("Coramin") }.getOrNull().isNullOrEmpty()
-        }
-        val appMentioned = coraminInEvent || coraminInRoots
-
-        // If the user clicked directly on "Uninstall" or "Deactivate"
-        if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
-            val clickedLower = eventTextJoined.lowercase()
-            if (clickedLower.contains("uninstall") ||
-                clickedLower.contains("deactivate") ||
-                clickedLower.contains("force stop") ||
-                clickedLower.contains("আনইনস্টল")
-            ) {
-                if (appMentioned || isLauncherPkg || pkg.contains("packageinstaller", ignoreCase = true)) {
-                    return true
-                }
-            }
-        }
-
-        if (!appMentioned) return false
-
-        // On Home Screen Launcher: only block if an Uninstall dialog or long-press Uninstall option is open for Coramin
-        if (isLauncherPkg) {
-            val launcherDangerKeywords = listOf(
-                "Do you want to uninstall",
-                "Uninstall \"Coramin",
-                "Uninstall Coramin",
-                "Delete app",
-                "App info",
-                "Uninstall",
-                "আনইনস্টল"
-            )
-            if (launcherDangerKeywords.any { kw -> eventTextJoined.contains(kw, ignoreCase = true) }) {
-                return true
-            }
-            for (r in allRoots) {
-                for (word in launcherDangerKeywords) {
-                    val nodes = runCatching { r.findAccessibilityNodeInfosByText(word) }.getOrNull()
-                    if (!nodes.isNullOrEmpty()) return true
-                }
-            }
-            return false
-        }
-
-        // If user is currently activating Device Admin for the first time, allow the Activate screen
-        if (!isAdminAlreadyActive) {
-            val activatePrompt = allRoots.any { r ->
-                !runCatching { r.findAccessibilityNodeInfosByText("Activate this device admin app") }.getOrNull().isNullOrEmpty()
-            }
-            if (activatePrompt) return false
-        }
-
-        // Inside PackageInstaller / AppDetail / Settings: block Uninstall, Force Stop, Clear Data, or Deactivate
         val dangerKeywords = listOf(
             "Uninstall",
+            "Do you want to uninstall",
             "Deactivate",
             "Force stop",
-            "Remove",
-            "Turn off",
-            "Stop Coramin",
-            "Disable",
             "Clear data",
             "Clear storage",
-            "আনইনস্টল",
-            "বন্ধ করুন"
+            "Stop Coramin",
+            "আনইনস্টল"
         )
-        if (dangerKeywords.any { kw -> eventTextJoined.contains(kw, ignoreCase = true) }) {
-            return true
+        val hasDangerAction = visibleTexts.any { line ->
+            dangerKeywords.any { kw -> line.contains(kw, ignoreCase = true) }
         }
-        for (r in allRoots) {
-            for (word in dangerKeywords) {
-                val nodes = runCatching { r.findAccessibilityNodeInfosByText(word) }.getOrNull()
-                if (!nodes.isNullOrEmpty()) return true
-            }
+        if (hasDangerAction) {
+            clickCancelButtonIfPresent(root)
+            return true
         }
         return false
     }
@@ -393,6 +389,7 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
 
     companion object {
         const val KEY_STRICT_MODE = "strict_mode_enabled"
+        const val KEY_ANTI_UNINSTALL_SHIELD = "anti_uninstall_shield_enabled"
         const val KEY_HARD_LOCK_UNTIL_EPOCH_MS = "hard_lock_until_epoch_ms"
         const val KEY_HARD_LOCK_TOTAL_DAYS = "hard_lock_total_days"
         const val KEY_ALWAYS_ENFORCE_BLOCKER = "always_enforce_blocker"
@@ -421,6 +418,9 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
 
         @Volatile
         private var lastInterceptTimestampMs: Long = 0L
+
+        @Volatile
+        private var lastAntiUninstallBlockMs: Long = 0L
 
         @Volatile
         private var lastKnownForegroundPkg: String? = null
@@ -727,20 +727,22 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
 
             Handler(Looper.getMainLooper()).post {
                 if (isOverlayPermissionGranted(context)) {
+                    // Show overlay shield directly without force-opening Coramin OS so user can keep
+                    // studying in their own study apps or offline!
                     showSystemOverlayBlockWindow(context.applicationContext, label)
+                } else {
+                    val launchIntent = Intent(context, MainActivity::class.java).apply {
+                        addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or
+                                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                        )
+                        putExtra(EXTRA_INTERCEPTED_PACKAGE, pkg)
+                        putExtra(EXTRA_INTERCEPTED_LABEL, label)
+                    }
+                    runCatching { context.startActivity(launchIntent) }
                 }
-
-                val launchIntent = Intent(context, MainActivity::class.java).apply {
-                    addFlags(
-                        Intent.FLAG_ACTIVITY_NEW_TASK or
-                            Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                            Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
-                    )
-                    putExtra(EXTRA_INTERCEPTED_PACKAGE, pkg)
-                    putExtra(EXTRA_INTERCEPTED_LABEL, label)
-                }
-                runCatching { context.startActivity(launchIntent) }
             }
         }
 
@@ -831,7 +833,7 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 }
 
                 val returnBtn = Button(appContext).apply {
-                    text = "Return to Study App"
+                    text = "Got It • Back to Study"
                     setTextColor(Color.parseColor("#0B0F17"))
                     textSize = 15f
                     typeface = Typeface.DEFAULT_BOLD
@@ -842,10 +844,6 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                     setPadding(dp(20), dp(12), dp(20), dp(12))
                     setOnClickListener {
                         dismissSystemOverlayWindow(appContext)
-                        val openIntent = Intent(appContext, MainActivity::class.java).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                        }
-                        runCatching { appContext.startActivity(openIntent) }
                     }
                 }
 

@@ -226,6 +226,18 @@ class LockdownForegroundService : Service() {
                     cur.backgroundProtectedSeconds
                 }
 
+                // Also credit study time when studying outside Coramin OS (in other study apps or physical books)
+                var latestStudySeconds = cfg.todayActiveReadingSeconds
+                if (!cur.isInAppForeground && nextPhase == LockPhase.HARD_LOCK_57M) {
+                    latestStudySeconds = cfg.todayActiveReadingSeconds + 1
+                    if (latestStudySeconds % 10L == 0L) {
+                        repository.saveConfig(cfg.copy(todayActiveReadingSeconds = latestStudySeconds))
+                    }
+                    if (latestStudySeconds % 60L == 0L) {
+                        repository.syncTodayTelemetry(additionalStudyMinutes = 1)
+                    }
+                }
+
                 _serviceState.update {
                     it.copy(
                         isServiceRunning = true,
@@ -233,7 +245,7 @@ class LockdownForegroundService : Service() {
                         phaseRemainingSeconds = nextRem,
                         phaseTotalSeconds = nextTot,
                         sessionElapsedSeconds = nextElapsed,
-                        todayStudySeconds = cfg.todayActiveReadingSeconds,
+                        todayStudySeconds = latestStudySeconds,
                         backgroundProtectedSeconds = newBgProtected
                     )
                 }
