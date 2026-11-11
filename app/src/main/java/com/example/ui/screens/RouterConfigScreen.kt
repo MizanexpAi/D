@@ -348,13 +348,33 @@ fun RouterConfigScreen(
     }
     val isLiveWifiOnline = liveWifiInfo.first
     val detectedGatewayIp = liveWifiInfo.second
+    val liveDetectedWifiSsid = remember(installedAppsRefreshTick) {
+        CoraminFocusAccessibilityService.getLiveConnectedWifiSsid(context)
+    }
     var homeWifiOnlyMode by remember {
         mutableStateOf(prefs.getBoolean(CoraminFocusAccessibilityService.KEY_HOME_WIFI_ONLY_MODE, true))
+    }
+    var savedHomeWifiSsid by remember {
+        mutableStateOf(
+            prefs.getString(CoraminFocusAccessibilityService.KEY_SAVED_HOME_WIFI_SSID, "")
+                ?.trim()
+                .orEmpty()
+        )
+    }
+    var homeWifiNameInput by remember(savedHomeWifiSsid, liveDetectedWifiSsid) {
+        mutableStateOf(
+            when {
+                savedHomeWifiSsid.isNotBlank() -> savedHomeWifiSsid
+                liveDetectedWifiSsid.isNotBlank() -> liveDetectedWifiSsid
+                routerSsid.isNotBlank() -> routerSsid
+                else -> "Home_WiFi"
+            }
+        )
     }
     var savedHomeGatewayIp by remember {
         mutableStateOf(prefs.getString(CoraminFocusAccessibilityService.KEY_SAVED_HOME_GATEWAY_IP, "") ?: "")
     }
-    val isCurrentlyAtHome = remember(isLiveWifiOnline, detectedGatewayIp, savedHomeGatewayIp, installedAppsRefreshTick) {
+    val isCurrentlyAtHome = remember(isLiveWifiOnline, detectedGatewayIp, savedHomeWifiSsid, savedHomeGatewayIp, installedAppsRefreshTick) {
         CoraminFocusAccessibilityService.isCurrentlyAtHomeOnWifi(context, prefs)
     }
     var blockBrowserWebsites by remember {
@@ -1489,14 +1509,20 @@ fun RouterConfigScreen(
                     ) {
                         ProfessionalSectionHeader(
                             title = "Home Wi-Fi, Website & Strict Shield",
-                            infoText = "Automatically activates blocking when connected to your Home Wi-Fi router, and unlocks apps when you step outside (mobile data / Wi-Fi disconnected). Toggle off below for 24/7 blocking everywhere.",
+                            infoText = "Save your Home Wi-Fi Name below. When connected to your Home Wi-Fi, distracting apps are automatically LOCKED. When you go outside (Wi-Fi disconnected / mobile data), apps UNLOCK automatically!",
                             leadingIcon = Icons.Default.Terminal,
                             accentColor = FreeCyan,
-                            badgeText = if (isCurrentlyAtHome) "🏠 At Home ($detectedGatewayIp)" else if (homeWifiOnlyMode) "🚶 Outside (Unlocked)" else "🔒 24/7 Block",
+                            badgeText = if (isCurrentlyAtHome) {
+                                "🏠 Home (${savedHomeWifiSsid.ifBlank { "Wi-Fi" }})"
+                            } else if (homeWifiOnlyMode) {
+                                "🚶 Outside (Unlocked)"
+                            } else {
+                                "🔒 24/7 Block"
+                            },
                             badgeColor = if (isCurrentlyAtHome) FreeGreen else WarningAmber
                         )
 
-                        // Live Home Presence Status Banner + Bind Home Wi-Fi Button
+                        // Live Home Wi-Fi Name (SSID) Memory & Status Card
                         Surface(
                             color = ObsidianBlack,
                             shape = RoundedCornerShape(12.dp),
@@ -1504,72 +1530,115 @@ fun RouterConfigScreen(
                                 .fillMaxWidth()
                                 .border(
                                     1.dp,
-                                    if (isCurrentlyAtHome) FreeGreen.copy(alpha = 0.4f) else WarningAmber.copy(alpha = 0.4f),
+                                    if (isCurrentlyAtHome) FreeGreen.copy(alpha = 0.45f) else WarningAmber.copy(alpha = 0.45f),
                                     RoundedCornerShape(12.dp)
                                 )
                         ) {
-                            Row(
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 9.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = if (isCurrentlyAtHome) {
-                                            "🏠 Home Wi-Fi Connected • Block Active"
-                                        } else if (homeWifiOnlyMode) {
-                                            "🚶 Outside Home Wi-Fi • Apps Unlocked Outside"
-                                        } else {
-                                            "🔒 Everywhere Mode • Blocked Inside & Outside"
-                                        },
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = if (isCurrentlyAtHome) FreeGreen else WarningAmber,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = if (savedHomeGatewayIp.isNotBlank()) {
-                                            "Home Router IP: $savedHomeGatewayIp (Live: $detectedGatewayIp)"
-                                        } else {
-                                            "Any Wi-Fi = Home (Live Gateway: $detectedGatewayIp)"
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = SteelSlate,
-                                        fontSize = 10.sp
-                                    )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = if (isCurrentlyAtHome) {
+                                                "🏠 Connected to Home Wi-Fi • Apps Locked"
+                                            } else if (homeWifiOnlyMode) {
+                                                "🚶 Outside Home Wi-Fi • Apps Unlocked Outside"
+                                            } else {
+                                                "🔒 Everywhere Mode • Blocked Inside & Outside"
+                                            },
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (isCurrentlyAtHome) FreeGreen else WarningAmber,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = if (savedHomeWifiSsid.isNotBlank()) {
+                                                "Remembered Wi-Fi Name: \"$savedHomeWifiSsid\" • ${if (isLiveWifiOnline) "Wi-Fi Connected" else "Wi-Fi Off / Mobile Data"}"
+                                            } else {
+                                                "No specific Wi-Fi name saved yet (Any Wi-Fi = Home)"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = SteelSlate
+                                        )
+                                    }
                                 }
 
-                                Spacer(modifier = Modifier.width(8.dp))
-
-                                Button(
-                                    onClick = {
-                                        if (savedHomeGatewayIp.isNotBlank()) {
-                                            savedHomeGatewayIp = ""
-                                            prefs.edit().remove(CoraminFocusAccessibilityService.KEY_SAVED_HOME_GATEWAY_IP).apply()
-                                            Toast.makeText(context, "Any Wi-Fi will now act as Home Wi-Fi", Toast.LENGTH_SHORT).show()
-                                        } else {
-                                            savedHomeGatewayIp = detectedGatewayIp
-                                            routerIp = detectedGatewayIp
-                                            prefs.edit().putString(CoraminFocusAccessibilityService.KEY_SAVED_HOME_GATEWAY_IP, detectedGatewayIp).apply()
-                                            Toast.makeText(context, "✅ Current router ($detectedGatewayIp) bound as Home Wi-Fi!", Toast.LENGTH_SHORT).show()
-                                        }
-                                        installedAppsRefreshTick++
-                                    },
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (savedHomeGatewayIp.isNotBlank()) ElevatedBunker else FreeCyan,
-                                        contentColor = if (savedHomeGatewayIp.isNotBlank()) FreeCyan else ObsidianBlack
-                                    ),
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = if (savedHomeGatewayIp.isNotBlank()) "Reset IP" else "Set Home Wi-Fi",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        softWrap = false,
-                                        maxLines = 1
+                                    OutlinedTextField(
+                                        value = homeWifiNameInput,
+                                        onValueChange = { homeWifiNameInput = it },
+                                        label = { Text("Home Wi-Fi Name (SSID)") },
+                                        placeholder = { Text("Enter your Home Wi-Fi Name") },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("input_home_wifi_ssid")
                                     )
+
+                                    Button(
+                                        onClick = {
+                                            val cleanName = homeWifiNameInput.trim().ifBlank { "Home_WiFi" }
+                                            CoraminFocusAccessibilityService.saveHomeWifiNameAndBindCurrentNetwork(
+                                                context = context,
+                                                wifiName = cleanName
+                                            )
+                                            savedHomeWifiSsid = cleanName
+                                            routerSsid = cleanName
+                                            homeWifiOnlyMode = true
+                                            isRouterConnected = true
+                                            onSaveConfig(
+                                                startHour.toIntOrNull() ?: 6,
+                                                startMin.toIntOrNull() ?: 0,
+                                                endHour.toIntOrNull() ?: 23,
+                                                endMin.toIntOrNull() ?: 59,
+                                                cleanName,
+                                                routerIp.ifBlank { detectedGatewayIp },
+                                                true,
+                                                config.cycleMode,
+                                                blacklistedApps,
+                                                blacklistedSites
+                                            )
+                                            installedAppsRefreshTick++
+                                            Toast.makeText(
+                                                context,
+                                                "✅ Home Wi-Fi \"$cleanName\" remembered! Blocking active on Home Wi-Fi.",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = FreeCyan,
+                                            contentColor = ObsidianBlack
+                                        ),
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                        modifier = Modifier.testTag("btn_save_home_wifi_ssid")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Save,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = "Save Wi-Fi",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            softWrap = false,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1592,14 +1661,14 @@ fun RouterConfigScreen(
                                         endMin.toIntOrNull() ?: 59,
                                         routerSsid,
                                         routerIp.ifBlank { detectedGatewayIp },
-                                         true,
+                                        true,
                                         config.cycleMode,
                                         blacklistedApps,
                                         blacklistedSites
                                     )
                                     installedAppsRefreshTick++
                                 }
-                                if (wantEnabled) {
+                                if (!wantEnabled) {
                                     guardWithStrictMode { applyChange() }
                                 } else {
                                     applyChange()

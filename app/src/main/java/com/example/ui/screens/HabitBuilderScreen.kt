@@ -529,14 +529,15 @@ fun HabitBuilderScreen(
         }
     }
 
-    // Voice Reminder Time Picker Modal for any Habit
+    // Voice Reminder Time Picker Modal for any Habit (12-Hour AM/PM + Quick +1m Auto Test)
     editingVoiceHabit?.let { habit ->
-        val currentSched = remember(habit.id) {
+        val currentSched = remember(habit.id, voiceScheduleRefreshTick) {
             com.example.audio.VoiceReminderEngine.getHabitSchedule(context, habit.id)
         }
         var enabled by remember(habit.id) { mutableStateOf(currentSched.enabled) }
-        var hourInput by remember(habit.id) { mutableStateOf(currentSched.hour24.toString()) }
+        var hourInput by remember(habit.id) { mutableStateOf(currentSched.hour12.toString()) }
         var minInput by remember(habit.id) { mutableStateOf(String.format(Locale.US, "%02d", currentSched.minute)) }
+        var isPmSelected by remember(habit.id) { mutableStateOf(currentSched.isPm) }
 
         AlertDialog(
             onDismissRequest = { editingVoiceHabit = null },
@@ -553,7 +554,7 @@ fun HabitBuilderScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "The app will automatically remind you via voice at the scheduled time for \"${habit.title}\".",
+                        text = "Automatically triggers a high-priority notification, alarm chime & voice reminder at your scheduled time for \"${habit.title}\".",
                         style = MaterialTheme.typography.bodySmall,
                         color = SteelSlate
                     )
@@ -564,7 +565,7 @@ fun HabitBuilderScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Keep Auto Voice Reminder Active",
+                            text = "Keep Auto Reminder Active",
                             style = MaterialTheme.typography.labelLarge,
                             color = TerminalWhite,
                             fontWeight = FontWeight.Bold
@@ -577,12 +578,25 @@ fun HabitBuilderScreen(
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         OutlinedTextField(
                             value = hourInput,
-                            onValueChange = { hourInput = it.filter { ch -> ch.isDigit() }.take(2) },
-                            label = { Text("Hour (0–23)") },
+                            onValueChange = { raw ->
+                                val digits = raw.filter { ch -> ch.isDigit() }.take(2)
+                                val num = digits.toIntOrNull()
+                                if (num != null && num in 13..23) {
+                                    hourInput = (num - 12).toString()
+                                    isPmSelected = true
+                                } else if (num == 0 && digits.length == 2) {
+                                    hourInput = "12"
+                                    isPmSelected = false
+                                } else {
+                                    hourInput = digits
+                                }
+                            },
+                            label = { Text("Hour (1–12)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
                             shape = RoundedCornerShape(12.dp),
@@ -591,23 +605,82 @@ fun HabitBuilderScreen(
                         OutlinedTextField(
                             value = minInput,
                             onValueChange = { minInput = it.filter { ch -> ch.isDigit() }.take(2) },
-                            label = { Text("Minute (0–59)") },
+                            label = { Text("Min (00–59)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.weight(1f)
                         )
+
+                        // AM / PM Selector Column
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            listOf(false to "AM", true to "PM").forEach { (pmVal, label) ->
+                                val active = isPmSelected == pmVal
+                                Surface(
+                                    color = if (active) FreeCyan else ElevatedBunker,
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { isPmSelected = pmVal }
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (active) ObsidianBlack else TerminalWhite,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
 
+                    // Quick Time Presets + "+1 Min (Test Auto)" Chip
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        Surface(
+                            color = FreeGreen.copy(alpha = 0.18f),
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier
+                                .weight(1.2f)
+                                .clip(RoundedCornerShape(50))
+                                .border(1.dp, FreeGreen.copy(alpha = 0.6f), RoundedCornerShape(50))
+                                .clickable {
+                                    val nextMinTime = java.time.LocalTime.now().plusMinutes(1)
+                                    val h24 = nextMinTime.hour
+                                    isPmSelected = h24 >= 12
+                                    val h12 = when {
+                                        h24 == 0 -> 12
+                                        h24 > 12 -> h24 - 12
+                                        else -> h24
+                                    }
+                                    hourInput = h12.toString()
+                                    minInput = String.format(Locale.US, "%02d", nextMinTime.minute)
+                                    enabled = true
+                                }
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = "⚡ +1 Min",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = FreeGreen,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+
                         listOf(
-                            "06:30 AM" to (6 to 30),
-                            "02:00 PM" to (14 to 0),
-                            "08:30 PM" to (20 to 30)
-                        ).forEach { (label, pair) ->
+                            "06:30 AM" to Triple(6, 30, false),
+                            "02:00 PM" to Triple(2, 0, true),
+                            "08:30 PM" to Triple(8, 30, true)
+                        ).forEach { (label, triple) ->
                             Surface(
                                 color = ElevatedBunker,
                                 shape = RoundedCornerShape(50),
@@ -615,8 +688,9 @@ fun HabitBuilderScreen(
                                     .weight(1f)
                                     .clip(RoundedCornerShape(50))
                                     .clickable {
-                                        hourInput = pair.first.toString()
-                                        minInput = String.format(Locale.US, "%02d", pair.second)
+                                        hourInput = triple.first.toString()
+                                        minInput = String.format(Locale.US, "%02d", triple.second)
+                                        isPmSelected = triple.third
                                         enabled = true
                                     }
                             ) {
@@ -628,7 +702,8 @@ fun HabitBuilderScreen(
                                         text = label,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = FreeCyan,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 10.sp
                                     )
                                 }
                             }
@@ -650,22 +725,35 @@ fun HabitBuilderScreen(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("🔊 Test Voice Reminder Now", fontWeight = FontWeight.Bold)
+                        Text("🔊 Test Voice & Notification Now", fontWeight = FontWeight.Bold)
                     }
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        val hr = (hourInput.toIntOrNull() ?: 7).coerceIn(0, 23)
+                        val rawHr = (hourInput.toIntOrNull() ?: 7).coerceIn(0, 23)
+                        val hr24 = when {
+                            rawHr in 13..23 -> rawHr
+                            rawHr == 12 -> if (isPmSelected) 12 else 0
+                            rawHr in 1..11 -> if (isPmSelected) rawHr + 12 else rawHr
+                            else -> 0
+                        }
                         val mn = (minInput.toIntOrNull() ?: 0).coerceIn(0, 59)
                         com.example.audio.VoiceReminderEngine.saveHabitSchedule(
                             context = context,
                             habitId = habit.id,
                             enabled = enabled,
-                            hour24 = hr,
-                            minute = mn
+                            hour24 = hr24,
+                            minute = mn,
+                            habitTitle = habit.title
                         )
+                        val savedSched = com.example.audio.VoiceReminderEngine.getHabitSchedule(context, habit.id)
+                        android.widget.Toast.makeText(
+                            context,
+                            if (enabled) "🔔 Reminder set for ${savedSched.formattedTime()}!" else "🔕 Reminder turned off",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
                         voiceScheduleRefreshTick++
                         editingVoiceHabit = null
                     },
@@ -687,8 +775,18 @@ fun HabitBuilderScreen(
     }
 
     if (showCreateHabitDialog) {
+        val defaultReminderTime = remember { java.time.LocalTime.now().plusMinutes(2) }
+        val initH24 = defaultReminderTime.hour
+        val initH12 = when {
+            initH24 == 0 -> 12
+            initH24 > 12 -> initH24 - 12
+            else -> initH24
+        }
         var title by remember { mutableStateOf("") }
         var category by remember { mutableStateOf("Study Habit") }
+        var newReminderHour12 by remember { mutableStateOf(initH12.toString()) }
+        var newReminderMin by remember { mutableStateOf(String.format(Locale.US, "%02d", defaultReminderTime.minute)) }
+        var newReminderIsPm by remember { mutableStateOf(initH24 >= 12) }
         var p1End by remember { mutableStateOf("5") }
         var p2End by remember { mutableStateOf("14") }
         var phase1Name by remember { mutableStateOf("Foundation") }
@@ -741,6 +839,68 @@ fun HabitBuilderScreen(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
+
+                    // Daily Reminder Time right inside New Habit Creation
+                    Text(
+                        text = "🔔 Daily Voice & Alarm Reminder Time",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = FreeGreen,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = newReminderHour12,
+                            onValueChange = { raw ->
+                                val digits = raw.filter { c -> c.isDigit() }.take(2)
+                                val num = digits.toIntOrNull()
+                                if (num != null && num in 13..23) {
+                                    newReminderHour12 = (num - 12).toString()
+                                    newReminderIsPm = true
+                                } else {
+                                    newReminderHour12 = digits
+                                }
+                            },
+                            label = { Text("Hour (1–12)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = newReminderMin,
+                            onValueChange = { newReminderMin = it.filter { c -> c.isDigit() }.take(2) },
+                            label = { Text("Min (00–59)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            listOf(false to "AM", true to "PM").forEach { (pmVal, label) ->
+                                val active = newReminderIsPm == pmVal
+                                Surface(
+                                    color = if (active) FreeCyan else ElevatedBunker,
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { newReminderIsPm = pmVal }
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (active) ObsidianBlack else TerminalWhite,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     Text(
                         text = "Phases (Days 1–20)",
                         style = MaterialTheme.typography.labelLarge,
@@ -826,6 +986,20 @@ fun HabitBuilderScreen(
                 Button(
                     onClick = {
                         if (title.isNotBlank()) {
+                            val rawHr = (newReminderHour12.toIntOrNull() ?: 7).coerceIn(0, 23)
+                            val hr24 = when {
+                                rawHr in 13..23 -> rawHr
+                                rawHr == 12 -> if (newReminderIsPm) 12 else 0
+                                rawHr in 1..11 -> if (newReminderIsPm) rawHr + 12 else rawHr
+                                else -> 0
+                            }
+                            val mn = (newReminderMin.toIntOrNull() ?: 0).coerceIn(0, 59)
+                            val prefs = context.getSharedPreferences("coramin_os_prefs", android.content.Context.MODE_PRIVATE)
+                            prefs.edit()
+                                .putInt("pending_new_habit_hour24", hr24)
+                                .putInt("pending_new_habit_min", mn)
+                                .commit()
+
                             val end1 = (p1End.toIntOrNull() ?: 5).coerceIn(1, 18)
                             val end2 = (p2End.toIntOrNull() ?: 14).coerceIn(end1 + 1, 19)
                             onCreateHabit(
@@ -837,6 +1011,7 @@ fun HabitBuilderScreen(
                                     HabitPhaseSpec(end2 + 1, 20, phase3Name.ifBlank { "Mastery" }, phase3Plan)
                                 )
                             )
+                            voiceScheduleRefreshTick++
                             showCreateHabitDialog = false
                         }
                     },

@@ -129,6 +129,16 @@ class CoraminViewModel(
             }
         }
 
+        viewModelScope.launch {
+            habits.collect { list ->
+                if (list.isNotEmpty()) {
+                    runCatching {
+                        com.example.audio.VoiceReminderEngine.syncAllHabitAlarms(appContext, list)
+                    }
+                }
+            }
+        }
+
         startMasterEngineTicker()
     }
 
@@ -149,7 +159,7 @@ class CoraminViewModel(
         val cfg = state.config
         val previousPhase = state.lockPhase
 
-        if (tickCounter % 10 == 0) {
+        if (tickCounter % 5 == 0) {
             inspectDeviceNetworkState()
             runCatching {
                 com.example.audio.VoiceReminderEngine.checkAndTriggerDueHabitVoiceReminders(
@@ -180,7 +190,11 @@ class CoraminViewModel(
         } else {
             true
         }
-        val isLockdownEngaged = isWithinStudyHours && isAtHomeWifi
+        val isLockdownEngaged = if (homeWifiOnlyMode) {
+            isAtHomeWifi
+        } else {
+            isWithinStudyHours && isAtHomeWifi
+        }
 
         val nextPhase: LockPhase
         val nextRemainingSec: Int
@@ -563,9 +577,19 @@ class CoraminViewModel(
         if (title.isBlank()) return
         recordUserStudyActivity()
         viewModelScope.launch {
-            repository.insertHabit(
+            val cleanTitle = title.trim().uppercase()
+            val prefs = appContext.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
+            val defaultTime = LocalTime.now().plusMinutes(2)
+            val reminderHour24 = prefs.getInt("pending_new_habit_hour24", defaultTime.hour).coerceIn(0, 23)
+            val reminderMinute = prefs.getInt("pending_new_habit_min", defaultTime.minute).coerceIn(0, 59)
+            prefs.edit()
+                .remove("pending_new_habit_hour24")
+                .remove("pending_new_habit_min")
+                .apply()
+
+            val newId = repository.insertHabit(
                 HabitEntity(
-                    title = title.trim().uppercase(),
+                    title = cleanTitle,
                     category = category.trim().uppercase().ifBlank { "CORE DISCIPLINE" },
                     currentStreakDay = 0,
                     bestStreakDay = 0,
@@ -574,6 +598,14 @@ class CoraminViewModel(
                     completedDaysCsv = "",
                     phasesEncoded = HabitEntity.encodePhases(phases)
                 )
+            )
+            com.example.audio.VoiceReminderEngine.saveHabitSchedule(
+                context = appContext,
+                habitId = newId,
+                enabled = true,
+                hour24 = reminderHour24,
+                minute = reminderMinute,
+                habitTitle = cleanTitle
             )
         }
     }

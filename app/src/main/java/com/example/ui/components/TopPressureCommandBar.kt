@@ -165,7 +165,8 @@ fun TopPressureCommandBar(
 
                     Text(
                         text = timerFormatted,
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontSize = 15.sp,
                         color = TerminalWhite,
                         fontWeight = FontWeight.ExtraBold,
                         softWrap = false,
@@ -180,10 +181,10 @@ fun TopPressureCommandBar(
                             LockPhase.FREE_WINDOW_3M -> "3m Break"
                             LockPhase.OUTSIDE_STUDY_HOURS -> "Standby"
                         },
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelMedium,
                         color = primaryAccent,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.5.sp,
                         softWrap = false,
                         maxLines = 1
                     )
@@ -211,15 +212,15 @@ fun TopPressureCommandBar(
                             imageVector = if (isNoZeroDayCleared) Icons.Default.CheckCircle else Icons.Default.Shield,
                             contentDescription = "Guard Status",
                             tint = if (isNoZeroDayCleared) FreeGreen else FreeCyan,
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(15.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = if (isNoZeroDayCleared) "Done" else "Guard",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelMedium,
                             color = if (isNoZeroDayCleared) FreeGreen else SteelSlate,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.5.sp,
                             softWrap = false,
                             maxLines = 1
                         )

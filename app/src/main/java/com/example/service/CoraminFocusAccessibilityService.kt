@@ -18,6 +18,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
 import android.util.TypedValue
@@ -34,8 +35,13 @@ import android.widget.VideoView
 import com.example.MainActivity
 import com.example.audio.SoundEngine
 import com.example.audio.VoiceReminderEngine
+import com.example.data.CoraminDatabase
 import com.example.data.LockPhase
 import com.example.video.MotivationVideoManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.io.File
 import java.time.LocalDate
 import java.time.LocalTime
@@ -60,50 +66,78 @@ data class WellbeingDailySnapshot(
 
 /**
  * Real Production OS Blocker (AppBlock + Stay Focused + Regain Architecture):
- * 1. WindowManager TYPE_APPLICATION_OVERLAY Full-Screen Shield: Instantly covers blocked apps in 0ms + plays Custom Motivational Video!
- * 2. UsageStatsManager 450ms Foreground App Detector + Real Daily Screen Time Tracker.
- * 3. AccessibilityService Surgical Detector: Blocks YouTube Shorts, Instagram Reels & Anti-Uninstall Settings tampering.
+ * 1. Built-in 450ms Accessibility Watchdog + WindowManager TYPE_APPLICATION_OVERLAY Shield.
+ * 2. Instant Home-Screen Kick (GLOBAL_ACTION_HOME + CATEGORY_HOME Intent) so blocked apps never stay open underneath.
+ * 3. Zero-Delay Anti-Uninstall Guard across Launcher, PackageInstaller, ColorOS AppDetail & Settings.
  */
 class CoraminFocusAccessibilityService : AccessibilityService() {
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event == null) return
-        val pkg = event.packageName?.toString() ?: return
+    private val watchdogHandler = Handler(Looper.getMainLooper())
+    private val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var watchdogTickCount = 0
 
+    private val watchdogRunnable = object : Runnable {
+        override fun run() {
+            try {
+                val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+                val screenOn = pm?.isInteractive != false
+                if (screenOn) {
+                    watchdogTickCount++
+                    runLiveAccessibilityWatchdog()
+
+                    // Every ~4.5 seconds, also check Habit Voice Reminders & ensure Foreground Service stays alive
+                    if (watchdogTickCount % 10 == 0) {
+                        bgScope.launch {
+                            runCatching {
+                                val db = CoraminDatabase.getInstance(applicationContext)
+                                val habits = db.coraminDao().getAllHabitsOnce()
+                                VoiceReminderEngine.checkAndTriggerDueHabitVoiceReminders(
+                                    applicationContext,
+                                    habits
+                                )
+                            }
+                        }
+                    }
+                }
+            } catch (_: Throwable) {
+            } finally {
+                watchdogHandler.postDelayed(this, 450L)
+            }
+        }
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        activeServiceInstance = this
+        watchdogHandler.removeCallbacks(watchdogRunnable)
+        watchdogHandler.post(watchdogRunnable)
+    }
+
+    override fun onDestroy() {
+        if (activeServiceInstance === this) {
+            activeServiceInstance = null
+        }
+        watchdogHandler.removeCallbacks(watchdogRunnable)
+        super.onDestroy()
+    }
+
+    /**
+     * Runs every 450ms while the screen is ON, inspecting the active window directly even if
+     * no new AccessibilityEvent was emitted. This prevents "after a short while" bypasses!
+     */
+    private fun runLiveAccessibilityWatchdog() {
         val prefs = applicationContext.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
+        val root = rootInActiveWindow ?: return
+        val pkg = root.packageName?.toString() ?: return
 
-        // Anti-Uninstall & Anti-Deactivation Protection across Settings, PackageInstaller, ColorOS AppDetail & Home Launcher
-        val isSettingsOrInstallerPkg = pkg.contains("settings", ignoreCase = true) ||
-            pkg.contains("packageinstaller", ignoreCase = true) ||
-            pkg.contains("appdetail", ignoreCase = true) ||
-            pkg.contains("appmanager", ignoreCase = true) ||
-            pkg.contains("securitycenter", ignoreCase = true) ||
-            pkg.contains("safecenter", ignoreCase = true) ||
-            pkg.contains("permissioncontroller", ignoreCase = true)
-        val isLauncherPkg = pkg.contains("launcher", ignoreCase = true) ||
-            pkg.contains("miui.home", ignoreCase = true) ||
-            pkg.contains("trebuchet", ignoreCase = true)
+        val isSettingsOrInstallerPkg = isSettingsOrInstallerPackage(pkg)
+        val isLauncherPkg = isLauncherPackage(pkg)
 
         if (isSettingsOrInstallerPkg || isLauncherPkg) {
             if (isMultiDayHardLockActive(prefs) || prefs.getBoolean(KEY_STRICT_MODE, true)) {
-                val nowAntiMs = System.currentTimeMillis()
-                if (nowAntiMs - lastAntiUninstallBlockMs >= 2000L) {
-                    val root = rootInActiveWindow
-                    if (isAttemptingToUninstallOrDeactivateCoramin(root, event, isLauncherPkg)) {
-                        lastAntiUninstallBlockMs = nowAntiMs
-                        performGlobalAction(GLOBAL_ACTION_BACK)
-                        performGlobalAction(GLOBAL_ACTION_HOME)
-                        interceptAndShowRealBlockShield(
-                            applicationContext,
-                            prefs,
-                            "Anti-Uninstall Shield"
-                        )
-                        showToastOnMain(
-                            applicationContext,
-                            "🔒 Protected by Focus Guard"
-                        )
-                        return
-                    }
+                if (isAttemptingToUninstallOrDeactivateCoramin(root, null, isLauncherPkg)) {
+                    executeImmediateAntiUninstallBlock(prefs)
+                    return
                 }
             }
             if (isSettingsOrInstallerPkg) return
@@ -112,8 +146,78 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         if (isIgnoredSystemPackage(applicationContext, pkg)) return
         if (!isFocusLockOrScheduleActive(prefs, applicationContext)) return
 
-        val nowMs = System.currentTimeMillis()
-        if (nowMs - lastInterceptTimestampMs < 1100L) return
+        // Full App Block check directly from live rootInActiveWindow
+        if (shouldBlockPackageCompletely(prefs, pkg)) {
+            executeImmediateAppBlock(prefs, pkg)
+            return
+        }
+
+        // Surgical YouTube Shorts check
+        val blockYoutubeFull = prefs.getBoolean(KEY_BLOCK_YOUTUBE_FULL_APP, true)
+        val blockYoutubeShorts = prefs.getBoolean(KEY_BLOCK_YOUTUBE_SHORTS, true)
+        if (pkg == "com.google.android.youtube" && !blockYoutubeFull && blockYoutubeShorts) {
+            if (isYoutubeShortsActive(root, null)) {
+                val nowMs = System.currentTimeMillis()
+                performGlobalAction(GLOBAL_ACTION_BACK)
+                if (nowMs - lastInterceptTimestampMs >= 1200L) {
+                    lastInterceptTimestampMs = nowMs
+                    SoundEngine.triggerViolationSiren(1)
+                    showToastOnMain(
+                        applicationContext,
+                        "🛡️ YouTube Shorts Blocked! Only normal study videos allowed."
+                    )
+                    incrementBlockedCounter(prefs, "YouTube Shorts")
+                }
+                return
+            }
+        }
+
+        // Surgical Instagram Reels check
+        val blockInstagramReels = prefs.getBoolean(KEY_BLOCK_INSTAGRAM_REELS, true)
+        if (pkg == "com.instagram.android" && blockInstagramReels) {
+            if (isInstagramReelsActive(root, null)) {
+                executeImmediateAppBlock(prefs, pkg)
+                return
+            }
+        }
+
+        // Browser Website Blocker check
+        val blockBrowserWebsites = prefs.getBoolean(KEY_BLOCK_BROWSER_WEBSITES, true)
+        if (blockBrowserWebsites && isBrowserPackage(pkg)) {
+            val matchedSite = detectBlockedWebsiteInBrowser(root, prefs)
+            if (matchedSite != null) {
+                executeImmediateAppBlock(prefs, "Website: $matchedSite")
+            }
+        }
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        activeServiceInstance = this
+        if (event == null) return
+        val pkg = event.packageName?.toString() ?: return
+
+        val prefs = applicationContext.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
+        val isSettingsOrInstallerPkg = isSettingsOrInstallerPackage(pkg)
+        val isLauncherPkg = isLauncherPackage(pkg)
+
+        // Track which app icon the user touched or long-pressed on the Home Screen Launcher
+        if (isLauncherPkg) {
+            captureTouchedLauncherIconLabel(event)
+        }
+
+        if (isSettingsOrInstallerPkg || isLauncherPkg) {
+            if (isMultiDayHardLockActive(prefs) || prefs.getBoolean(KEY_STRICT_MODE, true)) {
+                val root = rootInActiveWindow
+                if (isAttemptingToUninstallOrDeactivateCoramin(root, event, isLauncherPkg)) {
+                    executeImmediateAntiUninstallBlock(prefs)
+                    return
+                }
+            }
+            if (isSettingsOrInstallerPkg) return
+        }
+
+        if (isIgnoredSystemPackage(applicationContext, pkg)) return
+        if (!isFocusLockOrScheduleActive(prefs, applicationContext)) return
 
         val blockYoutubeFull = prefs.getBoolean(KEY_BLOCK_YOUTUBE_FULL_APP, true)
         val blockYoutubeShorts = prefs.getBoolean(KEY_BLOCK_YOUTUBE_SHORTS, true)
@@ -121,10 +225,7 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
 
         // 1. Full App Block check (YouTube full app, TikTok, Instagram, Facebook, or any app toggled by user)
         if (shouldBlockPackageCompletely(prefs, pkg)) {
-            lastInterceptTimestampMs = nowMs
-            performGlobalAction(GLOBAL_ACTION_BACK)
-            performGlobalAction(GLOBAL_ACTION_HOME)
-            interceptAndShowRealBlockShield(applicationContext, prefs, pkg)
+            executeImmediateAppBlock(prefs, pkg)
             return
         }
 
@@ -132,14 +233,17 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         if (pkg == "com.google.android.youtube" && !blockYoutubeFull && blockYoutubeShorts) {
             val root = rootInActiveWindow
             if (isYoutubeShortsActive(root, event)) {
-                lastInterceptTimestampMs = nowMs
+                val nowMs = System.currentTimeMillis()
                 performGlobalAction(GLOBAL_ACTION_BACK)
-                SoundEngine.triggerViolationSiren(1)
-                showToastOnMain(
-                    applicationContext,
-                    "🛡️ YouTube Shorts Blocked! Only normal study videos allowed."
-                )
-                incrementBlockedCounter(prefs, "YouTube Shorts")
+                if (nowMs - lastInterceptTimestampMs >= 1200L) {
+                    lastInterceptTimestampMs = nowMs
+                    SoundEngine.triggerViolationSiren(1)
+                    showToastOnMain(
+                        applicationContext,
+                        "🛡️ YouTube Shorts Blocked! Only normal study videos allowed."
+                    )
+                    incrementBlockedCounter(prefs, "YouTube Shorts")
+                }
             }
             return
         }
@@ -148,9 +252,7 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         if (pkg == "com.instagram.android" && blockInstagramReels) {
             val root = rootInActiveWindow
             if (isInstagramReelsActive(root, event)) {
-                lastInterceptTimestampMs = nowMs
-                performGlobalAction(GLOBAL_ACTION_BACK)
-                interceptAndShowRealBlockShield(applicationContext, prefs, pkg)
+                executeImmediateAppBlock(prefs, pkg)
                 return
             }
         }
@@ -161,9 +263,98 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             val root = rootInActiveWindow
             val matchedSite = detectBlockedWebsiteInBrowser(root, prefs)
             if (matchedSite != null) {
-                lastInterceptTimestampMs = nowMs
-                performGlobalAction(GLOBAL_ACTION_BACK)
-                interceptAndShowRealBlockShield(applicationContext, prefs, "Website: $matchedSite")
+                executeImmediateAppBlock(prefs, "Website: $matchedSite")
+            }
+        }
+    }
+
+    private fun executeImmediateAntiUninstallBlock(prefs: android.content.SharedPreferences) {
+        // 0ms cooldown on cancelling and kicking back to Home Screen so rapid taps can NEVER slip through!
+        clickCancelButtonAcrossAllWindows()
+        performGlobalAction(GLOBAL_ACTION_BACK)
+        performGlobalAction(GLOBAL_ACTION_HOME)
+        sendUserToHomeScreen(applicationContext)
+
+        val nowAntiMs = System.currentTimeMillis()
+        if (nowAntiMs - lastAntiUninstallBlockMs >= 1800L) {
+            lastAntiUninstallBlockMs = nowAntiMs
+            interceptAndShowRealBlockShield(
+                applicationContext,
+                prefs,
+                "Anti-Uninstall Shield"
+            )
+            showToastOnMain(
+                applicationContext,
+                "🔒 Protected by Focus Guard"
+            )
+        }
+    }
+
+    private fun executeImmediateAppBlock(
+        prefs: android.content.SharedPreferences,
+        pkgOrLabel: String
+    ) {
+        // Always kick the blocked app out of the foreground immediately (0ms cooldown)
+        performGlobalAction(GLOBAL_ACTION_BACK)
+        performGlobalAction(GLOBAL_ACTION_HOME)
+        sendUserToHomeScreen(applicationContext)
+
+        val nowMs = System.currentTimeMillis()
+        if (nowMs - lastInterceptTimestampMs >= 1000L) {
+            lastInterceptTimestampMs = nowMs
+            interceptAndShowRealBlockShield(applicationContext, prefs, pkgOrLabel)
+        }
+    }
+
+    private fun isSettingsOrInstallerPackage(pkg: String): Boolean {
+        return pkg.contains("settings", ignoreCase = true) ||
+            pkg.contains("packageinstaller", ignoreCase = true) ||
+            pkg.contains("appdetail", ignoreCase = true) ||
+            pkg.contains("appmanager", ignoreCase = true) ||
+            pkg.contains("securitycenter", ignoreCase = true) ||
+            pkg.contains("safecenter", ignoreCase = true) ||
+            pkg.contains("permissioncontroller", ignoreCase = true) ||
+            pkg.contains("uninstaller", ignoreCase = true)
+    }
+
+    private fun isLauncherPackage(pkg: String): Boolean {
+        return pkg.contains("launcher", ignoreCase = true) ||
+            pkg.contains("miui.home", ignoreCase = true) ||
+            pkg.contains("trebuchet", ignoreCase = true) ||
+            pkg.contains("oppo.launcher", ignoreCase = true) ||
+            pkg.contains("oplus.launcher", ignoreCase = true)
+    }
+
+    private fun captureTouchedLauncherIconLabel(event: AccessibilityEvent) {
+        val type = event.eventType
+        if (type != AccessibilityEvent.TYPE_VIEW_LONG_CLICKED &&
+            type != AccessibilityEvent.TYPE_VIEW_CLICKED &&
+            type != AccessibilityEvent.TYPE_VIEW_FOCUSED &&
+            type != AccessibilityEvent.TYPE_VIEW_SELECTED
+        ) {
+            return
+        }
+
+        val candidates = mutableListOf<String>()
+        event.contentDescription?.toString()?.trim()?.let { if (it.isNotEmpty()) candidates.add(it) }
+        event.text?.forEach { t ->
+            t?.toString()?.trim()?.let { if (it.isNotEmpty()) candidates.add(it) }
+        }
+        runCatching {
+            val src = event.source
+            src?.text?.toString()?.trim()?.let { if (it.isNotEmpty()) candidates.add(it) }
+            src?.contentDescription?.toString()?.trim()?.let { if (it.isNotEmpty()) candidates.add(it) }
+        }
+
+        val ignoreMenuWords = listOf(
+            "uninstall", "app info", "remove", "share", "select", "edit", "widgets", "আনইনস্টল"
+        )
+        for (c in candidates) {
+            val isMenuAction = ignoreMenuWords.any { w -> c.equals(w, ignoreCase = true) }
+            if (!isMenuAction) {
+                lastLauncherTouchedIconLabel = c
+                lastLauncherTouchTimestampMs = System.currentTimeMillis()
+                break
             }
         }
     }
@@ -225,15 +416,16 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         outList: MutableList<String>,
         depth: Int = 0
     ) {
-        if (node == null || depth > 14) return
+        if (node == null || depth > 18) return
         if (node.isVisibleToUser) {
-            node.text?.toString()?.trim()?.let {
-                if (it.isNotEmpty() &&
-                    !it.contains("Focus Guard", ignoreCase = true) &&
-                    !it.contains("Anti-Uninstall Shield", ignoreCase = true) &&
-                    !it.contains("FOCUS SHIELD ACTIVE", ignoreCase = true)
-                ) {
-                    outList.add(it)
+            node.text?.toString()?.trim()?.let { txt ->
+                if (txt.isNotEmpty() && !isOurOwnShieldText(txt)) {
+                    outList.add(txt)
+                }
+            }
+            node.contentDescription?.toString()?.trim()?.let { desc ->
+                if (desc.isNotEmpty() && !isOurOwnShieldText(desc)) {
+                    outList.add(desc)
                 }
             }
         }
@@ -246,17 +438,32 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun clickCancelButtonIfPresent(root: AccessibilityNodeInfo?) {
-        if (root == null) return
-        val cancelWords = listOf("Cancel", "CANCEL", "বাতিল")
-        for (word in cancelWords) {
-            val nodes = runCatching { root.findAccessibilityNodeInfosByText(word) }.getOrNull()
-            if (!nodes.isNullOrEmpty()) {
-                for (n in nodes) {
-                    if (n.isClickable) {
-                        runCatching { n.performAction(AccessibilityNodeInfo.ACTION_CLICK) }
-                    } else {
-                        runCatching { n.parent?.performAction(AccessibilityNodeInfo.ACTION_CLICK) }
+    private fun isOurOwnShieldText(text: String): Boolean {
+        return text.contains("Focus Guard", ignoreCase = true) ||
+            text.contains("Anti-Uninstall Shield", ignoreCase = true) ||
+            text.contains("FOCUS SHIELD ACTIVE", ignoreCase = true) ||
+            text.contains("Back to Study", ignoreCase = true)
+    }
+
+    private fun clickCancelButtonAcrossAllWindows() {
+        val roots = mutableListOf<AccessibilityNodeInfo>()
+        rootInActiveWindow?.let { roots.add(it) }
+        runCatching {
+            windows?.forEach { win ->
+                win.root?.let { r -> roots.add(r) }
+            }
+        }
+        val cancelWords = listOf("Cancel", "CANCEL", "বাতিল", "Don't allow", "No")
+        for (r in roots) {
+            for (word in cancelWords) {
+                val nodes = runCatching { r.findAccessibilityNodeInfosByText(word) }.getOrNull()
+                if (!nodes.isNullOrEmpty()) {
+                    for (n in nodes) {
+                        if (n.isClickable) {
+                            runCatching { n.performAction(AccessibilityNodeInfo.ACTION_CLICK) }
+                        } else {
+                            runCatching { n.parent?.performAction(AccessibilityNodeInfo.ACTION_CLICK) }
+                        }
                     }
                 }
             }
@@ -265,48 +472,102 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
 
     private fun isAttemptingToUninstallOrDeactivateCoramin(
         root: AccessibilityNodeInfo?,
-        event: AccessibilityEvent,
+        event: AccessibilityEvent?,
         isLauncherPkg: Boolean
     ): Boolean {
-        if (root == null) return false
-        val rootPkg = root.packageName?.toString().orEmpty()
+        val rootPkg = root?.packageName?.toString().orEmpty()
         // Never inspect our own app window
         if (rootPkg == applicationContext.packageName) return false
 
         val visibleTexts = mutableListOf<String>()
-        collectVisibleNodeTexts(root, visibleTexts)
+        if (root != null) {
+            collectVisibleNodeTexts(root, visibleTexts)
+        }
+        // Also collect from any dialog / floating windows (e.g. ColorOS bottom-sheet or AlertDialog)
+        runCatching {
+            windows?.forEach { win ->
+                val winRoot = win.root
+                if (winRoot != null && winRoot.packageName?.toString() != applicationContext.packageName) {
+                    collectVisibleNodeTexts(winRoot, visibleTexts)
+                }
+            }
+        }
+        // Also include event text if present
+        event?.text?.forEach { t ->
+            val s = t?.toString()?.trim().orEmpty()
+            if (s.isNotEmpty() && !isOurOwnShieldText(s)) {
+                visibleTexts.add(s)
+            }
+        }
+        event?.contentDescription?.toString()?.trim()?.let { s ->
+            if (s.isNotEmpty() && !isOurOwnShieldText(s)) {
+                visibleTexts.add(s)
+            }
+        }
+
         if (visibleTexts.isEmpty()) return false
 
         // 1. On Home Screen Launcher:
-        // The "Coramin OS" app icon is always sitting on the Home Screen, so we MUST NOT trigger
-        // just because "Coramin OS" is on the Home Screen while the user long-presses Facebook!
-        // On the Launcher, ONLY trigger if a single dialog TextView explicitly asks to uninstall Coramin
-        // (e.g., 'Uninstall "Coramin OS"?' or 'Do you want to uninstall Coramin OS?').
+        // We must NEVER trigger when the user long-presses Facebook (where "Coramin OS" sits on the workspace
+        // and the Facebook shortcut popup shows "App info" / "Uninstall" WITHOUT a "Cancel" button).
+        // However, we MUST immediately trigger if:
+        //   (a) Any single node contains both "Coramin" AND ("uninstall" / "delete" / "আনইনস্টল"), OR
+        //   (b) A real Uninstall Confirmation Dialog is open for Coramin (which has "Coramin" + "Cancel" + "Uninstall"/"Delete"/"OK"), OR
+        //   (c) The icon the user just long-pressed on the Launcher WAS "Coramin OS" and the popup shows "Uninstall" / "App info"!
         if (isLauncherPkg) {
-            val isCoraminUninstallDialog = visibleTexts.any { line ->
+            val singleNodeUninstallCoramin = visibleTexts.any { line ->
                 line.contains("Coramin", ignoreCase = true) &&
-                    (line.contains("uninstall", ignoreCase = true) || line.contains("আনইনস্টল"))
+                    (line.contains("uninstall", ignoreCase = true) ||
+                        line.contains("delete", ignoreCase = true) ||
+                        line.contains("আনইনস্টল"))
             }
-            if (isCoraminUninstallDialog) {
-                clickCancelButtonIfPresent(root)
+            if (singleNodeUninstallCoramin) return true
+
+            val hasCancelButton = visibleTexts.any { line ->
+                line.equals("Cancel", ignoreCase = true) || line.contains("বাতিল")
+            }
+            val hasUninstallAction = visibleTexts.any { line ->
+                line.contains("Uninstall", ignoreCase = true) ||
+                    line.contains("আনইনস্টল") ||
+                    line.contains("Do you want to uninstall", ignoreCase = true) ||
+                    line.contains("will be uninstalled", ignoreCase = true)
+            }
+            val hasCoraminText = visibleTexts.any { line ->
+                line.contains("Coramin", ignoreCase = true)
+            }
+            // A real confirmation dialog has BOTH "Cancel" and "Uninstall"
+            if (hasCancelButton && hasUninstallAction && hasCoraminText) {
                 return true
             }
+
+            // Check if the user specifically long-pressed the "Coramin OS" icon on the launcher within the last 15s
+            val touchedCoraminRecently =
+                (System.currentTimeMillis() - lastLauncherTouchTimestampMs) <= 15_000L &&
+                    lastLauncherTouchedIconLabel.contains("Coramin", ignoreCase = true)
+            val hasPopupMenuOption = visibleTexts.any { line ->
+                line.equals("Uninstall", ignoreCase = true) ||
+                    line.equals("App info", ignoreCase = true) ||
+                    line.contains("আনইনস্টল")
+            }
+            if (touchedCoraminRecently && hasPopupMenuOption) {
+                return true
+            }
+
             return false
         }
 
-        // 2. Inside PackageInstaller / Settings / AppDetail / AppManager:
-        // Here the Home Screen icons are NOT present. Check if this screen is specifically for "Coramin".
-        val cls = event.className?.toString().orEmpty()
+        // 2. Inside PackageInstaller / Settings / AppDetail / AppManager / AccessibilitySettings:
+        val cls = event?.className?.toString().orEmpty()
         val hasCoraminTitle = visibleTexts.any { line ->
-            line.equals("Coramin OS", ignoreCase = true) || line.contains("Coramin OS", ignoreCase = true)
+            line.contains("Coramin", ignoreCase = true)
         }
         if (!hasCoraminTitle) return false
 
         if (cls.contains("UninstallerActivity", ignoreCase = true) ||
             cls.contains("UninstallAppProgress", ignoreCase = true) ||
-            cls.contains("DeleteStagedFileOnResult", ignoreCase = true)
+            cls.contains("DeleteStagedFileOnResult", ignoreCase = true) ||
+            cls.contains("InstalledAppDetails", ignoreCase = true)
         ) {
-            clickCancelButtonIfPresent(root)
             return true
         }
 
@@ -318,23 +579,22 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             "Clear data",
             "Clear storage",
             "Stop Coramin",
+            "Turn off",
+            "Disable",
+            "Delete app",
             "আনইনস্টল"
         )
         val hasDangerAction = visibleTexts.any { line ->
             dangerKeywords.any { kw -> line.contains(kw, ignoreCase = true) }
         }
-        if (hasDangerAction) {
-            clickCancelButtonIfPresent(root)
-            return true
-        }
-        return false
+        return hasDangerAction
     }
 
     private fun isYoutubeShortsActive(
         root: AccessibilityNodeInfo?,
-        event: AccessibilityEvent
+        event: AccessibilityEvent?
     ): Boolean {
-        val cls = event.className?.toString().orEmpty()
+        val cls = event?.className?.toString().orEmpty()
         if (cls.contains("ReelWatchActivity", ignoreCase = true) ||
             cls.contains("Shorts", ignoreCase = true) ||
             cls.contains("Reel", ignoreCase = true)
@@ -365,9 +625,9 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
 
     private fun isInstagramReelsActive(
         root: AccessibilityNodeInfo?,
-        event: AccessibilityEvent
+        event: AccessibilityEvent?
     ): Boolean {
-        val cls = event.className?.toString().orEmpty()
+        val cls = event?.className?.toString().orEmpty()
         if (cls.contains("Clips", ignoreCase = true) || cls.contains("Reel", ignoreCase = true)) {
             return true
         }
@@ -394,6 +654,7 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         const val KEY_HARD_LOCK_TOTAL_DAYS = "hard_lock_total_days"
         const val KEY_ALWAYS_ENFORCE_BLOCKER = "always_enforce_blocker"
         const val KEY_HOME_WIFI_ONLY_MODE = "home_wifi_only_mode"
+        const val KEY_SAVED_HOME_WIFI_SSID = "saved_home_wifi_ssid"
         const val KEY_SAVED_HOME_GATEWAY_IP = "saved_home_gateway_ip"
         const val KEY_BLOCK_BROWSER_WEBSITES = "block_browser_websites"
         const val KEY_BLOCK_YOUTUBE_FULL_APP = "block_youtube_full_app"
@@ -417,16 +678,38 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         const val EXTRA_INTERCEPTED_LABEL = "extra_intercepted_label"
 
         @Volatile
+        var activeServiceInstance: CoraminFocusAccessibilityService? = null
+
+        @Volatile
         private var lastInterceptTimestampMs: Long = 0L
 
         @Volatile
         private var lastAntiUninstallBlockMs: Long = 0L
 
         @Volatile
+        private var lastLauncherTouchedIconLabel: String = ""
+
+        @Volatile
+        private var lastLauncherTouchTimestampMs: Long = 0L
+
+        @Volatile
         private var lastKnownForegroundPkg: String? = null
 
         @Volatile
         private var activeOverlayView: LinearLayout? = null
+
+        fun sendUserToHomeScreen(context: Context) {
+            runCatching {
+                activeServiceInstance?.performGlobalAction(GLOBAL_ACTION_HOME)
+            }
+            runCatching {
+                val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+                    addCategory(Intent.CATEGORY_HOME)
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                }
+                context.applicationContext.startActivity(homeIntent)
+            }
+        }
 
         fun isNowInMinuteWindow(nowMin: Int, startMin: Int, endMin: Int): Boolean {
             val s = startMin.coerceIn(0, 1439)
@@ -455,34 +738,67 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             return "${formatMinuteOfDay12h(startMin)} – ${formatMinuteOfDay12h(endMin)}"
         }
 
+        @Volatile
+        private var lastDetectedRealWifiGateway: String = ""
+
+        @Suppress("DEPRECATION")
+        fun getLiveConnectedWifiSsid(context: Context): String {
+            return try {
+                val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
+                val raw = wm?.connectionInfo?.ssid?.trim()?.removeSurrounding("\"").orEmpty()
+                if (raw.isNotBlank() && !raw.equals("<unknown ssid>", ignoreCase = true) && raw != "0x") {
+                    raw
+                } else {
+                    ""
+                }
+            } catch (_: Throwable) {
+                ""
+            }
+        }
+
+        fun saveHomeWifiNameAndBindCurrentNetwork(context: Context, wifiName: String) {
+            val prefs = context.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
+            val cleanName = wifiName.trim().ifBlank { "Home Wi-Fi" }
+            val (_, detectedGw) = queryRawWifiConnectionAndGateway(context)
+            prefs.edit()
+                .putString(KEY_SAVED_HOME_WIFI_SSID, cleanName)
+                .putString("router_ssid", cleanName)
+                .putString(KEY_SAVED_HOME_GATEWAY_IP, detectedGw)
+                .putBoolean(KEY_HOME_WIFI_ONLY_MODE, true)
+                .commit()
+        }
+
         /**
-         * Returns true when the phone is connected to the user's Home Wi-Fi router.
-         * If the user steps outside (Mobile Data or Wi-Fi disconnected, or a different router IP
-         * when a specific Home Gateway IP is bound), returns false so apps auto-unlock outside home!
+         * Returns true when the phone is connected to the user's Home Wi-Fi.
+         * Automatically unlocks apps when the user steps outside (Mobile Data or Wi-Fi disconnected).
          */
         fun isCurrentlyAtHomeOnWifi(
             context: Context,
             prefs: android.content.SharedPreferences
         ): Boolean {
             return try {
-                val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
-                    ?: return false
-                val activeNet = cm.activeNetwork ?: return false
-                val caps = cm.getNetworkCapabilities(activeNet) ?: return false
-                val isWifiConnected = caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) ||
-                    caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)
+                val (isWifiConnected, detectedGw) = queryRawWifiConnectionAndGateway(context)
                 if (!isWifiConnected) return false
 
+                // 1. Check Wi-Fi Name (SSID) if the OS provides the live SSID
+                val savedHomeSsid = prefs.getString(KEY_SAVED_HOME_WIFI_SSID, "")?.trim().orEmpty()
+                val liveSsid = getLiveConnectedWifiSsid(context)
+                if (savedHomeSsid.isNotBlank() && liveSsid.isNotBlank()) {
+                    return liveSsid.equals(savedHomeSsid, ignoreCase = true)
+                }
+
+                // 2. If OS masks live SSID (<unknown ssid>), verify subnet prefix only when both are non-blank
                 val savedHomeGateway = prefs.getString(KEY_SAVED_HOME_GATEWAY_IP, "")?.trim().orEmpty()
-                if (savedHomeGateway.isNotBlank()) {
-                    val liveGateway = getLiveWifiStatusAndGateway(context).second
-                    if (liveGateway.isNotBlank() && liveGateway != savedHomeGateway) {
+                if (savedHomeGateway.isNotBlank() && detectedGw.isNotBlank()) {
+                    val savedPrefix = savedHomeGateway.substringBeforeLast('.', savedHomeGateway)
+                    val livePrefix = detectedGw.substringBeforeLast('.', detectedGw)
+                    if (detectedGw != savedHomeGateway && livePrefix != savedPrefix) {
                         return false
                     }
                 }
                 true
             } catch (_: Throwable) {
-                false
+                true
             }
         }
 
@@ -499,7 +815,7 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 .putInt(KEY_HARD_LOCK_TOTAL_DAYS, safeDays)
                 .putBoolean(KEY_STRICT_MODE, true)
                 .putBoolean(KEY_ALWAYS_ENFORCE_BLOCKER, true)
-                .apply()
+                .commit()
         }
 
         fun isMultiDayHardLockActive(prefs: android.content.SharedPreferences): Boolean {
@@ -537,21 +853,25 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             prefs: android.content.SharedPreferences,
             context: Context? = null
         ): Boolean {
-            // Check Home Wi-Fi Geofence Mode: "Home Wi-Fi কানেক্ট মানে ঘরে আছি"
+            // 1. Home Wi-Fi Geofence Mode (Default = true: "ঘরে Home Wi-Fi-তে থাকলে লক, বাইরে গেলে আনলক")
             val homeWifiOnlyMode = prefs.getBoolean(KEY_HOME_WIFI_ONLY_MODE, true)
             if (homeWifiOnlyMode && context != null) {
                 if (!isCurrentlyAtHomeOnWifi(context, prefs)) {
+                    // User stepped outside Home Wi-Fi (on Mobile Data or Wi-Fi off) -> Auto Unlock!
                     return false
                 }
             }
 
-            if (isMultiDayHardLockActive(prefs)) {
-                return true
-            }
             val snapshot = LockdownForegroundService.serviceState.value
             if (snapshot.lockPhase == LockPhase.FREE_WINDOW_3M) {
                 return false
             }
+
+            // While connected to Home Wi-Fi (or when 24/7 mode / Multi-Day Hard Lock is on), block distracting apps!
+            if (homeWifiOnlyMode || isMultiDayHardLockActive(prefs)) {
+                return true
+            }
+
             val alwaysEnforce = prefs.getBoolean(KEY_ALWAYS_ENFORCE_BLOCKER, true)
             if (alwaysEnforce) return true
 
@@ -632,7 +952,7 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             } else if (packageName == "com.facebook.katana" || packageName == "com.facebook.lite") {
                 editor.putBoolean(KEY_BLOCK_FACEBOOK, blocked)
             }
-            editor.apply()
+            editor.commit()
         }
 
         fun shouldBlockPackageCompletely(
@@ -651,12 +971,10 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         }
 
         fun checkAndInterceptForegroundApp(context: Context) {
-            val pm = context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+            val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
             if (pm != null && !pm.isInteractive) {
-                // Phone screen is OFF — user is not using the phone, do zero work!
                 return
             }
-            if (!isUsageStatsPermissionGranted(context)) return
 
             val prefs = context.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
             if (!isFocusLockOrScheduleActive(prefs, context)) {
@@ -664,7 +982,16 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 return
             }
 
-            val currentPkg = detectForegroundPackageViaUsageStats(context) ?: return
+            // Prefer live Accessibility window package if service is active, fallback to UsageStatsManager
+            val liveRootPkg = runCatching { activeServiceInstance?.rootInActiveWindow?.packageName?.toString() }.getOrNull()
+            val currentPkg = if (!liveRootPkg.isNullOrBlank()) {
+                liveRootPkg
+            } else if (isUsageStatsPermissionGranted(context)) {
+                detectForegroundPackageViaUsageStats(context)
+            } else {
+                null
+            } ?: return
+
             if (isIgnoredSystemPackage(context, currentPkg)) {
                 return
             }
@@ -674,8 +1001,10 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 (currentPkg == "com.google.android.youtube" && blockYoutubeShorts && !isAccessibilityServiceEnabled(context))
 
             if (shouldBlock) {
+                // Always kick the blocked app to Home Screen immediately so it never stays open underneath
+                sendUserToHomeScreen(context)
                 val nowMs = System.currentTimeMillis()
-                if (nowMs - lastInterceptTimestampMs < 1200L) return
+                if (nowMs - lastInterceptTimestampMs < 1100L) return
                 lastInterceptTimestampMs = nowMs
                 interceptAndShowRealBlockShield(context, prefs, currentPkg)
             }
@@ -686,7 +1015,7 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
                     ?: return null
                 val end = System.currentTimeMillis()
-                val begin = end - 20_000L
+                val begin = end - 60_000L
                 val events = usm.queryEvents(begin, end)
                 val event = UsageEvents.Event()
                 var latestPkg: String? = null
@@ -712,9 +1041,8 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         }
 
         /**
-         * Shows BOTH a real full-screen WindowManager TYPE_APPLICATION_OVERLAY block shield
-         * AND launches MainActivity so blocked apps (YouTube, TikTok, Instagram, Facebook) are
-         * 100% covered in 0ms on Android 13/14/15!
+         * Kicks the blocked app to the Android Home Screen AND shows the WindowManager overlay shield
+         * without forcing the user inside Coramin OS!
          */
         fun interceptAndShowRealBlockShield(
             context: Context,
@@ -724,24 +1052,16 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             val label = friendlyAppName(context, pkg)
             incrementBlockedCounter(prefs, label)
             SoundEngine.triggerViolationSiren(1)
+            sendUserToHomeScreen(context)
 
             Handler(Looper.getMainLooper()).post {
                 if (isOverlayPermissionGranted(context)) {
-                    // Show overlay shield directly without force-opening Coramin OS so user can keep
-                    // studying in their own study apps or offline!
                     showSystemOverlayBlockWindow(context.applicationContext, label)
                 } else {
-                    val launchIntent = Intent(context, MainActivity::class.java).apply {
-                        addFlags(
-                            Intent.FLAG_ACTIVITY_NEW_TASK or
-                                Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                                Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                                Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
-                        )
-                        putExtra(EXTRA_INTERCEPTED_PACKAGE, pkg)
-                        putExtra(EXTRA_INTERCEPTED_LABEL, label)
-                    }
-                    runCatching { context.startActivity(launchIntent) }
+                    showToastOnMain(
+                        context,
+                        "🛡️ $label Blocked by Focus Guard!"
+                    )
                 }
             }
         }
@@ -843,6 +1163,7 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                     }
                     setPadding(dp(20), dp(12), dp(20), dp(12))
                     setOnClickListener {
+                        sendUserToHomeScreen(appContext)
                         dismissSystemOverlayWindow(appContext)
                     }
                 }
@@ -881,10 +1202,6 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             }
         }
 
-        /**
-         * Queries real installed launchable apps on the user's phone via PackageManager + UsageStatsManager
-         * so the user can block ANY real app installed on their phone (just like AppBlock & Stay Focused).
-         */
         fun loadInstalledUserApps(context: Context): List<InstalledAppItem> {
             return try {
                 val pm = context.packageManager
@@ -923,7 +1240,6 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                     )
                 }
 
-                // Ensure popular apps are always listed even if not installed in an emulator environment
                 val wellKnownApps = listOf(
                     "com.google.android.youtube" to "YouTube",
                     "com.instagram.android" to "Instagram",
@@ -971,7 +1287,6 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                     .toEpochMilli()
                 val now = System.currentTimeMillis()
 
-                // First try exact Digital Wellbeing event-interval calculation via queryEvents
                 val events = usm.queryEvents(startOfDay, now)
                 val event = UsageEvents.Event()
                 val foregroundStartByPkg = mutableMapOf<String, Long>()
@@ -999,7 +1314,6 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                     }
                 }
 
-                // Close any currently open foreground app up to `now`
                 for ((pkg, startTs) in foregroundStartByPkg) {
                     if (now > startTs) {
                         val delta = (now - startTs).coerceAtMost(30 * 60_000L)
@@ -1011,7 +1325,6 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                     return totalMsByPkg.mapValues { (_, ms) -> (ms / 60_000L).toInt() }
                 }
 
-                // Fallback to daily stats if queryEvents had no events
                 val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, startOfDay, now)
                 val result = mutableMapOf<String, Long>()
                 for (stat in stats.orEmpty()) {
@@ -1030,12 +1343,6 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             return map.values.sum()
         }
 
-        /**
-         * 100% Independent Read-Only Digital Wellbeing Telemetry Collector.
-         * Reads exact Screen Time, Phone Unlocks (filtered >10s to ignore 3-second clock checks),
-         * App Launches, Distracting vs Study minutes, and Top Used Apps directly from Android's
-         * UsageEvents log with 0% background battery drain.
-         */
         fun collectTodayWellbeingTelemetry(context: Context): WellbeingDailySnapshot {
             val granted = isUsageStatsPermissionGranted(context)
             if (!granted) {
@@ -1079,7 +1386,6 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                             lastScreenInteractiveTs = event.timeStamp
                         }
                         UsageEvents.Event.SCREEN_NON_INTERACTIVE -> {
-                            // Ignore micro clock glances under 10 seconds
                             if (lastScreenInteractiveTs > 0L && (event.timeStamp - lastScreenInteractiveTs) >= 10_000L) {
                                 screenInteractiveSessions++
                             }
@@ -1286,33 +1592,93 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             }
         }
 
-        /**
-         * Reads real-time Wi-Fi connection status and actual Router Gateway IPv4 from Android's ConnectivityManager.
-         */
-        fun getLiveWifiStatusAndGateway(context: Context): Pair<Boolean, String> {
-            return try {
-                val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
-                    ?: return Pair(false, "192.168.1.1")
-                val activeNet = cm.activeNetwork ?: return Pair(false, "192.168.1.1")
-                val caps = cm.getNetworkCapabilities(activeNet)
-                val isWifi = caps?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true ||
-                    caps?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET) == true
+        private fun intToIpv4String(ip: Int): String {
+            if (ip == 0) return ""
+            val b1 = ip and 0xFF
+            val b2 = (ip shr 8) and 0xFF
+            val b3 = (ip shr 16) and 0xFF
+            val b4 = (ip shr 24) and 0xFF
+            return "$b1.$b2.$b3.$b4"
+        }
 
-                val linkProps = cm.getLinkProperties(activeNet)
-                var gatewayIp: String? = null
-                if (linkProps != null) {
-                    for (route in linkProps.routes) {
-                        val gw = route.gateway?.hostAddress
-                        if (!gw.isNullOrBlank() && gw != "0.0.0.0" && !gw.contains(":")) {
-                            gatewayIp = gw
+        @Suppress("DEPRECATION")
+        private fun queryRawWifiConnectionAndGateway(context: Context): Pair<Boolean, String> {
+            var isWifi = false
+            var gatewayIp = ""
+
+            runCatching {
+                val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+                if (cm != null) {
+                    val candidateNetworks = buildList {
+                        cm.activeNetwork?.let { add(it) }
+                        runCatching { cm.allNetworks.forEach { n -> if (!contains(n)) add(n) } }
+                    }
+                    for (net in candidateNetworks) {
+                        val caps = cm.getNetworkCapabilities(net) ?: continue
+                        val hasWifi = caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) ||
+                            caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)
+                        if (hasWifi) {
+                            isWifi = true
+                            val linkProps = cm.getLinkProperties(net)
+                            if (linkProps != null) {
+                                for (route in linkProps.routes) {
+                                    val gw = route.gateway?.hostAddress
+                                    if (!gw.isNullOrBlank() && gw != "0.0.0.0" && !gw.contains(":")) {
+                                        gatewayIp = gw
+                                        break
+                                    }
+                                }
+                                if (gatewayIp.isBlank()) {
+                                    for (addr in linkProps.linkAddresses) {
+                                        val host = addr.address?.hostAddress.orEmpty()
+                                        if (host.isNotBlank() && !host.contains(":") && !host.startsWith("127.")) {
+                                            val prefix = host.substringBeforeLast('.', "")
+                                            if (prefix.isNotBlank()) {
+                                                gatewayIp = "$prefix.1"
+                                                break
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             break
                         }
                     }
                 }
-                Pair(isWifi, gatewayIp ?: "192.168.1.1")
-            } catch (_: Throwable) {
-                Pair(true, "192.168.1.1")
             }
+
+            // Fallback / supplement via WifiManager (works even when VPN is active or activeNetwork is restricted in background)
+            runCatching {
+                val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
+                if (wm != null && wm.isWifiEnabled) {
+                    val dhcpGw = intToIpv4String(wm.dhcpInfo?.gateway ?: 0)
+                    val info = wm.connectionInfo
+                    val hasValidWifiConn = (info != null && info.networkId != -1) || dhcpGw.isNotBlank()
+                    if (hasValidWifiConn) {
+                        isWifi = true
+                        if (gatewayIp.isBlank() && dhcpGw.isNotBlank() && dhcpGw != "0.0.0.0") {
+                            gatewayIp = dhcpGw
+                        }
+                    }
+                }
+            }
+
+            if (isWifi) {
+                if (gatewayIp.isNotBlank()) {
+                    lastDetectedRealWifiGateway = gatewayIp
+                } else if (lastDetectedRealWifiGateway.isNotBlank()) {
+                    gatewayIp = lastDetectedRealWifiGateway
+                }
+            } else {
+                lastDetectedRealWifiGateway = ""
+            }
+
+            return Pair(isWifi, gatewayIp)
+        }
+
+        fun getLiveWifiStatusAndGateway(context: Context): Pair<Boolean, String> {
+            val (isWifi, gw) = queryRawWifiConnectionAndGateway(context)
+            return Pair(isWifi, gw.ifBlank { "192.168.1.1" })
         }
 
         fun openSystemWifiPanel(context: Context) {
