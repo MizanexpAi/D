@@ -586,50 +586,10 @@ fun RouterConfigScreen(
                                 )
                             }
                         }
-
-                        // Live Digital Wellbeing Data Strip right inside Blocker Screen!
-                        Surface(
-                            color = ObsidianBlack,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .border(1.dp, BorderHairline, RoundedCornerShape(12.dp))
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "📊 Screen: ${wellbeingSnapshot.totalScreenTimeMinutes / 60}h ${wellbeingSnapshot.totalScreenTimeMinutes % 60}m • Unlocks: ${wellbeingSnapshot.phoneUnlockCount} • Distracting: ${wellbeingSnapshot.distractingMinutesToday}m",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = FreeCyan,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(6.dp))
-                                TextButton(
-                                    onClick = { CoraminFocusAccessibilityService.openDigitalWellbeingSettings(context) },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                                ) {
-                                    Text(
-                                        text = "Wellbeing ↗",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = FreeGreen,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        }
                     }
                 }
 
-                // ONE-WAY LOCK (7 / 15 / 30 DAYS) & DIGITAL WELLBEING PERMANENT GREYSCALE CARD
+                // CLEAN APP LOCK TIMER (7 / 15 / 30 DAYS) + GREYSCALE + 1-TAP UNINSTALL
                 Surface(
                     color = BunkerSurface,
                     shape = RoundedCornerShape(18.dp),
@@ -648,11 +608,11 @@ fun RouterConfigScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         ProfessionalSectionHeader(
-                            title = "One-Way Lock & Greyscale Pause",
-                            infoText = "One-Way Lock: Once locked for 7, 15, or 30 days, you can ALWAYS block more new apps, but CANNOT unblock any blocked app until the timer finishes! Also use Digital Wellbeing 0m timer below to make Home Screen icons permanently grey.",
+                            title = "App Lock Timer (One-Way Lock)",
+                            infoText = "Lock apps for 7, 15, or 30 days. While the timer is running, locked apps show the remaining time when opened and cannot be unlocked or uninstalled until the timer finishes.",
                             leadingIcon = Icons.Default.Lock,
                             accentColor = if (is30DayHardLockActive) LockdownRed else WarningAmber,
-                            badgeText = if (is30DayHardLockActive) "🔒 $hardLockRemainingLabel" else "One-Way Ready",
+                            badgeText = if (is30DayHardLockActive) "⏳ $hardLockRemainingLabel" else "Unlocked",
                             badgeColor = if (is30DayHardLockActive) LockdownRed else FreeGreen
                         )
 
@@ -677,7 +637,7 @@ fun RouterConfigScreen(
                                         }
                                         Toast.makeText(
                                             context,
-                                            "🔒 One-Way $days-Day Lock Active! Blocked apps cannot be unlocked for $days days.",
+                                            "🔒 $days-Day Timer Lock Active! Apps locked for $days days.",
                                             Toast.LENGTH_LONG
                                         ).show()
                                     },
@@ -700,130 +660,29 @@ fun RouterConfigScreen(
                             }
                         }
 
-                        // Permanent Home Screen Greyscale Icons (Digital Wellbeing 0m Timer + Anti-Tamper Lock)
-                        Surface(
-                            color = ObsidianBlack,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .border(1.dp, BorderHairline, RoundedCornerShape(12.dp))
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "🌫️ Make Home Screen Icons Grey (Like Wellbeing)",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = TerminalWhite,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            text = "1. Tap 'Set 0m Timer' → set 0m timer on FF/FB/YT in Wellbeing (turns Home icons grey).\n2. Turn ON 'Lock Wellbeing' below so the grey icons cannot be undone!",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = SteelSlate
-                                        )
+                        FullWidthBlockerToggleRow(
+                            title = "Lock Digital Wellbeing (Keep Icons Grey)",
+                            infoDetail = "Set a 0m timer in Digital Wellbeing to turn app icons grey on your Home Screen, then turn this ON so the timer cannot be removed.",
+                            enabled = lockDigitalWellbeingApp,
+                            isPermissionReady = isBlockerPermissionReady,
+                            activeColor = WarningAmber,
+                            onToggle = { wantOn ->
+                                if (!wantOn) {
+                                    guardWithStrictMode {
+                                        lockDigitalWellbeingApp = false
+                                        prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_LOCK_DIGITAL_WELLBEING_APP, false).apply()
                                     }
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Button(
-                                        onClick = { CoraminFocusAccessibilityService.openDigitalWellbeingSettings(context) },
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = FreeCyan,
-                                            contentColor = ObsidianBlack
-                                        ),
-                                        shape = RoundedCornerShape(10.dp),
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                                    ) {
-                                        Text(
-                                            text = "Set 0m Timer ↗",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-
-                                FullWidthBlockerToggleRow(
-                                    title = "Lock Digital Wellbeing (Keep Icons Permanently Grey)",
-                                    infoDetail = "Blocks opening Digital Wellbeing settings so you cannot delete the 0-minute timer or un-grey paused apps.",
-                                    enabled = lockDigitalWellbeingApp,
-                                    isPermissionReady = isBlockerPermissionReady,
-                                    activeColor = WarningAmber,
-                                    onToggle = { wantOn ->
-                                        if (!wantOn) {
-                                            guardWithStrictMode {
-                                                lockDigitalWellbeingApp = false
-                                                prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_LOCK_DIGITAL_WELLBEING_APP, false).apply()
-                                            }
-                                        } else {
-                                            lockDigitalWellbeingApp = true
-                                            prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_LOCK_DIGITAL_WELLBEING_APP, true).apply()
-                                            Toast.makeText(
-                                                context,
-                                                "🔒 Digital Wellbeing is now locked! Home icons will stay permanently grey.",
-                                                Toast.LENGTH_SHORT
-                                            ).show()
-                                        }
-                                    }
-                                )
-
-                                // OS-Embedded Device Owner Mode (0% Battery Drain + Automatic OS Greyscale & Hard Uninstall Lock)
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(ElevatedBunker)
-                                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = if (isDeviceOwnerActive) "⚡ System-Embedded (Device Owner Active)" else "⚡ Embed Into System (Device Owner • 0% Battery)",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = if (isDeviceOwnerActive) FreeGreen else FreeCyan,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            text = if (isDeviceOwnerActive) {
-                                                "Android OS itself turns blocked apps greyscale on Home Screen and disables Force Stop & Uninstall with 0% battery."
-                                            } else {
-                                                "Optional 1-time Brevent / ADB command: embeds Coramin into Android OS so blocked apps turn grey automatically with 0% battery."
-                                            },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = SteelSlate
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Button(
-                                        onClick = {
-                                            com.example.service.CoraminDeviceAdminReceiver.copyDeviceOwnerCommandToClipboard(context)
-                                        },
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = if (isDeviceOwnerActive) FreeGreen else WarningAmber,
-                                            contentColor = ObsidianBlack
-                                        ),
-                                        shape = RoundedCornerShape(8.dp),
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                                    ) {
-                                        Text(
-                                            text = if (isDeviceOwnerActive) "Synced ✓" else "Copy Cmd",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1
-                                        )
-                                    }
+                                } else {
+                                    lockDigitalWellbeingApp = true
+                                    prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_LOCK_DIGITAL_WELLBEING_APP, true).apply()
+                                    Toast.makeText(
+                                        context,
+                                        "🔒 Digital Wellbeing locked!",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
                                 }
                             }
-                        }
+                        )
                     }
                 }
 
@@ -1610,12 +1469,9 @@ fun RouterConfigScreen(
                                 .testTag("btn_enable_anti_uninstall")
                         ) {
                             Text(
-                                text = if (isAntiUninstallAdminActive) {
-                                    "✓ Device Admin Active"
-                                } else {
-                                    "Enable Anti-Uninstall Shield"
-                                },
-                                fontWeight = FontWeight.Bold
+                                text = if (isAntiUninstallAdminActive) "✓ Anti-Uninstall Active" else "Enable Anti-Uninstall Shield",
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
                             )
                         }
                     }

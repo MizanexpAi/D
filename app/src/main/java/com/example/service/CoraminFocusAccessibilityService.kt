@@ -121,11 +121,11 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun triggerEventDrivenWatchdogBurst(ticks: Int = 5) {
+    private fun triggerEventDrivenWatchdogBurst(ticks: Int = 14) {
         if (burstTicksRemaining <= 0) {
             burstTicksRemaining = ticks
             watchdogHandler.removeCallbacks(watchdogRunnable)
-            watchdogHandler.postDelayed(watchdogRunnable, 350L)
+            watchdogHandler.postDelayed(watchdogRunnable, 300L)
         } else {
             burstTicksRemaining = maxOf(burstTicksRemaining, ticks)
         }
@@ -135,7 +135,7 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         activeServiceInstance = this
         CoraminDeviceAdminReceiver.syncOsLevelProtection(applicationContext)
-        triggerEventDrivenWatchdogBurst(5)
+        triggerEventDrivenWatchdogBurst(14)
     }
 
     override fun onDestroy() {
@@ -250,9 +250,12 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         activeServiceInstance = this
         if (event == null) return
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+            event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED ||
             event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED
         ) {
-            triggerEventDrivenWatchdogBurst(5)
+            triggerEventDrivenWatchdogBurst(14)
+        } else if (burstTicksRemaining <= 0) {
+            triggerEventDrivenWatchdogBurst(4)
         }
         val pkg = event.packageName?.toString() ?: return
 
@@ -846,16 +849,19 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 val (isWifiConnected, detectedGw) = queryRawWifiConnectionAndGateway(context)
                 if (!isWifiConnected) return false
 
-                // 1. Check Wi-Fi Name (SSID) if the OS provides the live SSID
+                // 1. Check Wi-Fi Name (SSID) only if user saved a custom SSID (ignore default placeholders)
                 val savedHomeSsid = prefs.getString(KEY_SAVED_HOME_WIFI_SSID, "")?.trim().orEmpty()
+                val isPlaceholderSsid = savedHomeSsid.isBlank() ||
+                    savedHomeSsid.equals("Home_WiFi", ignoreCase = true) ||
+                    savedHomeSsid.equals("Home Wi-Fi", ignoreCase = true)
                 val liveSsid = getLiveConnectedWifiSsid(context)
-                if (savedHomeSsid.isNotBlank() && liveSsid.isNotBlank()) {
+                if (!isPlaceholderSsid && liveSsid.isNotBlank()) {
                     return liveSsid.equals(savedHomeSsid, ignoreCase = true)
                 }
 
                 // 2. If OS masks live SSID (<unknown ssid>), verify subnet prefix only when both are non-blank
                 val savedHomeGateway = prefs.getString(KEY_SAVED_HOME_GATEWAY_IP, "")?.trim().orEmpty()
-                if (savedHomeGateway.isNotBlank() && detectedGw.isNotBlank()) {
+                if (!isPlaceholderSsid && savedHomeGateway.isNotBlank() && detectedGw.isNotBlank()) {
                     val savedPrefix = savedHomeGateway.substringBeforeLast('.', savedHomeGateway)
                     val livePrefix = detectedGw.substringBeforeLast('.', detectedGw)
                     if (detectedGw != savedHomeGateway && livePrefix != savedPrefix) {
@@ -1235,23 +1241,35 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             pkg: String
         ) {
             val label = friendlyAppName(context, pkg)
+            val pkgTimer = getPackageRemainingLockLabel(prefs, pkg)
+            val globalTimer = if (isMultiDayHardLockActive(prefs)) getRemainingHardLockLabel(prefs) else ""
+            val timerDisplay = when {
+                pkgTimer.isNotBlank() -> pkgTimer.removePrefix("🔒 ").trim()
+                globalTimer.isNotBlank() && globalTimer != "Not Locked" -> globalTimer
+                else -> "Active Focus Lock"
+            }
+
             incrementBlockedCounter(prefs, label)
             SoundEngine.triggerViolationSiren(1)
             sendUserToHomeScreen(context)
 
             Handler(Looper.getMainLooper()).post {
                 if (isOverlayPermissionGranted(context)) {
-                    showSystemOverlayBlockWindow(context.applicationContext, label)
+                    showSystemOverlayBlockWindow(context.applicationContext, label, timerDisplay)
                 } else {
                     showToastOnMain(
                         context,
-                        "🛡️ $label Blocked by Focus Guard!"
+                        "🔒 $label Locked ($timerDisplay)"
                     )
                 }
             }
         }
 
-        private fun showSystemOverlayBlockWindow(appContext: Context, blockedAppLabel: String) {
+        private fun showSystemOverlayBlockWindow(
+            appContext: Context,
+            blockedAppLabel: String,
+            remainingTimerText: String
+        ) {
             try {
                 val wm = appContext.getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return
                 dismissSystemOverlayWindow(appContext)
@@ -1267,7 +1285,7 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 val root = LinearLayout(appContext).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER
-                    setBackgroundColor(Color.parseColor("#F20B0F17"))
+                    setBackgroundColor(Color.parseColor("#F50B0F17"))
                     setPadding(dp(28), dp(32), dp(28), dp(32))
                 }
 
@@ -1288,7 +1306,7 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 }
 
                 val badgeView = TextView(appContext).apply {
-                    text = "🛡️ FOCUS SHIELD ACTIVE"
+                    text = "🔒 APP LOCKED"
                     setTextColor(Color.parseColor("#EF4444"))
                     textSize = 13f
                     typeface = Typeface.DEFAULT_BOLD
@@ -1296,12 +1314,33 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 }
 
                 val titleView = TextView(appContext).apply {
-                    text = "$blockedAppLabel is Blocked!"
+                    text = blockedAppLabel
                     setTextColor(Color.WHITE)
-                    textSize = 22f
+                    textSize = 24f
                     typeface = Typeface.DEFAULT_BOLD
                     gravity = Gravity.CENTER
-                    setPadding(0, dp(10), 0, dp(8))
+                    setPadding(0, dp(8), 0, dp(12))
+                }
+
+                // Prominent Timer Box (Replaces PIN pad of normal App Lock with exact Remaining Lock Time!)
+                val timerBox = TextView(appContext).apply {
+                    text = "⏳ $remainingTimerText"
+                    setTextColor(Color.parseColor("#F59E0B"))
+                    textSize = 18f
+                    typeface = Typeface.MONOSPACE
+                    gravity = Gravity.CENTER
+                    background = GradientDrawable().apply {
+                        setColor(Color.parseColor("#0B0F17"))
+                        cornerRadius = dp(14).toFloat()
+                        setStroke(dp(1), Color.parseColor("#F59E0B"))
+                    }
+                    setPadding(dp(18), dp(14), dp(18), dp(14))
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        bottomMargin = dp(14)
+                    }
                 }
 
                 val bodyView = TextView(appContext).apply {
@@ -1314,6 +1353,7 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
 
                 card.addView(badgeView)
                 card.addView(titleView)
+                card.addView(timerBox)
                 card.addView(bodyView)
 
                 if (videoCfg.enabled && videoCfg.hasCustomVideoFile && !videoCfg.localFilePath.isNullOrBlank()) {
@@ -1338,7 +1378,7 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 }
 
                 val returnBtn = Button(appContext).apply {
-                    text = "Got It • Back to Study"
+                    text = "🏠 Back to Home Screen"
                     setTextColor(Color.parseColor("#0B0F17"))
                     textSize = 15f
                     typeface = Typeface.DEFAULT_BOLD
