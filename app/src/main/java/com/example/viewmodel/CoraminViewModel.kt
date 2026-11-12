@@ -224,48 +224,15 @@ class CoraminViewModel(
             nextRemainingSec = 0
             nextTotalSec = 3600
         } else {
-            when (cfg.cycleMode) {
-                CycleMode.CLOCK_ALIGNED -> {
-                    val breakStartSec = cfg.clockBreakStartMinute.coerceIn(30, 59) * 60
-                    val secIntoHour = now.minute * 60 + now.second
-                    if (secIntoHour < breakStartSec) {
-                        nextPhase = LockPhase.HARD_LOCK_57M
-                        nextRemainingSec = breakStartSec - secIntoHour
-                        nextTotalSec = breakStartSec
-                    } else {
-                        nextPhase = LockPhase.FREE_WINDOW_3M
-                        nextRemainingSec = 3600 - secIntoHour
-                        nextTotalSec = (3600 - breakStartSec).coerceAtLeast(60)
-                    }
-                }
-                CycleMode.SESSION_57_3 -> {
-                    val lockSec = cfg.sessionLockMinutes.coerceIn(10, 180) * 60
-                    val breakSec = cfg.sessionBreakMinutes.coerceIn(1, 30) * 60
-                    val totalCycleSec = lockSec + breakSec
-                    nextSessionElapsed = (state.sessionElapsedSeconds + 1) % totalCycleSec
-                    if (nextSessionElapsed < lockSec) {
-                        nextPhase = LockPhase.HARD_LOCK_57M
-                        nextRemainingSec = lockSec - nextSessionElapsed
-                        nextTotalSec = lockSec
-                    } else {
-                        nextPhase = LockPhase.FREE_WINDOW_3M
-                        nextRemainingSec = totalCycleSec - nextSessionElapsed
-                        nextTotalSec = breakSec
-                    }
-                }
-            }
+            val lockSec = cfg.sessionLockMinutes.coerceIn(10, 180) * 60
+            nextSessionElapsed = (state.sessionElapsedSeconds + 1) % lockSec
+            nextPhase = LockPhase.HARD_LOCK_57M
+            nextRemainingSec = lockSec - nextSessionElapsed
+            nextTotalSec = lockSec
         }
 
-        // 2. Detect Phase Transitions (57m Lock -> 3m Free Window OR 3m Free Window -> Auto Re-Lock)
         val forcedTab = state.selectedTab
-        var slamMessage = state.lockSlamBannerMessage
-        if (previousPhase != LockPhase.FREE_WINDOW_3M && nextPhase == LockPhase.FREE_WINDOW_3M) {
-            SoundEngine.playBreakUnlockedChime()
-            slamMessage = null
-        } else if (previousPhase == LockPhase.FREE_WINDOW_3M && nextPhase == LockPhase.HARD_LOCK_57M) {
-            SoundEngine.playLockSlamAlert()
-            slamMessage = null
-        }
+        val slamMessage = state.lockSlamBannerMessage
 
         // 3. Active Study Timer: Counts during ANY active 57-minute Focus Lock session (whether the user
         // is studying in another app, studying offline with physical books, or using any tab in Coramin OS!)
@@ -274,7 +241,7 @@ class CoraminViewModel(
             val newReadingSec = cfg.todayActiveReadingSeconds + 1
             updatedConfig = cfg.copy(todayActiveReadingSeconds = newReadingSec)
             if (newReadingSec % 5L == 0L) {
-                repository.saveConfig(updatedConfig)
+                repository.saveReadingProgress(newReadingSec, cfg.todayPagesTurned)
             }
             if (newReadingSec % 60L == 0L) {
                 viewModelScope.launch {

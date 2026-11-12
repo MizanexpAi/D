@@ -153,27 +153,22 @@ fun CoraminHardcoreOsApp(
         CoraminGlanceAppWidget.refreshAllWidgets(context)
     }
 
-    // Request POST_NOTIFICATIONS on Android 13+ and start the Persistent Lockdown Foreground Service
+    // Request POST_NOTIFICATIONS on Android 13+ for scheduled Habit Reminders, and ensure persistent 57/3 notification is OFF
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
-    ) { _ ->
-        LockdownForegroundService.startService(context)
-    }
+    ) { _ -> }
 
     LaunchedEffect(Unit) {
+        // Ensure the old 57/3 persistent notification service is stopped so it never drains battery or clutters status bar
+        LockdownForegroundService.stopService(context)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.POST_NOTIFICATIONS
             ) == PackageManager.PERMISSION_GRANTED
-            if (granted) {
-                LockdownForegroundService.startService(context)
-            } else {
+            if (!granted) {
                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                LockdownForegroundService.startService(context)
             }
-        } else {
-            LockdownForegroundService.startService(context)
         }
     }
 
@@ -181,15 +176,7 @@ fun CoraminHardcoreOsApp(
         if (serviceSnapshot.isServiceRunning) {
             LockdownForegroundService.stopService(context)
         } else {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                ContextCompat.checkSelfPermission(
-                    context,
-                    Manifest.permission.POST_NOTIFICATIONS
-                ) != PackageManager.PERMISSION_GRANTED
-            ) {
-                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
-            LockdownForegroundService.startService(context)
+            LockdownForegroundService.stopService(context)
         }
     }
 

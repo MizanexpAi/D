@@ -52,7 +52,9 @@ data class InstalledAppItem(
     val appName: String,
     val iconBitmap: Bitmap?,
     val usageMinutesToday: Int,
-    val isBlocked: Boolean
+    val isBlocked: Boolean,
+    val isOneWayLocked: Boolean = false,
+    val oneWayLockRemainingLabel: String = ""
 )
 
 data class WellbeingDailySnapshot(
@@ -75,60 +77,109 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
     private val watchdogHandler = Handler(Looper.getMainLooper())
     private val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var watchdogTickCount = 0
+    private var burstTicksRemaining = 0
 
+    /**
+     * Event-Driven 0% Idle Battery Burst Engine:
+     * Instead of polling 24/7, this only wakes up for 5 short checks (~2.25s total) right after a
+     * window/app transition or touch event (to catch full-screen OpenGL games like Free Fire),
+     * then goes into 100% Deep Sleep (0% CPU & 0% Battery Drain).
+     */
     private val watchdogRunnable = object : Runnable {
         override fun run() {
             try {
                 val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
                 val screenOn = pm?.isInteractive != false
-                if (screenOn) {
-                    watchdogTickCount++
-                    runLiveAccessibilityWatchdog()
+                if (!screenOn) {
+                    burstTicksRemaining = 0
+                    return
+                }
+                watchdogTickCount++
+                runLiveAccessibilityWatchdog()
 
-                    // Every ~4.5 seconds, also check Habit Voice Reminders & ensure Foreground Service stays alive
-                    if (watchdogTickCount % 10 == 0) {
-                        bgScope.launch {
-                            runCatching {
-                                val db = CoraminDatabase.getInstance(applicationContext)
-                                val habits = db.coraminDao().getAllHabitsOnce()
-                                VoiceReminderEngine.checkAndTriggerDueHabitVoiceReminders(
-                                    applicationContext,
-                                    habits
-                                )
-                            }
+                // Check OS-level suspension & habit reminders occasionally during active screen transitions
+                if (watchdogTickCount % 8 == 1) {
+                    CoraminDeviceAdminReceiver.syncOsLevelProtection(applicationContext)
+                    bgScope.launch {
+                        runCatching {
+                            val db = CoraminDatabase.getInstance(applicationContext)
+                            val habits = db.coraminDao().getAllHabitsOnce()
+                            VoiceReminderEngine.checkAndTriggerDueHabitVoiceReminders(
+                                applicationContext,
+                                habits
+                            )
                         }
                     }
                 }
             } catch (_: Throwable) {
             } finally {
-                watchdogHandler.postDelayed(this, 450L)
+                burstTicksRemaining--
+                if (burstTicksRemaining > 0) {
+                    watchdogHandler.postDelayed(this, 450L)
+                }
             }
+        }
+    }
+
+    private fun triggerEventDrivenWatchdogBurst(ticks: Int = 5) {
+        if (burstTicksRemaining <= 0) {
+            burstTicksRemaining = ticks
+            watchdogHandler.removeCallbacks(watchdogRunnable)
+            watchdogHandler.postDelayed(watchdogRunnable, 350L)
+        } else {
+            burstTicksRemaining = maxOf(burstTicksRemaining, ticks)
         }
     }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         activeServiceInstance = this
-        watchdogHandler.removeCallbacks(watchdogRunnable)
-        watchdogHandler.post(watchdogRunnable)
+        CoraminDeviceAdminReceiver.syncOsLevelProtection(applicationContext)
+        triggerEventDrivenWatchdogBurst(5)
     }
 
     override fun onDestroy() {
         if (activeServiceInstance === this) {
             activeServiceInstance = null
         }
+        burstTicksRemaining = 0
         watchdogHandler.removeCallbacks(watchdogRunnable)
         super.onDestroy()
     }
 
     /**
-     * Runs every 450ms while the screen is ON, inspecting the active window directly even if
-     * no new AccessibilityEvent was emitted. This prevents "after a short while" bypasses!
+     * Runs every 450ms while the screen is ON, inspecting the active window AND UsageStats foreground
+     * package even if rootInActiveWindow is null (such as in full-screen OpenGL/Unity games like Free Fire!).
      */
     private fun runLiveAccessibilityWatchdog() {
         val prefs = applicationContext.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
-        val root = rootInActiveWindow ?: return
-        val pkg = root.packageName?.toString() ?: return
+        val root = rootInActiveWindow
+        val rootPkg = root?.packageName?.toString()
+
+        // Collect all visible window packages (catches games running underneath ColorOS Game Space / floating bars)
+        val candidatePackages = linkedSetOf<String>()
+        if (!rootPkg.isNullOrBlank()) {
+            candidatePackages.add(rootPkg)
+        }
+        runCatching {
+            windows?.forEach { win ->
+                val wPkg = win.root?.packageName?.toString()
+                if (!wPkg.isNullOrBlank()) {
+                    candidatePackages.add(wPkg)
+                }
+            }
+        }
+        // Fallback / supplement with UsageStats foreground package (essential for Free Fire & full-screen games where rootInActiveWindow is null!)
+        if (isUsageStatsPermissionGranted(applicationContext)) {
+            detectForegroundPackageViaUsageStats(applicationContext)?.let { usagePkg ->
+                if (usagePkg.isNotBlank()) {
+                    candidatePackages.add(usagePkg)
+                }
+            }
+        }
+
+        if (candidatePackages.isEmpty()) return
+        val pkg = rootPkg ?: candidatePackages.first()
 
         val isSettingsOrInstallerPkg = isSettingsOrInstallerPackage(pkg)
         val isLauncherPkg = isLauncherPackage(pkg)
@@ -143,14 +194,18 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             if (isSettingsOrInstallerPkg) return
         }
 
-        if (isIgnoredSystemPackage(applicationContext, pkg)) return
         if (!isFocusLockOrScheduleActive(prefs, applicationContext)) return
 
-        // Full App Block check directly from live rootInActiveWindow
-        if (shouldBlockPackageCompletely(prefs, pkg)) {
-            executeImmediateAppBlock(prefs, pkg)
-            return
+        // Check every active candidate package (so full-screen Free Fire or newly blocked apps never slip past overlays)
+        for (activePkg in candidatePackages) {
+            if (isIgnoredSystemPackage(applicationContext, activePkg)) continue
+            if (shouldBlockPackageCompletely(prefs, activePkg)) {
+                executeImmediateAppBlock(prefs, activePkg)
+                return
+            }
         }
+
+        if (isIgnoredSystemPackage(applicationContext, pkg)) return
 
         // Surgical YouTube Shorts check
         val blockYoutubeFull = prefs.getBoolean(KEY_BLOCK_YOUTUBE_FULL_APP, true)
@@ -194,6 +249,11 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         activeServiceInstance = this
         if (event == null) return
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+            event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED
+        ) {
+            triggerEventDrivenWatchdogBurst(5)
+        }
         val pkg = event.packageName?.toString() ?: return
 
         val prefs = applicationContext.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
@@ -652,6 +712,9 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         const val KEY_ANTI_UNINSTALL_SHIELD = "anti_uninstall_shield_enabled"
         const val KEY_HARD_LOCK_UNTIL_EPOCH_MS = "hard_lock_until_epoch_ms"
         const val KEY_HARD_LOCK_TOTAL_DAYS = "hard_lock_total_days"
+        const val KEY_ONE_WAY_APP_LOCK_PREFIX = "one_way_lock_until_"
+        const val KEY_USER_BLOCKED_PACKAGES_SET = "user_blocked_packages_set"
+        const val KEY_USER_UNBLOCKED_PACKAGES_SET = "user_unblocked_packages_set"
         const val KEY_ALWAYS_ENFORCE_BLOCKER = "always_enforce_blocker"
         const val KEY_HOME_WIFI_ONLY_MODE = "home_wifi_only_mode"
         const val KEY_SAVED_HOME_WIFI_SSID = "saved_home_wifi_ssid"
@@ -663,6 +726,8 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         const val KEY_BLOCK_TIKTOK = "block_tiktok_feed"
         const val KEY_BLOCK_FACEBOOK = "block_facebook_watch"
         const val KEY_BLOCK_REDDIT_SOCIAL = "block_reddit_social"
+        const val KEY_BLOCK_FREE_FIRE_GAMES = "block_free_fire_games"
+        const val KEY_LOCK_DIGITAL_WELLBEING_APP = "lock_digital_wellbeing_app"
         const val KEY_SCHEDULE_MORNING = "schedule_morning_enabled"
         const val KEY_SCHEDULE_AFTERNOON = "schedule_afternoon_enabled"
         const val KEY_SCHEDULE_NIGHT = "schedule_night_enabled"
@@ -766,6 +831,7 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 .putString(KEY_SAVED_HOME_GATEWAY_IP, detectedGw)
                 .putBoolean(KEY_HOME_WIFI_ONLY_MODE, true)
                 .commit()
+            CoraminDeviceAdminReceiver.syncOsLevelProtection(context)
         }
 
         /**
@@ -803,19 +869,64 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         }
 
         /**
-         * Activates a multi-day (e.g. 30-Day / 1 Month) unbreakable Hard Lock timer.
-         * While active, no blocked app can be unblocked and Strict Mode cannot be turned off.
+         * Activates a One-Way Multi-Day (7 / 15 / 30 Days) unbreakable Hard Lock timer.
+         * One-Way Rule: Users CAN always add new apps to the blocklist, but CANNOT unblock any
+         * blocked app or disable Strict Mode until the countdown finishes.
          */
         fun activateMultiDayHardLock(context: Context, days: Int) {
             val safeDays = days.coerceIn(1, 365)
-            val untilMs = System.currentTimeMillis() + (safeDays.toLong() * 24L * 60L * 60L * 1000L)
             val prefs = context.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
-            prefs.edit()
-                .putLong(KEY_HARD_LOCK_UNTIL_EPOCH_MS, untilMs)
+            val requestedUntilMs = System.currentTimeMillis() + (safeDays.toLong() * 24L * 60L * 60L * 1000L)
+            val existingUntilMs = prefs.getLong(KEY_HARD_LOCK_UNTIL_EPOCH_MS, 0L)
+            // One-Way: only allow extending the lock duration, never shortening an active lock!
+            val finalUntilMs = maxOf(existingUntilMs, requestedUntilMs)
+
+            val editor = prefs.edit()
+                .putLong(KEY_HARD_LOCK_UNTIL_EPOCH_MS, finalUntilMs)
                 .putInt(KEY_HARD_LOCK_TOTAL_DAYS, safeDays)
                 .putBoolean(KEY_STRICT_MODE, true)
-                .putBoolean(KEY_ALWAYS_ENFORCE_BLOCKER, true)
+
+            // Also stamp all currently blocked packages with this One-Way Lock expiration
+            getBlockedPackagesSet(prefs).forEach { pkg ->
+                val prevPkgUntil = prefs.getLong(KEY_ONE_WAY_APP_LOCK_PREFIX + pkg, 0L)
+                editor.putLong(KEY_ONE_WAY_APP_LOCK_PREFIX + pkg, maxOf(prevPkgUntil, finalUntilMs))
+            }
+            editor.commit()
+            CoraminDeviceAdminReceiver.syncOsLevelProtection(context)
+        }
+
+        /**
+         * Locks a specific app package One-Way for 7, 15, or 30 days so it cannot be unblocked.
+         */
+        fun lockSinglePackageForDays(context: Context, packageName: String, days: Int) {
+            val safeDays = days.coerceIn(1, 365)
+            setPackageBlocked(context, packageName, true)
+            val prefs = context.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
+            val requestedUntilMs = System.currentTimeMillis() + (safeDays.toLong() * 24L * 60L * 60L * 1000L)
+            val existingUntilMs = prefs.getLong(KEY_ONE_WAY_APP_LOCK_PREFIX + packageName, 0L)
+            prefs.edit()
+                .putLong(KEY_ONE_WAY_APP_LOCK_PREFIX + packageName, maxOf(existingUntilMs, requestedUntilMs))
+                .putBoolean(KEY_STRICT_MODE, true)
                 .commit()
+            CoraminDeviceAdminReceiver.syncOsLevelProtection(context)
+        }
+
+        fun isPackageOneWayLocked(prefs: android.content.SharedPreferences, packageName: String): Boolean {
+            if (isMultiDayHardLockActive(prefs)) return true
+            val pkgUntil = prefs.getLong(KEY_ONE_WAY_APP_LOCK_PREFIX + packageName, 0L)
+            return pkgUntil > System.currentTimeMillis()
+        }
+
+        fun getPackageRemainingLockLabel(prefs: android.content.SharedPreferences, packageName: String): String {
+            val globalUntil = prefs.getLong(KEY_HARD_LOCK_UNTIL_EPOCH_MS, 0L)
+            val pkgUntil = prefs.getLong(KEY_ONE_WAY_APP_LOCK_PREFIX + packageName, 0L)
+            val effectiveUntil = maxOf(globalUntil, pkgUntil)
+            val remMs = (effectiveUntil - System.currentTimeMillis()).coerceAtLeast(0L)
+            if (remMs <= 0L) return ""
+            val totalHours = remMs / (1000L * 60L * 60L)
+            val days = totalHours / 24L
+            val hours = totalHours % 24L
+            return if (days > 0L) "🔒 ${days}d ${hours}h left" else "🔒 ${hours}h left"
         }
 
         fun isMultiDayHardLockActive(prefs: android.content.SharedPreferences): Boolean {
@@ -862,11 +973,6 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 }
             }
 
-            val snapshot = LockdownForegroundService.serviceState.value
-            if (snapshot.lockPhase == LockPhase.FREE_WINDOW_3M) {
-                return false
-            }
-
             // While connected to Home Wi-Fi (or when 24/7 mode / Multi-Day Hard Lock is on), block distracting apps!
             if (homeWifiOnlyMode || isMultiDayHardLockActive(prefs)) {
                 return true
@@ -874,10 +980,6 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
 
             val alwaysEnforce = prefs.getBoolean(KEY_ALWAYS_ENFORCE_BLOCKER, true)
             if (alwaysEnforce) return true
-
-            if (snapshot.isServiceRunning && snapshot.lockPhase == LockPhase.HARD_LOCK_57M) {
-                return true
-            }
 
             val now = LocalTime.now()
             val nowMin = now.hour * 60 + now.minute
@@ -896,16 +998,45 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             if (afternoonOn && isNowInMinuteWindow(nowMin, afternoonStart, afternoonEnd)) return true
             if (nightOn && isNowInMinuteWindow(nowMin, nightStart, nightEnd)) return true
 
-            return snapshot.lockPhase == LockPhase.HARD_LOCK_57M
+            return false
         }
+
+        val FREE_FIRE_AND_GAME_PACKAGES = listOf(
+            "com.dts.freefireth",
+            "com.dts.freefiremax",
+            "com.tencent.ig",
+            "com.pubg.imobile",
+            "com.pubg.krmobile",
+            "com.mobile.legends",
+            "com.supercell.clashofclans",
+            "com.supercell.clashroyale",
+            "com.activision.callofduty.shooter",
+            "com.roblox.client",
+            "com.ea.gp.fifamobile"
+        )
+
+        val DIGITAL_WELLBEING_PACKAGES = listOf(
+            "com.google.android.apps.wellbeing",
+            "com.coloros.digitalwellbeing",
+            "com.oplus.digitalwellbeing",
+            "com.samsung.android.forest",
+            "com.xiaomi.misettings"
+        )
 
         fun getBlockedPackagesSet(prefs: android.content.SharedPreferences): Set<String> {
             val raw = prefs.getString("blacklisted_apps", null)
-                ?: "com.zhiliaoapp.musically,com.ss.android.ugc.trill,com.instagram.android,com.google.android.youtube,com.facebook.katana,com.reddit.frontpage"
+                ?: "com.zhiliaoapp.musically,com.ss.android.ugc.trill,com.instagram.android,com.google.android.youtube,com.facebook.katana,com.reddit.frontpage,com.dts.freefireth,com.dts.freefiremax"
             val set = raw.split(",")
                 .map { it.trim() }
                 .filter { it.isNotEmpty() }
                 .toMutableSet()
+
+            // Permanent user-blocked set (never overwritten by background timers)
+            val userSavedSet = prefs.getStringSet(KEY_USER_BLOCKED_PACKAGES_SET, emptySet()).orEmpty()
+            set.addAll(userSavedSet)
+
+            val userUnblockedSet = prefs.getStringSet(KEY_USER_UNBLOCKED_PACKAGES_SET, emptySet()).orEmpty()
+            set.removeAll(userUnblockedSet)
 
             if (prefs.getBoolean(KEY_BLOCK_YOUTUBE_FULL_APP, true)) {
                 set.add("com.google.android.youtube")
@@ -925,6 +1056,12 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 set.add("com.reddit.frontpage")
                 set.add("com.twitter.android")
             }
+            if (prefs.getBoolean(KEY_BLOCK_FREE_FIRE_GAMES, true)) {
+                set.addAll(FREE_FIRE_AND_GAME_PACKAGES)
+            }
+            if (prefs.getBoolean(KEY_LOCK_DIGITAL_WELLBEING_APP, false)) {
+                set.addAll(DIGITAL_WELLBEING_PACKAGES)
+            }
             return set
         }
 
@@ -934,15 +1071,50 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             blocked: Boolean
         ) {
             val prefs = context.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
-            val current = (prefs.getString("blacklisted_apps", "") ?: "")
+            // Enforce One-Way Lock: never allow unblocking if locked by 7/15/30-day One-Way Lock!
+            if (!blocked && isPackageOneWayLocked(prefs, packageName)) {
+                val remLabel = getPackageRemainingLockLabel(prefs, packageName)
+                showToastOnMain(
+                    context,
+                    "🔒 One-Way Lock active ($remLabel)! Cannot unblock until timer expires."
+                )
+                return
+            }
+
+            val currentCsvSet = (prefs.getString("blacklisted_apps", "") ?: "")
                 .split(",")
                 .map { it.trim() }
                 .filter { it.isNotEmpty() }
                 .toMutableSet()
 
-            if (blocked) current.add(packageName) else current.remove(packageName)
+            val userBlockedSet = prefs.getStringSet(KEY_USER_BLOCKED_PACKAGES_SET, emptySet())
+                .orEmpty()
+                .toMutableSet()
+            val userUnblockedSet = prefs.getStringSet(KEY_USER_UNBLOCKED_PACKAGES_SET, emptySet())
+                .orEmpty()
+                .toMutableSet()
 
-            val editor = prefs.edit().putString("blacklisted_apps", current.joinToString(", "))
+            if (blocked) {
+                currentCsvSet.add(packageName)
+                userBlockedSet.add(packageName)
+                userUnblockedSet.remove(packageName)
+            } else {
+                currentCsvSet.remove(packageName)
+                userBlockedSet.remove(packageName)
+                userUnblockedSet.add(packageName)
+            }
+
+            val editor = prefs.edit()
+                .putString("blacklisted_apps", currentCsvSet.joinToString(", "))
+                .putStringSet(KEY_USER_BLOCKED_PACKAGES_SET, userBlockedSet)
+                .putStringSet(KEY_USER_UNBLOCKED_PACKAGES_SET, userUnblockedSet)
+
+            // If global One-Way Lock is currently active and user just blocked a new app, lock it too!
+            if (blocked && isMultiDayHardLockActive(prefs)) {
+                val globalUntil = prefs.getLong(KEY_HARD_LOCK_UNTIL_EPOCH_MS, 0L)
+                editor.putLong(KEY_ONE_WAY_APP_LOCK_PREFIX + packageName, globalUntil)
+            }
+
             if (packageName == "com.google.android.youtube") {
                 editor.putBoolean(KEY_BLOCK_YOUTUBE_FULL_APP, blocked)
             } else if (packageName == "com.instagram.android") {
@@ -951,8 +1123,13 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 editor.putBoolean(KEY_BLOCK_TIKTOK, blocked)
             } else if (packageName == "com.facebook.katana" || packageName == "com.facebook.lite") {
                 editor.putBoolean(KEY_BLOCK_FACEBOOK, blocked)
+            } else if (packageName in FREE_FIRE_AND_GAME_PACKAGES) {
+                if (blocked) {
+                    editor.putBoolean(KEY_BLOCK_FREE_FIRE_GAMES, true)
+                }
             }
             editor.commit()
+            CoraminDeviceAdminReceiver.syncOsLevelProtection(context)
         }
 
         fun shouldBlockPackageCompletely(
@@ -965,6 +1142,14 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             }
             val blockTikTok = prefs.getBoolean(KEY_BLOCK_TIKTOK, true)
             if (blockTikTok && pkg.contains("tiktok", ignoreCase = true)) {
+                return true
+            }
+            val blockGames = prefs.getBoolean(KEY_BLOCK_FREE_FIRE_GAMES, true)
+            if (blockGames && (pkg.contains("freefire", ignoreCase = true) || pkg.contains("dts.freefire", ignoreCase = true))) {
+                return true
+            }
+            val lockWellbeing = prefs.getBoolean(KEY_LOCK_DIGITAL_WELLBEING_APP, false)
+            if (lockWellbeing && DIGITAL_WELLBEING_PACKAGES.any { it.equals(pkg, ignoreCase = true) }) {
                 return true
             }
             return false
@@ -1228,6 +1413,8 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                     val iconBmp = drawable?.let { drawableToBitmap(it, 72) }
                     val mins = usageMap[pkg] ?: 0
                     val isBlocked = blockedSet.any { it.equals(pkg, ignoreCase = true) }
+                    val isLockedOneWay = isBlocked && isPackageOneWayLocked(prefs, pkg)
+                    val remLabel = if (isLockedOneWay) getPackageRemainingLockLabel(prefs, pkg) else ""
 
                     items.add(
                         InstalledAppItem(
@@ -1235,16 +1422,43 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                             appName = label,
                             iconBitmap = iconBmp,
                             usageMinutesToday = mins,
-                            isBlocked = isBlocked
+                            isBlocked = isBlocked,
+                            isOneWayLocked = isLockedOneWay,
+                            oneWayLockRemainingLabel = remLabel
                         )
                     )
                 }
 
+                // Also include any app that has usage today (catches games hidden inside ColorOS Game Space!)
+                for ((pkg, mins) in usageMap) {
+                    if (pkg != context.packageName && !isIgnoredSystemPackage(context, pkg) && seenPackages.add(pkg)) {
+                        val isBlocked = blockedSet.any { it.equals(pkg, ignoreCase = true) }
+                        val isLockedOneWay = isBlocked && isPackageOneWayLocked(prefs, pkg)
+                        val remLabel = if (isLockedOneWay) getPackageRemainingLockLabel(prefs, pkg) else ""
+                        val drawable = runCatching { pm.getApplicationIcon(pkg) }.getOrNull()
+                        items.add(
+                            InstalledAppItem(
+                                packageName = pkg,
+                                appName = friendlyAppName(context, pkg),
+                                iconBitmap = drawable?.let { drawableToBitmap(it, 72) },
+                                usageMinutesToday = mins,
+                                isBlocked = isBlocked,
+                                isOneWayLocked = isLockedOneWay,
+                                oneWayLockRemainingLabel = remLabel
+                            )
+                        )
+                    }
+                }
+
                 val wellKnownApps = listOf(
+                    "com.dts.freefireth" to "Free Fire",
+                    "com.dts.freefiremax" to "Free Fire MAX",
+                    "com.tencent.ig" to "PUBG Mobile",
                     "com.google.android.youtube" to "YouTube",
                     "com.instagram.android" to "Instagram",
                     "com.zhiliaoapp.musically" to "TikTok",
                     "com.facebook.katana" to "Facebook",
+                    "com.facebook.lite" to "Facebook Lite",
                     "com.reddit.frontpage" to "Reddit",
                     "com.twitter.android" to "X (Twitter)",
                     "org.telegram.messenger" to "Telegram",
@@ -1254,13 +1468,18 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 )
                 for ((pkg, title) in wellKnownApps) {
                     if (seenPackages.add(pkg)) {
+                        val isBlocked = blockedSet.any { it.equals(pkg, ignoreCase = true) }
+                        val isLockedOneWay = isBlocked && isPackageOneWayLocked(prefs, pkg)
+                        val remLabel = if (isLockedOneWay) getPackageRemainingLockLabel(prefs, pkg) else ""
                         items.add(
                             InstalledAppItem(
                                 packageName = pkg,
                                 appName = title,
                                 iconBitmap = null,
                                 usageMinutesToday = usageMap[pkg] ?: 0,
-                                isBlocked = blockedSet.any { it.equals(pkg, ignoreCase = true) }
+                                isBlocked = isBlocked,
+                                isOneWayLocked = isLockedOneWay,
+                                oneWayLockRemainingLabel = remLabel
                             )
                         )
                     }
@@ -1457,6 +1676,9 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 if (!resolved.isNullOrBlank()) return resolved
             }
             return when {
+                pkg.contains("freefiremax", ignoreCase = true) -> "Free Fire MAX"
+                pkg.contains("freefire", ignoreCase = true) -> "Free Fire"
+                pkg.contains("tencent.ig", ignoreCase = true) || pkg.contains("pubg", ignoreCase = true) -> "PUBG Mobile"
                 pkg.contains("youtube", ignoreCase = true) -> "YouTube"
                 pkg.contains("instagram", ignoreCase = true) -> "Instagram"
                 pkg.contains("musically", ignoreCase = true) ||

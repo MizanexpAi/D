@@ -109,7 +109,27 @@ class CoraminRepository(
         )
     }
 
+    fun saveReadingProgress(readingSeconds: Long, pagesTurned: Int) {
+        prefs.edit()
+            .putLong("today_reading_sec", readingSeconds)
+            .putInt("today_pages_turned", pagesTurned)
+            .putLong("last_active_epoch_day", LocalDate.now().toEpochDay())
+            .apply()
+    }
+
     fun saveConfig(state: SystemConfigState) {
+        // Always preserve any newly blocked apps in SharedPreferences so 5s timer ticks never overwrite them
+        val currentBlockedCsv = prefs.getString("blacklisted_apps", null)
+        val mergedBlockedCsv = if (!currentBlockedCsv.isNullOrBlank()) {
+            val combined = (currentBlockedCsv.split(",") + state.blacklistedAppsCsv.split(","))
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+            combined.joinToString(", ")
+        } else {
+            state.blacklistedAppsCsv
+        }
+
         prefs.edit()
             .putString("main_focus", state.mainFocus)
             .putInt("study_start_hour", state.studyStartHour)
@@ -125,7 +145,7 @@ class CoraminRepository(
             .putInt("session_break_mins", state.sessionBreakMinutes)
             .putInt("guilt_idle_sec", state.guiltIdleThresholdSeconds)
             .putBoolean("auto_force_pdf_relock", state.autoForcePdfOnRelock)
-            .putString("blacklisted_apps", state.blacklistedAppsCsv)
+            .putString("blacklisted_apps", mergedBlockedCsv)
             .putString("blacklisted_sites", state.blacklistedSitesCsv)
             .putLong("today_reading_sec", state.todayActiveReadingSeconds)
             .putInt("today_pages_turned", state.todayPagesTurned)

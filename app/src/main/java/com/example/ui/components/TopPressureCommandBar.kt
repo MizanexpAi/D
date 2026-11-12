@@ -121,13 +121,14 @@ fun TopPressureCommandBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // Left: Sleek Timer Pill (Tap to open 57/3 Timer Settings)
+            // Left: Sleek Focus Guard & Study Status Pill
+            val studyMinsToday = (uiState.config.todayActiveReadingSeconds / 60L).toInt()
             Surface(
                 color = BunkerSurface,
                 shape = RoundedCornerShape(50),
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
-                    .clickable { showCycleEngineDialog = true }
+                    .clickable { showEditFocusDialog = true }
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -154,7 +155,7 @@ fun TopPressureCommandBar(
                             )
                         }
                         Icon(
-                            imageVector = if (uiState.is3mFreeWindowActive) Icons.Default.LockOpen else Icons.Default.Lock,
+                            imageVector = if (uiState.lockPhase == LockPhase.OUTSIDE_STUDY_HOURS) Icons.Default.LockOpen else Icons.Default.Lock,
                             contentDescription = null,
                             tint = primaryAccent,
                             modifier = Modifier.size(10.dp)
@@ -164,9 +165,9 @@ fun TopPressureCommandBar(
                     Spacer(modifier = Modifier.width(8.dp))
 
                     Text(
-                        text = timerFormatted,
+                        text = if (uiState.liveNetworkDetectedWifi) "🏠 Home Locked" else "🚶 Unlocked",
                         style = MaterialTheme.typography.titleMedium,
-                        fontSize = 15.sp,
+                        fontSize = 14.5.sp,
                         color = TerminalWhite,
                         fontWeight = FontWeight.ExtraBold,
                         softWrap = false,
@@ -176,11 +177,7 @@ fun TopPressureCommandBar(
                     Spacer(modifier = Modifier.width(6.dp))
 
                     Text(
-                        text = when (uiState.lockPhase) {
-                            LockPhase.HARD_LOCK_57M -> "57m Focus"
-                            LockPhase.FREE_WINDOW_3M -> "3m Break"
-                            LockPhase.OUTSIDE_STUDY_HOURS -> "Standby"
-                        },
+                        text = "• ${studyMinsToday}m",
                         style = MaterialTheme.typography.labelMedium,
                         color = primaryAccent,
                         fontWeight = FontWeight.Bold,

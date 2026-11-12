@@ -67,6 +67,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -161,6 +163,12 @@ fun RouterConfigScreen(
     var blockRedditSocial by remember {
         mutableStateOf(prefs.getBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_REDDIT_SOCIAL, true))
     }
+    var blockFreeFireGames by remember {
+        mutableStateOf(prefs.getBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_FREE_FIRE_GAMES, true))
+    }
+    var lockDigitalWellbeingApp by remember {
+        mutableStateOf(prefs.getBoolean(CoraminFocusAccessibilityService.KEY_LOCK_DIGITAL_WELLBEING_APP, false))
+    }
     var morningScheduleEnabled by remember {
         mutableStateOf(prefs.getBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_MORNING, true))
     }
@@ -206,6 +214,12 @@ fun RouterConfigScreen(
     }
     var isAntiUninstallAdminActive by remember {
         mutableStateOf(com.example.service.CoraminDeviceAdminReceiver.isAntiUninstallActive(context))
+    }
+    var isDeviceOwnerActive by remember {
+        mutableStateOf(com.example.service.CoraminDeviceAdminReceiver.isDeviceOwnerActive(context))
+    }
+    var isBatteryUnrestricted by remember {
+        mutableStateOf(com.example.service.CoraminDeviceAdminReceiver.isIgnoringBatteryOptimizations(context))
     }
     var is30DayHardLockActive by remember {
         mutableStateOf(CoraminFocusAccessibilityService.isMultiDayHardLockActive(prefs))
@@ -265,6 +279,8 @@ fun RouterConfigScreen(
         blockTikTokFeed,
         blockFacebookWatch,
         blockRedditSocial,
+        blockFreeFireGames,
+        lockDigitalWellbeingApp,
         isUsageAccessGranted
     ) {
         val loadedApps = withContext(Dispatchers.IO) {
@@ -285,6 +301,9 @@ fun RouterConfigScreen(
                 isOverlayGranted = CoraminFocusAccessibilityService.isOverlayPermissionGranted(context)
                 isOsAccessibilityEnabled = CoraminFocusAccessibilityService.isAccessibilityServiceEnabled(context)
                 isAntiUninstallAdminActive = com.example.service.CoraminDeviceAdminReceiver.isAntiUninstallActive(context)
+                isDeviceOwnerActive = com.example.service.CoraminDeviceAdminReceiver.isDeviceOwnerActive(context)
+                isBatteryUnrestricted = com.example.service.CoraminDeviceAdminReceiver.isIgnoringBatteryOptimizations(context)
+                com.example.service.CoraminDeviceAdminReceiver.syncOsLevelProtection(context)
                 is30DayHardLockActive = CoraminFocusAccessibilityService.isMultiDayHardLockActive(prefs)
                 hardLockRemainingLabel = CoraminFocusAccessibilityService.getRemainingHardLockLabel(prefs)
                 totalBlockedIntercepts = prefs.getInt(CoraminFocusAccessibilityService.KEY_TOTAL_BLOCKED_INTERCEPTS, 0)
@@ -447,9 +466,10 @@ fun RouterConfigScreen(
                     isUsageAccessGranted,
                     isOverlayGranted,
                     isOsAccessibilityEnabled,
-                    isAntiUninstallAdminActive
+                    isAntiUninstallAdminActive,
+                    isBatteryUnrestricted
                 ).count { it }
-                val allPermissionsReady = grantedPermCount == 4
+                val allPermissionsReady = grantedPermCount == 5
 
                 Surface(
                     color = BunkerSurface,
@@ -488,7 +508,7 @@ fun RouterConfigScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
-                                    text = "OS Blocker Permissions ($grantedPermCount/4)",
+                                    text = "OS Blocker Permissions ($grantedPermCount/5)",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = TerminalWhite,
                                     fontWeight = FontWeight.Bold
@@ -504,7 +524,7 @@ fun RouterConfigScreen(
                                     shape = RoundedCornerShape(50)
                                 ) {
                                     Text(
-                                        text = if (allPermissionsReady) "All Ready" else "Tap to Setup",
+                                        text = if (allPermissionsReady) "All Ready • 0% Drain" else "Tap to Setup",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (allPermissionsReady) FreeGreen else WarningAmber,
                                         fontWeight = FontWeight.Bold,
@@ -538,21 +558,30 @@ fun RouterConfigScreen(
                                     onClick = { CoraminFocusAccessibilityService.openOverlaySettings(context) }
                                 )
                                 PermissionStepRow(
-                                    stepTitle = "3. Accessibility (Shorts, Web & Settings Guard)",
-                                    infoDetail = "Required for surgical YouTube Shorts/Reels blocking, browser website blocking, and Settings anti-uninstall guard.",
+                                    stepTitle = "3. Accessibility (0% Idle Battery Event Engine)",
+                                    infoDetail = "Event-driven OS hook (0% CPU when idle). Catches Free Fire, Shorts, Reels, and Settings tamper attempts.",
                                     isGranted = isOsAccessibilityEnabled,
                                     buttonText = if (isOsAccessibilityEnabled) "Done" else "Enable",
                                     onClick = { CoraminFocusAccessibilityService.openAccessibilitySettings(context) }
                                 )
                                 PermissionStepRow(
-                                    stepTitle = "4. Anti-Uninstall Admin (OS Delete Lock)",
-                                    infoDetail = "Locks Home Screen & Settings Uninstall so Coramin OS cannot be deleted during active focus locks.",
+                                    stepTitle = "4. Real OS Device Admin (Anti-Uninstall Lock)",
+                                    infoDetail = "System-level DevicePolicyManager lock: Android OS itself blocks Home Screen uninstall with 0% battery drain.",
                                     isGranted = isAntiUninstallAdminActive,
-                                    buttonText = if (isAntiUninstallAdminActive) "Done" else "Activate",
+                                    buttonText = if (isAntiUninstallAdminActive) "Active" else "Activate",
                                     onClick = {
                                         com.example.service.CoraminDeviceAdminReceiver.requestEnableAntiUninstall(context)
                                         isAntiUninstallAdminActive = com.example.service.CoraminDeviceAdminReceiver.isAntiUninstallActive(context)
                                         strictPinLockActive = true
+                                    }
+                                )
+                                PermissionStepRow(
+                                    stepTitle = "5. Unrestricted Battery (Never Shut Down)",
+                                    infoDetail = "Whitelists Coramin in Android Doze/ColorOS so the OS never shuts down the Accessibility blocker in the background.",
+                                    isGranted = isBatteryUnrestricted,
+                                    buttonText = if (isBatteryUnrestricted) "Done" else "Allow",
+                                    onClick = {
+                                        com.example.service.CoraminDeviceAdminReceiver.requestIgnoreBatteryOptimizations(context)
                                     }
                                 )
                             }
@@ -600,7 +629,205 @@ fun RouterConfigScreen(
                     }
                 }
 
-                // SOCIAL & SHORT-VIDEO SHIELD
+                // ONE-WAY LOCK (7 / 15 / 30 DAYS) & DIGITAL WELLBEING PERMANENT GREYSCALE CARD
+                Surface(
+                    color = BunkerSurface,
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(
+                            1.dp,
+                            if (is30DayHardLockActive) LockdownRed.copy(alpha = 0.65f) else WarningAmber.copy(alpha = 0.45f),
+                            RoundedCornerShape(18.dp)
+                        )
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ProfessionalSectionHeader(
+                            title = "One-Way Lock & Greyscale Pause",
+                            infoText = "One-Way Lock: Once locked for 7, 15, or 30 days, you can ALWAYS block more new apps, but CANNOT unblock any blocked app until the timer finishes! Also use Digital Wellbeing 0m timer below to make Home Screen icons permanently grey.",
+                            leadingIcon = Icons.Default.Lock,
+                            accentColor = if (is30DayHardLockActive) LockdownRed else WarningAmber,
+                            badgeText = if (is30DayHardLockActive) "🔒 $hardLockRemainingLabel" else "One-Way Ready",
+                            badgeColor = if (is30DayHardLockActive) LockdownRed else FreeGreen
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(
+                                "🔒 7 Days" to 7,
+                                "🔒 15 Days" to 15,
+                                "🔒 30 Days" to 30
+                            ).forEach { (label, days) ->
+                                Button(
+                                    onClick = {
+                                        CoraminFocusAccessibilityService.activateMultiDayHardLock(context, days)
+                                        strictPinLockActive = true
+                                        is30DayHardLockActive = true
+                                        hardLockRemainingLabel = CoraminFocusAccessibilityService.getRemainingHardLockLabel(prefs)
+                                        installedAppsRefreshTick++
+                                        if (!com.example.service.CoraminDeviceAdminReceiver.isAntiUninstallActive(context)) {
+                                            com.example.service.CoraminDeviceAdminReceiver.requestEnableAntiUninstall(context)
+                                        }
+                                        Toast.makeText(
+                                            context,
+                                            "🔒 One-Way $days-Day Lock Active! Blocked apps cannot be unlocked for $days days.",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (days == 30) LockdownRed else ElevatedBunker,
+                                        contentColor = TerminalWhite
+                                    ),
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 9.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+
+                        // Permanent Home Screen Greyscale Icons (Digital Wellbeing 0m Timer + Anti-Tamper Lock)
+                        Surface(
+                            color = ObsidianBlack,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, BorderHairline, RoundedCornerShape(12.dp))
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "🌫️ Make Home Screen Icons Grey (Like Wellbeing)",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = TerminalWhite,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = "1. Tap 'Set 0m Timer' → set 0m timer on FF/FB/YT in Wellbeing (turns Home icons grey).\n2. Turn ON 'Lock Wellbeing' below so the grey icons cannot be undone!",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = SteelSlate
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Button(
+                                        onClick = { CoraminFocusAccessibilityService.openDigitalWellbeingSettings(context) },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = FreeCyan,
+                                            contentColor = ObsidianBlack
+                                        ),
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(
+                                            text = "Set 0m Timer ↗",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+
+                                FullWidthBlockerToggleRow(
+                                    title = "Lock Digital Wellbeing (Keep Icons Permanently Grey)",
+                                    infoDetail = "Blocks opening Digital Wellbeing settings so you cannot delete the 0-minute timer or un-grey paused apps.",
+                                    enabled = lockDigitalWellbeingApp,
+                                    isPermissionReady = isBlockerPermissionReady,
+                                    activeColor = WarningAmber,
+                                    onToggle = { wantOn ->
+                                        if (!wantOn) {
+                                            guardWithStrictMode {
+                                                lockDigitalWellbeingApp = false
+                                                prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_LOCK_DIGITAL_WELLBEING_APP, false).apply()
+                                            }
+                                        } else {
+                                            lockDigitalWellbeingApp = true
+                                            prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_LOCK_DIGITAL_WELLBEING_APP, true).apply()
+                                            Toast.makeText(
+                                                context,
+                                                "🔒 Digital Wellbeing is now locked! Home icons will stay permanently grey.",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    }
+                                )
+
+                                // OS-Embedded Device Owner Mode (0% Battery Drain + Automatic OS Greyscale & Hard Uninstall Lock)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(ElevatedBunker)
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = if (isDeviceOwnerActive) "⚡ System-Embedded (Device Owner Active)" else "⚡ Embed Into System (Device Owner • 0% Battery)",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (isDeviceOwnerActive) FreeGreen else FreeCyan,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = if (isDeviceOwnerActive) {
+                                                "Android OS itself turns blocked apps greyscale on Home Screen and disables Force Stop & Uninstall with 0% battery."
+                                            } else {
+                                                "Optional 1-time Brevent / ADB command: embeds Coramin into Android OS so blocked apps turn grey automatically with 0% battery."
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = SteelSlate
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Button(
+                                        onClick = {
+                                            com.example.service.CoraminDeviceAdminReceiver.copyDeviceOwnerCommandToClipboard(context)
+                                        },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = if (isDeviceOwnerActive) FreeGreen else WarningAmber,
+                                            contentColor = ObsidianBlack
+                                        ),
+                                        shape = RoundedCornerShape(8.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(
+                                            text = if (isDeviceOwnerActive) "Synced ✓" else "Copy Cmd",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // SOCIAL, GAMES & SHORT-VIDEO SHIELD
                 Surface(
                     color = BunkerSurface,
                     shape = RoundedCornerShape(18.dp),
@@ -615,10 +842,30 @@ fun RouterConfigScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         ProfessionalSectionHeader(
-                            title = "Social & Short-Video Shield",
-                            infoText = "Instantly blocks distracting social apps or surgical short-form feeds (YouTube Shorts & Instagram Reels) during focus sessions.",
+                            title = "Games, Social & Short-Video Shield",
+                            infoText = "Instantly blocks Free Fire (FF / MAX), PUBG, social apps, and surgical short-form feeds (YouTube Shorts & Instagram Reels).",
                             leadingIcon = Icons.Default.Shield,
                             accentColor = LockdownRed
+                        )
+
+                        FullWidthBlockerToggleRow(
+                            title = "Free Fire & Mobile Games (FF / MAX / PUBG)",
+                            infoDetail = "Blocks Free Fire, Free Fire MAX, PUBG Mobile, Mobile Legends, Clash of Clans, Call of Duty, and Roblox.",
+                            enabled = blockFreeFireGames,
+                            isPermissionReady = isBlockerPermissionReady,
+                            onToggle = { wantOn ->
+                                if (!wantOn) {
+                                    guardWithStrictMode {
+                                        blockFreeFireGames = false
+                                        prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_FREE_FIRE_GAMES, false).apply()
+                                        installedAppsRefreshTick++
+                                    }
+                                } else {
+                                    blockFreeFireGames = true
+                                    prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_FREE_FIRE_GAMES, true).apply()
+                                    installedAppsRefreshTick++
+                                }
+                            }
                         )
 
                         FullWidthBlockerToggleRow(
@@ -858,17 +1105,27 @@ fun RouterConfigScreen(
                                 InstalledAppBlockerRow(
                                     app = appItem,
                                     onToggleBlock = { wantBlocked ->
+                                        if (!wantBlocked && appItem.isOneWayLocked) {
+                                            Toast.makeText(
+                                                context,
+                                                "🔒 One-Way Lock active (${appItem.oneWayLockRemainingLabel})! Cannot unlock until timer expires.",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                            return@InstalledAppBlockerRow
+                                        }
                                         val applyToggle = {
                                             CoraminFocusAccessibilityService.setPackageBlocked(
                                                 context = context,
                                                 packageName = appItem.packageName,
                                                 blocked = wantBlocked
                                             )
+                                            blacklistedApps = CoraminFocusAccessibilityService.getBlockedPackagesSet(prefs).joinToString(", ")
                                             when (appItem.packageName) {
                                                 "com.google.android.youtube" -> blockYoutubeFullApp = wantBlocked
                                                 "com.instagram.android" -> blockInstagramReels = wantBlocked
                                                 "com.zhiliaoapp.musically", "com.ss.android.ugc.trill" -> blockTikTokFeed = wantBlocked
                                                 "com.facebook.katana", "com.facebook.lite" -> blockFacebookWatch = wantBlocked
+                                                "com.dts.freefireth", "com.dts.freefiremax" -> if (wantBlocked) blockFreeFireGames = true
                                             }
                                             installedAppsRefreshTick++
                                         }
@@ -877,6 +1134,21 @@ fun RouterConfigScreen(
                                         } else {
                                             applyToggle()
                                         }
+                                    },
+                                    onLockOneWayDays = { days ->
+                                        CoraminFocusAccessibilityService.lockSinglePackageForDays(
+                                            context = context,
+                                            packageName = appItem.packageName,
+                                            days = days
+                                        )
+                                        blacklistedApps = CoraminFocusAccessibilityService.getBlockedPackagesSet(prefs).joinToString(", ")
+                                        strictPinLockActive = true
+                                        installedAppsRefreshTick++
+                                        Toast.makeText(
+                                            context,
+                                            "🔒 ${appItem.appName} One-Way Locked for $days Days!",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
                                     }
                                 )
                             }
@@ -2127,95 +2399,156 @@ private fun BlockerSegmentTab(
 @Composable
 private fun InstalledAppBlockerRow(
     app: InstalledAppItem,
-    onToggleBlock: (Boolean) -> Unit
+    onToggleBlock: (Boolean) -> Unit,
+    onLockOneWayDays: (Int) -> Unit = {}
 ) {
+    val greyscaleFilter = remember {
+        ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+    }
+
     Surface(
-        color = if (app.isBlocked) LockdownRed.copy(alpha = 0.08f) else ObsidianBlack.copy(alpha = 0.55f),
+        color = if (app.isBlocked) ObsidianBlack.copy(alpha = 0.82f) else ObsidianBlack.copy(alpha = 0.55f),
         shape = RoundedCornerShape(14.dp),
         modifier = Modifier
             .fillMaxWidth()
             .border(
                 width = 1.dp,
-                color = if (app.isBlocked) LockdownRed.copy(alpha = 0.35f) else BorderHairline,
+                color = if (app.isOneWayLocked) LockdownRed.copy(alpha = 0.65f)
+                else if (app.isBlocked) SteelSlate.copy(alpha = 0.45f)
+                else BorderHairline,
                 shape = RoundedCornerShape(14.dp)
             )
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.weight(1f)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                val imageBitmap = remember(app.packageName, app.iconBitmap) {
-                    app.iconBitmap?.asImageBitmap()
-                }
-                if (imageBitmap != null) {
-                    Image(
-                        bitmap = imageBitmap,
-                        contentDescription = app.appName,
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(ElevatedBunker),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Apps,
-                            contentDescription = null,
-                            tint = FreeCyan,
-                            modifier = Modifier.size(16.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    val imageBitmap = remember(app.packageName, app.iconBitmap) {
+                        app.iconBitmap?.asImageBitmap()
+                    }
+                    if (imageBitmap != null) {
+                        Image(
+                            bitmap = imageBitmap,
+                            contentDescription = app.appName,
+                            colorFilter = if (app.isBlocked) greyscaleFilter else null,
+                            alpha = if (app.isBlocked) 0.55f else 1f,
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(RoundedCornerShape(8.dp))
                         )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(ElevatedBunker),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (app.isBlocked) Icons.Default.Lock else Icons.Default.Apps,
+                                contentDescription = null,
+                                tint = if (app.isBlocked) SteelSlate else FreeCyan,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = app.appName,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = if (app.isBlocked) SteelSlate else TerminalWhite,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (app.isOneWayLocked && app.oneWayLockRemainingLabel.isNotBlank()) {
+                            Text(
+                                text = "${app.oneWayLockRemainingLabel} • One-Way Greyscale Locked",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = LockdownRed,
+                                fontWeight = FontWeight.Bold
+                            )
+                        } else if (app.isBlocked) {
+                            Text(
+                                text = "🌫️ Paused & Blocked (Tap 7d/15d/30d below for One-Way Lock)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SteelSlate
+                            )
+                        }
+                    }
+
+                    if (app.usageMinutesToday > 0) {
+                        Surface(
+                            color = ElevatedBunker,
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text(
+                                text = "${app.usageMinutesToday}m",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (app.usageMinutesToday >= 30) WarningAmber else SteelSlate,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
                     }
                 }
 
-                Text(
-                    text = app.appName,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = TerminalWhite,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
+                Spacer(modifier = Modifier.width(8.dp))
 
-                if (app.usageMinutesToday > 0) {
-                    Surface(
-                        color = ElevatedBunker,
-                        shape = RoundedCornerShape(50)
-                    ) {
-                        Text(
-                            text = "${app.usageMinutesToday}m",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (app.usageMinutesToday >= 30) WarningAmber else SteelSlate,
-                            fontSize = 10.sp,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                        )
+                Switch(
+                    checked = app.isBlocked,
+                    onCheckedChange = onToggleBlock,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = ObsidianBlack,
+                        checkedTrackColor = if (app.isOneWayLocked) LockdownRed else WarningAmber
+                    )
+                )
+            }
+
+            // One-Way Lock 7d / 15d / 30d quick chips whenever an app is blocked
+            if (app.isBlocked && !app.isOneWayLocked) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "One-Way Lock:",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SteelSlate
+                    )
+                    listOf(7, 15, 30).forEach { days ->
+                        Surface(
+                            color = ElevatedBunker,
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onLockOneWayDays(days) }
+                                .border(1.dp, LockdownRed.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
+                        ) {
+                            Text(
+                                text = "🔒 ${days}d",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TerminalWhite,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            Switch(
-                checked = app.isBlocked,
-                onCheckedChange = onToggleBlock,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = ObsidianBlack,
-                    checkedTrackColor = LockdownRed
-                )
-            )
         }
     }
 }
