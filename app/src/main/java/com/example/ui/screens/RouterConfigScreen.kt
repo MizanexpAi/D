@@ -468,10 +468,9 @@ fun RouterConfigScreen(
                     isUsageAccessGranted,
                     isOverlayGranted,
                     isOsAccessibilityEnabled,
-                    isAntiUninstallAdminActive,
-                    isBatteryUnrestricted
+                    isAntiUninstallAdminActive
                 ).count { it }
-                val allPermissionsReady = grantedPermCount == 5
+                val allPermissionsReady = grantedPermCount == 4
 
                 Surface(
                     color = BunkerSurface,
@@ -510,7 +509,7 @@ fun RouterConfigScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
-                                    text = "OS Blocker Permissions ($grantedPermCount/5)",
+                                    text = "OS Blocker Permissions ($grantedPermCount/4)",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = TerminalWhite,
                                     fontWeight = FontWeight.Bold
@@ -522,13 +521,13 @@ fun RouterConfigScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Surface(
-                                    color = if (allPermissionsReady) FreeGreen.copy(alpha = 0.16f) else WarningAmber.copy(alpha = 0.16f),
+                                    color = if (allPermissionsReady) FreeGreen.copy(alpha = 0.16f) else FreeCyan.copy(alpha = 0.16f),
                                     shape = RoundedCornerShape(50)
                                 ) {
                                     Text(
-                                        text = if (allPermissionsReady) "All Ready • 0% Drain" else "Tap to Setup",
+                                        text = if (allPermissionsReady) "⚡ Ready • 0% Battery" else "⚡ 0% Battery Setup",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (allPermissionsReady) FreeGreen else WarningAmber,
+                                        color = if (allPermissionsReady) FreeGreen else FreeCyan,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 10.sp,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -560,7 +559,7 @@ fun RouterConfigScreen(
                                     onClick = { CoraminFocusAccessibilityService.openOverlaySettings(context) }
                                 )
                                 PermissionStepRow(
-                                    stepTitle = "3. Accessibility (0% Idle Battery Event Engine)",
+                                    stepTitle = "3. Accessibility (0% Battery Event Engine)",
                                     infoDetail = "Event-driven OS hook (0% CPU when idle). Catches Free Fire, Shorts, Reels, and Settings tamper attempts.",
                                     isGranted = isOsAccessibilityEnabled,
                                     buttonText = if (isOsAccessibilityEnabled) "Done" else "Enable",
@@ -575,15 +574,6 @@ fun RouterConfigScreen(
                                         com.example.service.CoraminDeviceAdminReceiver.requestEnableAntiUninstall(context)
                                         isAntiUninstallAdminActive = com.example.service.CoraminDeviceAdminReceiver.isAntiUninstallActive(context)
                                         strictPinLockActive = true
-                                    }
-                                )
-                                PermissionStepRow(
-                                    stepTitle = "5. Unrestricted Battery (Never Shut Down)",
-                                    infoDetail = "Whitelists Coramin in Android Doze/ColorOS so the OS never shuts down the Accessibility blocker in the background.",
-                                    isGranted = isBatteryUnrestricted,
-                                    buttonText = if (isBatteryUnrestricted) "Done" else "Allow",
-                                    onClick = {
-                                        com.example.service.CoraminDeviceAdminReceiver.requestIgnoreBatteryOptimizations(context)
                                     }
                                 )
                             }

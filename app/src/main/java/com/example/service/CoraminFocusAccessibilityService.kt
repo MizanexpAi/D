@@ -75,15 +75,12 @@ data class WellbeingDailySnapshot(
 class CoraminFocusAccessibilityService : AccessibilityService() {
 
     private val watchdogHandler = Handler(Looper.getMainLooper())
-    private val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var watchdogTickCount = 0
     private var burstTicksRemaining = 0
 
     /**
      * Event-Driven 0% Idle Battery Burst Engine:
-     * Instead of polling 24/7, this only wakes up for 5 short checks (~2.25s total) right after a
-     * window/app transition or touch event (to catch full-screen OpenGL games like Free Fire),
-     * then goes into 100% Deep Sleep (0% CPU & 0% Battery Drain).
+     * Only wakes up for 3 short checks (~1.5s total) right after a window switch or click
+     * (to catch full-screen OpenGL games like Free Fire), then enters 100% Deep Sleep (0% CPU & 0% Battery Drain).
      */
     private val watchdogRunnable = object : Runnable {
         override fun run() {
@@ -94,38 +91,22 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                     burstTicksRemaining = 0
                     return
                 }
-                watchdogTickCount++
                 runLiveAccessibilityWatchdog()
-
-                // Check OS-level suspension & habit reminders occasionally during active screen transitions
-                if (watchdogTickCount % 8 == 1) {
-                    CoraminDeviceAdminReceiver.syncOsLevelProtection(applicationContext)
-                    bgScope.launch {
-                        runCatching {
-                            val db = CoraminDatabase.getInstance(applicationContext)
-                            val habits = db.coraminDao().getAllHabitsOnce()
-                            VoiceReminderEngine.checkAndTriggerDueHabitVoiceReminders(
-                                applicationContext,
-                                habits
-                            )
-                        }
-                    }
-                }
             } catch (_: Throwable) {
             } finally {
                 burstTicksRemaining--
                 if (burstTicksRemaining > 0) {
-                    watchdogHandler.postDelayed(this, 450L)
+                    watchdogHandler.postDelayed(this, 500L)
                 }
             }
         }
     }
 
-    private fun triggerEventDrivenWatchdogBurst(ticks: Int = 14) {
+    private fun triggerEventDrivenWatchdogBurst(ticks: Int = 3) {
         if (burstTicksRemaining <= 0) {
             burstTicksRemaining = ticks
             watchdogHandler.removeCallbacks(watchdogRunnable)
-            watchdogHandler.postDelayed(watchdogRunnable, 300L)
+            watchdogHandler.postDelayed(watchdogRunnable, 350L)
         } else {
             burstTicksRemaining = maxOf(burstTicksRemaining, ticks)
         }
@@ -136,7 +117,7 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         activeServiceInstance = this
         serviceConnectedTimestampMs = System.currentTimeMillis()
         CoraminDeviceAdminReceiver.syncOsLevelProtection(applicationContext)
-        triggerEventDrivenWatchdogBurst(14)
+        triggerEventDrivenWatchdogBurst(3)
     }
 
     override fun onDestroy() {
@@ -252,13 +233,10 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         activeServiceInstance = this
         if (event == null) return
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
-            event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED ||
             event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED ||
             event.eventType == AccessibilityEvent.TYPE_VIEW_LONG_CLICKED
         ) {
-            triggerEventDrivenWatchdogBurst(14)
-        } else if (burstTicksRemaining <= 0) {
-            triggerEventDrivenWatchdogBurst(4)
+            triggerEventDrivenWatchdogBurst(3)
         }
         val pkg = event.packageName?.toString() ?: return
 
@@ -972,6 +950,15 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         private var lastKnownForegroundPkg: String? = null
 
         @Volatile
+        private var lastUsageStatsQueryMs: Long = 0L
+
+        @Volatile
+        private var lastWifiCheckTimestampMs: Long = 0L
+
+        @Volatile
+        private var lastWifiAtHomeCached: Boolean = true
+
+        @Volatile
         private var activeOverlayView: LinearLayout? = null
 
         /**
@@ -1163,6 +1150,7 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             val prefs = context.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
             val cleanName = wifiName.trim().ifBlank { "Home Wi-Fi" }
             val (_, detectedGw) = queryRawWifiConnectionAndGateway(context)
+            lastWifiCheckTimestampMs = 0L
             prefs.edit()
                 .putString(KEY_SAVED_HOME_WIFI_SSID, cleanName)
                 .putString("router_ssid", cleanName)
@@ -1180,33 +1168,41 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             context: Context,
             prefs: android.content.SharedPreferences
         ): Boolean {
-            return try {
+            val nowMs = System.currentTimeMillis()
+            if (nowMs - lastWifiCheckTimestampMs < 6_000L) {
+                return lastWifiAtHomeCached
+            }
+            val result = try {
                 val (isWifiConnected, detectedGw) = queryRawWifiConnectionAndGateway(context)
-                if (!isWifiConnected) return false
-
-                // 1. Check Wi-Fi Name (SSID) only if user saved a custom SSID (ignore default placeholders)
-                val savedHomeSsid = prefs.getString(KEY_SAVED_HOME_WIFI_SSID, "")?.trim().orEmpty()
-                val isPlaceholderSsid = savedHomeSsid.isBlank() ||
-                    savedHomeSsid.equals("Home_WiFi", ignoreCase = true) ||
-                    savedHomeSsid.equals("Home Wi-Fi", ignoreCase = true)
-                val liveSsid = getLiveConnectedWifiSsid(context)
-                if (!isPlaceholderSsid && liveSsid.isNotBlank()) {
-                    return liveSsid.equals(savedHomeSsid, ignoreCase = true)
-                }
-
-                // 2. If OS masks live SSID (<unknown ssid>), verify subnet prefix only when both are non-blank
-                val savedHomeGateway = prefs.getString(KEY_SAVED_HOME_GATEWAY_IP, "")?.trim().orEmpty()
-                if (!isPlaceholderSsid && savedHomeGateway.isNotBlank() && detectedGw.isNotBlank()) {
-                    val savedPrefix = savedHomeGateway.substringBeforeLast('.', savedHomeGateway)
-                    val livePrefix = detectedGw.substringBeforeLast('.', detectedGw)
-                    if (detectedGw != savedHomeGateway && livePrefix != savedPrefix) {
-                        return false
+                if (!isWifiConnected) {
+                    false
+                } else {
+                    // 1. Check Wi-Fi Name (SSID) only if user saved a custom SSID (ignore default placeholders)
+                    val savedHomeSsid = prefs.getString(KEY_SAVED_HOME_WIFI_SSID, "")?.trim().orEmpty()
+                    val isPlaceholderSsid = savedHomeSsid.isBlank() ||
+                        savedHomeSsid.equals("Home_WiFi", ignoreCase = true) ||
+                        savedHomeSsid.equals("Home Wi-Fi", ignoreCase = true)
+                    val liveSsid = getLiveConnectedWifiSsid(context)
+                    if (!isPlaceholderSsid && liveSsid.isNotBlank()) {
+                        liveSsid.equals(savedHomeSsid, ignoreCase = true)
+                    } else {
+                        // 2. If OS masks live SSID (<unknown ssid>), verify subnet prefix only when both are non-blank
+                        val savedHomeGateway = prefs.getString(KEY_SAVED_HOME_GATEWAY_IP, "")?.trim().orEmpty()
+                        if (!isPlaceholderSsid && savedHomeGateway.isNotBlank() && detectedGw.isNotBlank()) {
+                            val savedPrefix = savedHomeGateway.substringBeforeLast('.', savedHomeGateway)
+                            val livePrefix = detectedGw.substringBeforeLast('.', detectedGw)
+                            detectedGw == savedHomeGateway || livePrefix == savedPrefix
+                        } else {
+                            true
+                        }
                     }
                 }
-                true
             } catch (_: Throwable) {
                 true
             }
+            lastWifiAtHomeCached = result
+            lastWifiCheckTimestampMs = nowMs
+            return result
         }
 
         /**
@@ -1576,10 +1572,14 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
 
         fun detectForegroundPackageViaUsageStats(context: Context): String? {
             return try {
+                val end = System.currentTimeMillis()
+                if (end - lastUsageStatsQueryMs < 1_200L && lastKnownForegroundPkg != null) {
+                    return lastKnownForegroundPkg
+                }
+                lastUsageStatsQueryMs = end
                 val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
                     ?: return null
-                val end = System.currentTimeMillis()
-                val begin = end - 60_000L
+                val begin = end - 20_000L
                 val events = usm.queryEvents(begin, end)
                 val event = UsageEvents.Event()
                 var latestPkg: String? = null

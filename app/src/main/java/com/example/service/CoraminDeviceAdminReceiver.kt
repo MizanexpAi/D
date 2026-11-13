@@ -160,15 +160,11 @@ class CoraminDeviceAdminReceiver : DeviceAdminReceiver() {
 
                 if (dpm?.isAdminActive(adminComponent) == true) {
                     syncOsLevelProtection(context)
-                    if (!isIgnoringBatteryOptimizations(context)) {
-                        requestIgnoreBatteryOptimizations(context)
-                    } else {
-                        Toast.makeText(
-                            context,
-                            "🛡️ System Device Admin is Active! OS Uninstall is blocked.",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
+                    Toast.makeText(
+                        context,
+                        "🛡️ System Device Admin is Active! OS Uninstall is blocked (0% Battery).",
+                        Toast.LENGTH_SHORT
+                    ).show()
                     return
                 }
 
