@@ -190,11 +190,10 @@ class CoraminViewModel(
         } else {
             true
         }
-        val isLockdownEngaged = if (homeWifiOnlyMode) {
-            isAtHomeWifi
-        } else {
-            isWithinStudyHours && isAtHomeWifi
-        }
+        val scheduleOrHardLockActive =
+            com.example.service.CoraminFocusAccessibilityService.isFocusLockOrScheduleActive(prefs, appContext)
+        val isLockdownEngaged = isAtHomeWifi && scheduleOrHardLockActive &&
+            (com.example.service.CoraminFocusAccessibilityService.isMultiDayHardLockActive(prefs) || isWithinStudyHours)
 
         val nextPhase: LockPhase
         val nextRemainingSec: Int

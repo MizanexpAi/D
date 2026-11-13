@@ -304,7 +304,7 @@ fun RouterConfigScreen(
                 isDeviceOwnerActive = com.example.service.CoraminDeviceAdminReceiver.isDeviceOwnerActive(context)
                 isBatteryUnrestricted = com.example.service.CoraminDeviceAdminReceiver.isIgnoringBatteryOptimizations(context)
                 com.example.service.CoraminDeviceAdminReceiver.syncOsLevelProtection(context)
-                is30DayHardLockActive = CoraminFocusAccessibilityService.isMultiDayHardLockActive(prefs)
+                is30DayHardLockActive = CoraminFocusAccessibilityService.getMaxActiveLockUntilEpochMs(prefs) > System.currentTimeMillis()
                 hardLockRemainingLabel = CoraminFocusAccessibilityService.getRemainingHardLockLabel(prefs)
                 totalBlockedIntercepts = prefs.getInt(CoraminFocusAccessibilityService.KEY_TOTAL_BLOCKED_INTERCEPTS, 0)
                 installedAppsRefreshTick++
@@ -315,17 +315,19 @@ fun RouterConfigScreen(
     }
 
     val guardWithStrictMode: (() -> Unit) -> Unit = { action ->
-        if (CoraminFocusAccessibilityService.isMultiDayHardLockActive(prefs)) {
+        if (CoraminFocusAccessibilityService.getMaxActiveLockUntilEpochMs(prefs) > System.currentTimeMillis()) {
             val rem = CoraminFocusAccessibilityService.getRemainingHardLockLabel(prefs)
             Toast.makeText(
                 context,
-                "🔒 Hard Lock active ($rem)! Cannot unlock until timer expires.",
+                "🔒 Lock Period Active ($rem)! Cannot unlock or uninstall before the lock period ends.",
                 Toast.LENGTH_LONG
             ).show()
-        } else if (strictPinLockActive && lockPhase == LockPhase.HARD_LOCK_57M) {
+        } else if (strictPinLockActive &&
+            CoraminFocusAccessibilityService.isFocusLockOrScheduleActive(prefs, context)
+        ) {
             Toast.makeText(
                 context,
-                "🔒 Strict Mode is active! Cannot disable blocker during an active focus session.",
+                "🔒 Study Lock Period Active! Cannot unlock or uninstall until study time ends.",
                 Toast.LENGTH_SHORT
             ).show()
         } else {
@@ -1002,10 +1004,15 @@ fun RouterConfigScreen(
                                         )
                                         blacklistedApps = CoraminFocusAccessibilityService.getBlockedPackagesSet(prefs).joinToString(", ")
                                         strictPinLockActive = true
+                                        is30DayHardLockActive = true
+                                        hardLockRemainingLabel = CoraminFocusAccessibilityService.getRemainingHardLockLabel(prefs)
                                         installedAppsRefreshTick++
+                                        if (!com.example.service.CoraminDeviceAdminReceiver.isAntiUninstallActive(context)) {
+                                            com.example.service.CoraminDeviceAdminReceiver.requestEnableAntiUninstall(context)
+                                        }
                                         Toast.makeText(
                                             context,
-                                            "🔒 ${appItem.appName} One-Way Locked for $days Days!",
+                                            "🔒 ${appItem.appName} Locked for $days Days! Cannot unlock or uninstall until period ends.",
                                             Toast.LENGTH_SHORT
                                         ).show()
                                     }
@@ -1227,15 +1234,21 @@ fun RouterConfigScreen(
                                     }
                                 } else {
                                     morningScheduleEnabled = true
-                                    prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_MORNING, true).apply()
+                                    alwaysEnforceBlocker = false
+                                    prefs.edit()
+                                        .putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_MORNING, true)
+                                        .putBoolean(CoraminFocusAccessibilityService.KEY_ALWAYS_ENFORCE_BLOCKER, false)
+                                        .apply()
                                 }
                             },
                             onSaveCustomWindow = { newStart, newEnd ->
                                 morningStartMin = newStart
                                 morningEndMin = newEnd
+                                alwaysEnforceBlocker = false
                                 prefs.edit()
                                     .putInt(CoraminFocusAccessibilityService.KEY_MORNING_START_MIN, newStart)
                                     .putInt(CoraminFocusAccessibilityService.KEY_MORNING_END_MIN, newEnd)
+                                    .putBoolean(CoraminFocusAccessibilityService.KEY_ALWAYS_ENFORCE_BLOCKER, false)
                                     .apply()
                                 Toast.makeText(context, "✅ Morning study schedule updated!", Toast.LENGTH_SHORT).show()
                             }
@@ -1254,15 +1267,21 @@ fun RouterConfigScreen(
                                     }
                                 } else {
                                     afternoonScheduleEnabled = true
-                                    prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_AFTERNOON, true).apply()
+                                    alwaysEnforceBlocker = false
+                                    prefs.edit()
+                                        .putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_AFTERNOON, true)
+                                        .putBoolean(CoraminFocusAccessibilityService.KEY_ALWAYS_ENFORCE_BLOCKER, false)
+                                        .apply()
                                 }
                             },
                             onSaveCustomWindow = { newStart, newEnd ->
                                 afternoonStartMin = newStart
                                 afternoonEndMin = newEnd
+                                alwaysEnforceBlocker = false
                                 prefs.edit()
                                     .putInt(CoraminFocusAccessibilityService.KEY_AFTERNOON_START_MIN, newStart)
                                     .putInt(CoraminFocusAccessibilityService.KEY_AFTERNOON_END_MIN, newEnd)
+                                    .putBoolean(CoraminFocusAccessibilityService.KEY_ALWAYS_ENFORCE_BLOCKER, false)
                                     .apply()
                                 Toast.makeText(context, "✅ Afternoon study schedule updated!", Toast.LENGTH_SHORT).show()
                             }
@@ -1281,15 +1300,21 @@ fun RouterConfigScreen(
                                     }
                                 } else {
                                     nightScheduleEnabled = true
-                                    prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_NIGHT, true).apply()
+                                    alwaysEnforceBlocker = false
+                                    prefs.edit()
+                                        .putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_NIGHT, true)
+                                        .putBoolean(CoraminFocusAccessibilityService.KEY_ALWAYS_ENFORCE_BLOCKER, false)
+                                        .apply()
                                 }
                             },
                             onSaveCustomWindow = { newStart, newEnd ->
                                 nightStartMin = newStart
                                 nightEndMin = newEnd
+                                alwaysEnforceBlocker = false
                                 prefs.edit()
                                     .putInt(CoraminFocusAccessibilityService.KEY_NIGHT_START_MIN, newStart)
                                     .putInt(CoraminFocusAccessibilityService.KEY_NIGHT_END_MIN, newEnd)
+                                    .putBoolean(CoraminFocusAccessibilityService.KEY_ALWAYS_ENFORCE_BLOCKER, false)
                                     .apply()
                                 Toast.makeText(context, "✅ Night study schedule updated!", Toast.LENGTH_SHORT).show()
                             }
@@ -1453,26 +1478,59 @@ fun RouterConfigScreen(
                             badgeColor = if (isAntiUninstallAdminActive) FreeGreen else WarningAmber
                         )
 
-                        Button(
-                            onClick = {
-                                com.example.service.CoraminDeviceAdminReceiver.requestEnableAntiUninstall(context)
-                                isAntiUninstallAdminActive = com.example.service.CoraminDeviceAdminReceiver.isAntiUninstallActive(context)
-                                strictPinLockActive = true
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (isAntiUninstallAdminActive) ElevatedBunker else FreeGreen,
-                                contentColor = if (isAntiUninstallAdminActive) FreeGreen else ObsidianBlack
-                            ),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("btn_enable_anti_uninstall")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
-                                text = if (isAntiUninstallAdminActive) "✓ Anti-Uninstall Active" else "Enable Anti-Uninstall Shield",
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
-                            )
+                            Button(
+                                onClick = {
+                                    com.example.service.CoraminDeviceAdminReceiver.requestEnableAntiUninstall(context)
+                                    isAntiUninstallAdminActive = com.example.service.CoraminDeviceAdminReceiver.isAntiUninstallActive(context)
+                                    strictPinLockActive = true
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (isAntiUninstallAdminActive) ElevatedBunker else FreeGreen,
+                                    contentColor = if (isAntiUninstallAdminActive) FreeGreen else ObsidianBlack
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("btn_enable_anti_uninstall")
+                            ) {
+                                Text(
+                                    text = if (isAntiUninstallAdminActive) "✓ Admin Active" else "Enable Admin",
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
+
+                            val isAnyLockPeriodRunning = is30DayHardLockActive ||
+                                CoraminFocusAccessibilityService.isAnyLockPeriodActive(prefs, context)
+                            Button(
+                                onClick = {
+                                    guardWithStrictMode {
+                                        com.example.service.CoraminDeviceAdminReceiver.forceUnlockAndUninstall(context)
+                                        isAntiUninstallAdminActive = false
+                                        is30DayHardLockActive = false
+                                        strictPinLockActive = false
+                                    }
+                                },
+                                enabled = !isAnyLockPeriodRunning,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = ElevatedBunker,
+                                    contentColor = if (isAnyLockPeriodRunning) SteelSlate else LockdownRed,
+                                    disabledContainerColor = ElevatedBunker.copy(alpha = 0.5f),
+                                    disabledContentColor = SteelSlate
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = if (isAnyLockPeriodRunning) "🔒 Locked (Active Period)" else "🔓 Uninstall (Free Time)",
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }

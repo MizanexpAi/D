@@ -33,6 +33,7 @@ class CoraminDeviceAdminReceiver : DeviceAdminReceiver() {
         prefs.edit()
             .putBoolean(CoraminFocusAccessibilityService.KEY_ANTI_UNINSTALL_SHIELD, true)
             .putBoolean(CoraminFocusAccessibilityService.KEY_STRICT_MODE, true)
+            .putLong(CoraminFocusAccessibilityService.KEY_UNINSTALL_ALLOWED_UNTIL_MS, 0L)
             .commit()
         syncOsLevelProtection(context)
         Toast.makeText(
@@ -43,11 +44,22 @@ class CoraminDeviceAdminReceiver : DeviceAdminReceiver() {
     }
 
     override fun onDisableRequested(context: Context, intent: Intent): CharSequence {
+        val prefs = context.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
+        if (CoraminFocusAccessibilityService.shouldBlockUninstallAndTamper(context, prefs)) {
+            CoraminFocusAccessibilityService.triggerEmergencyAntiUninstallIntervention(context)
+        }
         return "⚠️ Active Study Lock commitment! Keep Device Admin enabled so Coramin OS cannot be uninstalled."
     }
 
     override fun onDisabled(context: Context, intent: Intent) {
         super.onDisabled(context, intent)
+        val prefs = context.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
+        if (CoraminFocusAccessibilityService.shouldBlockUninstallAndTamper(context, prefs)) {
+            CoraminFocusAccessibilityService.triggerEmergencyAntiUninstallIntervention(context)
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                requestEnableAntiUninstall(context.applicationContext)
+            }, 400L)
+        }
     }
 
     companion object {
@@ -232,6 +244,69 @@ class CoraminDeviceAdminReceiver : DeviceAdminReceiver() {
                 "✅ System Embed Command copied! Run once in Brevent / LADB / Wireless Debugging.",
                 Toast.LENGTH_LONG
             ).show()
+        }
+
+        fun forceUnlockAndUninstall(context: Context) {
+            try {
+                val prefs = context.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
+                if (CoraminFocusAccessibilityService.isAnyLockPeriodActive(prefs, context)) {
+                    val rem = CoraminFocusAccessibilityService.getRemainingHardLockLabel(prefs)
+                    Toast.makeText(
+                        context,
+                        "🔒 Lock Period Active ($rem)! Cannot uninstall before the lock period ends.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    return
+                }
+                val editor = prefs.edit()
+                    .putLong(CoraminFocusAccessibilityService.KEY_HARD_LOCK_UNTIL_EPOCH_MS, 0L)
+                    .putBoolean(CoraminFocusAccessibilityService.KEY_ANTI_UNINSTALL_SHIELD, false)
+                    .putBoolean(CoraminFocusAccessibilityService.KEY_STRICT_MODE, false)
+                    .putBoolean(CoraminFocusAccessibilityService.KEY_ALWAYS_ENFORCE_BLOCKER, false)
+                    .putLong(
+                        CoraminFocusAccessibilityService.KEY_UNINSTALL_ALLOWED_UNTIL_MS,
+                        System.currentTimeMillis() + 60_000L
+                    )
+                prefs.all.keys
+                    .filter { it.startsWith(CoraminFocusAccessibilityService.KEY_ONE_WAY_APP_LOCK_PREFIX) }
+                    .forEach { editor.remove(it) }
+                editor.commit()
+
+                val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
+                val admin = getComponentName(context)
+                if (dpm != null) {
+                    runCatching {
+                        if (dpm.isDeviceOwnerApp(context.packageName)) {
+                            dpm.setUninstallBlocked(admin, context.packageName, false)
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                                val allBlocked = CoraminFocusAccessibilityService.getBlockedPackagesSet(prefs).toTypedArray()
+                                if (allBlocked.isNotEmpty()) {
+                                    dpm.setPackagesSuspended(admin, allBlocked, false)
+                                }
+                            }
+                            @Suppress("DEPRECATION")
+                            dpm.clearDeviceOwnerApp(context.packageName)
+                        }
+                    }
+                    runCatching {
+                        if (dpm.isAdminActive(admin)) {
+                            dpm.removeActiveAdmin(admin)
+                        }
+                    }
+                }
+
+                val uninstallIntent = Intent(Intent.ACTION_DELETE).apply {
+                    data = Uri.parse("package:${context.packageName}")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(uninstallIntent)
+            } catch (_: Throwable) {
+                Toast.makeText(
+                    context,
+                    "✅ All locks & Device Admin removed! You can now update or uninstall freely.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
         }
     }
 }
