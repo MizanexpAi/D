@@ -296,7 +296,78 @@ class ExampleRobolectricTest {
         com.example.service.CoraminDeviceAdminReceiver.forceUnlockAndUninstall(context)
         assertFalse(CoraminFocusAccessibilityService.shouldBlockUninstallAndTamper(context, prefs))
     }
+
+    @Test
+    fun `blocker works on mobile data without wifi and only blocks selected apps`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+
+        // Set 24h study window so current time is inside study hours (even with no Wi-Fi connected in Robolectric)
+        prefs.edit()
+            .putInt("study_start_hour", 0)
+            .putInt("study_start_min", 0)
+            .putInt("study_end_hour", 23)
+            .putInt("study_end_min", 59)
+            .putBoolean(CoraminFocusAccessibilityService.KEY_ALWAYS_ENFORCE_BLOCKER, true)
+            .commit()
+
+        assertTrue(CoraminFocusAccessibilityService.isFocusLockOrScheduleActive(prefs, context))
+
+        // Non-blocked apps (Calculator, WhatsApp, Settings, PackageInstaller) must NEVER be blocked
+        assertFalse(CoraminFocusAccessibilityService.shouldBlockPackageCompletely(prefs, "com.google.android.calculator"))
+        assertFalse(CoraminFocusAccessibilityService.shouldBlockPackageCompletely(prefs, "com.whatsapp"))
+        assertFalse(CoraminFocusAccessibilityService.shouldBlockPackageCompletely(prefs, "com.android.settings"))
+        assertFalse(CoraminFocusAccessibilityService.shouldBlockPackageCompletely(prefs, "com.google.android.packageinstaller"))
+
+        // Turning off YouTube Full App switch unblocks YouTube cleanly
+        CoraminFocusAccessibilityService.setCategoryToggleBlocked(
+            context = context,
+            prefKey = CoraminFocusAccessibilityService.KEY_BLOCK_YOUTUBE_FULL_APP,
+            packages = listOf("com.google.android.youtube"),
+            blocked = false
+        )
+        assertFalse(CoraminFocusAccessibilityService.shouldBlockPackageCompletely(prefs, "com.google.android.youtube"))
+
+        // Turning it back ON re-blocks YouTube immediately
+        CoraminFocusAccessibilityService.setCategoryToggleBlocked(
+            context = context,
+            prefKey = CoraminFocusAccessibilityService.KEY_BLOCK_YOUTUBE_FULL_APP,
+            packages = listOf("com.google.android.youtube"),
+            blocked = true
+        )
+        assertTrue(CoraminFocusAccessibilityService.shouldBlockPackageCompletely(prefs, "com.google.android.youtube"))
+    }
+
+    @Test
+    fun `v5 migration clears stale wifi-only mode and stale unblocked overrides so blocked apps always block`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+
+        // Simulate broken stale preferences from an older install where Wi-Fi only mode was stuck ON
+        // and YouTube / Free Fire were stuck in KEY_USER_UNBLOCKED_PACKAGES_SET while their switches were ON
+        prefs.edit()
+            .putBoolean(CoraminFocusAccessibilityService.KEY_HOME_WIFI_ONLY_MODE, true)
+            .putString(CoraminFocusAccessibilityService.KEY_SAVED_HOME_WIFI_SSID, "OldRouter")
+            .putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_YOUTUBE_FULL_APP, true)
+            .putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_FREE_FIRE_GAMES, true)
+            .putStringSet(
+                CoraminFocusAccessibilityService.KEY_USER_UNBLOCKED_PACKAGES_SET,
+                setOf("com.google.android.youtube", "com.dts.freefireth")
+            )
+            .commit()
+
+        // Calling isFocusLockOrScheduleActive and getBlockedPackagesSet must auto-migrate v5 state
+        assertTrue(CoraminFocusAccessibilityService.isFocusLockOrScheduleActive(prefs, context))
+        assertFalse(prefs.getBoolean(CoraminFocusAccessibilityService.KEY_HOME_WIFI_ONLY_MODE, true))
+        assertTrue(CoraminFocusAccessibilityService.shouldBlockPackageCompletely(prefs, "com.google.android.youtube"))
+        assertTrue(CoraminFocusAccessibilityService.shouldBlockPackageCompletely(prefs, "com.dts.freefireth"))
+
+        // Meanwhile, unblocked apps (e.g. Dialer, Messaging, Chrome, Camera, Gallery) must NEVER be blocked
+        assertFalse(CoraminFocusAccessibilityService.shouldBlockPackageCompletely(prefs, "com.google.android.dialer"))
+        assertFalse(CoraminFocusAccessibilityService.shouldBlockPackageCompletely(prefs, "com.google.android.apps.messaging"))
+        assertFalse(CoraminFocusAccessibilityService.shouldBlockPackageCompletely(prefs, "com.android.chrome"))
+        assertFalse(CoraminFocusAccessibilityService.shouldBlockPackageCompletely(prefs, "com.android.vending"))
+    }
 }
-
-
-

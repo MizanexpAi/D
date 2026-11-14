@@ -130,65 +130,45 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
     }
 
     /**
-     * Runs every 450ms while the screen is ON, inspecting the active window AND UsageStats foreground
-     * package even if rootInActiveWindow is null (such as in full-screen OpenGL/Unity games like Free Fire!).
+     * Event-driven check inspecting the active window (and UsageStats fallback only when
+     * rootInActiveWindow is null, such as in full-screen OpenGL/Unity games like Free Fire).
      */
     private fun runLiveAccessibilityWatchdog() {
         val prefs = applicationContext.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
+        ensureV5BlockerStateMigrated(prefs)
+
         val root = rootInActiveWindow
-        val rootPkg = root?.packageName?.toString()
+        val rootPkg = root?.packageName?.toString()?.takeIf { it.isNotBlank() }
 
-        // Collect all visible window packages (catches games running underneath ColorOS Game Space / floating bars)
-        val candidatePackages = linkedSetOf<String>()
-        if (!rootPkg.isNullOrBlank()) {
-            candidatePackages.add(rootPkg)
-        }
-        runCatching {
-            windows?.forEach { win ->
-                val wPkg = win.root?.packageName?.toString()
-                if (!wPkg.isNullOrBlank()) {
-                    candidatePackages.add(wPkg)
-                }
-            }
-        }
-        // Fallback / supplement with UsageStats foreground package (essential for Free Fire & full-screen games where rootInActiveWindow is null!)
-        if (isUsageStatsPermissionGranted(applicationContext)) {
-            detectForegroundPackageViaUsageStats(applicationContext)?.let { usagePkg ->
-                if (usagePkg.isNotBlank()) {
-                    candidatePackages.add(usagePkg)
-                }
-            }
-        }
+        // Only fall back to UsageStats when rootInActiveWindow is null or SystemUI (e.g. full-screen OpenGL games)
+        val pkg = if (rootPkg != null && !rootPkg.contains("systemui", ignoreCase = true)) {
+            rootPkg
+        } else if (isUsageStatsPermissionGranted(applicationContext)) {
+            detectForegroundPackageViaUsageStats(applicationContext) ?: rootPkg
+        } else {
+            rootPkg
+        } ?: return
 
-        if (candidatePackages.isEmpty()) return
-        val pkg = rootPkg ?: candidatePackages.first()
-
-        val isSettingsOrInstallerPkg = isSettingsOrInstallerPackage(pkg) ||
-            candidatePackages.any { isSettingsOrInstallerPackage(it) }
+        val isSettingsOrInstallerPkg = isSettingsOrInstallerPackage(pkg)
         val isLauncherPkg = isLauncherPackage(pkg)
 
-        if (isSettingsOrInstallerPkg || isLauncherPkg || pkg == "android" || pkg.contains("systemui", ignoreCase = true)) {
+        if (isSettingsOrInstallerPkg || isLauncherPkg || pkg == "android") {
             if (shouldBlockUninstallAndTamper(applicationContext, prefs)) {
-                if (isAttemptingToUninstallOrDeactivateCoramin(root, null, isLauncherPkg && !isSettingsOrInstallerPkg)) {
+                if (isAttemptingToUninstallOrDeactivateCoramin(root, null)) {
                     executeImmediateAntiUninstallBlock(prefs)
                     return
                 }
             }
-            if (isSettingsOrInstallerPkg) return
-        }
-
-        if (!isFocusLockOrScheduleActive(prefs, applicationContext)) return
-
-        // Check every active candidate package (so full-screen Free Fire or newly blocked apps never slip past overlays)
-        for (activePkg in candidatePackages) {
-            if (isIgnoredSystemPackage(applicationContext, activePkg)) continue
-            if (shouldBlockPackageCompletely(prefs, activePkg)) {
-                executeImmediateAppBlock(prefs, activePkg)
-                return
-            }
+            if (isSettingsOrInstallerPkg || isLauncherPkg || pkg == "android") return
         }
 
         if (isIgnoredSystemPackage(applicationContext, pkg)) return
+        if (!isFocusLockOrScheduleActive(prefs, applicationContext)) return
+
+        if (shouldBlockPackageCompletely(prefs, pkg)) {
+            executeImmediateAppBlock(prefs, pkg)
+            return
+        }
 
         // Surgical YouTube Shorts check
         val blockYoutubeFull = prefs.getBoolean(KEY_BLOCK_YOUTUBE_FULL_APP, true)
@@ -232,32 +212,48 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         activeServiceInstance = this
         if (event == null) return
+        if (event.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
+            return
+        }
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+            event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED ||
             event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED ||
             event.eventType == AccessibilityEvent.TYPE_VIEW_LONG_CLICKED
         ) {
             triggerEventDrivenWatchdogBurst(3)
         }
-        val pkg = event.packageName?.toString() ?: return
+        val eventPkg = event.packageName?.toString() ?: return
+        val root = rootInActiveWindow
+        val rootPkg = root?.packageName?.toString()?.takeIf { it.isNotBlank() }
+
+        // If rootInActiveWindow is a known foreground app different from eventPkg, and this is not a window state transition,
+        // do not let background content events from another package falsely trigger a block on the active app.
+        val pkg = if (
+            rootPkg != null &&
+            !rootPkg.contains("systemui", ignoreCase = true) &&
+            rootPkg != eventPkg &&
+            event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+            !isSettingsOrInstallerPackage(eventPkg)
+        ) {
+            rootPkg
+        } else {
+            eventPkg
+        }
 
         val prefs = applicationContext.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
+        ensureV5BlockerStateMigrated(prefs)
+
         val isSettingsOrInstallerPkg = isSettingsOrInstallerPackage(pkg)
         val isLauncherPkg = isLauncherPackage(pkg)
 
-        // Track which app icon the user touched or long-pressed on the Home Screen Launcher
-        if (isLauncherPkg) {
-            captureTouchedLauncherIconLabel(event)
-        }
-
-        if (isSettingsOrInstallerPkg || isLauncherPkg || pkg == "android" || pkg.contains("systemui", ignoreCase = true)) {
+        if (isSettingsOrInstallerPkg || isLauncherPkg || pkg == "android") {
             if (shouldBlockUninstallAndTamper(applicationContext, prefs)) {
-                val root = rootInActiveWindow
-                if (isAttemptingToUninstallOrDeactivateCoramin(root, event, isLauncherPkg && !isSettingsOrInstallerPkg)) {
+                if (isAttemptingToUninstallOrDeactivateCoramin(root, event)) {
                     executeImmediateAntiUninstallBlock(prefs)
                     return
                 }
             }
-            if (isSettingsOrInstallerPkg) return
+            if (isSettingsOrInstallerPkg || isLauncherPkg || pkg == "android") return
         }
 
         if (isIgnoredSystemPackage(applicationContext, pkg)) return
@@ -350,6 +346,8 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         prefs: android.content.SharedPreferences,
         pkgOrLabel: String
     ) {
+        lastKnownForegroundPkg = null
+        lastUsageStatsQueryMs = 0L
         // Always kick the blocked app out of the foreground immediately (0ms cooldown)
         performGlobalAction(GLOBAL_ACTION_BACK)
         performGlobalAction(GLOBAL_ACTION_HOME)
@@ -359,78 +357,6 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         if (nowMs - lastInterceptTimestampMs >= 1000L) {
             lastInterceptTimestampMs = nowMs
             interceptAndShowRealBlockShield(applicationContext, prefs, pkgOrLabel)
-        }
-    }
-
-    private fun isSettingsOrInstallerPackage(pkg: String): Boolean {
-        return pkg.contains("settings", ignoreCase = true) ||
-            pkg.contains("packageinstaller", ignoreCase = true) ||
-            pkg.contains("appdetail", ignoreCase = true) ||
-            pkg.contains("appmanager", ignoreCase = true) ||
-            pkg.contains("securitycenter", ignoreCase = true) ||
-            pkg.contains("safecenter", ignoreCase = true) ||
-            pkg.contains("permissioncontroller", ignoreCase = true) ||
-            pkg.contains("uninstaller", ignoreCase = true) ||
-            pkg.contains("deviceadmin", ignoreCase = true)
-    }
-
-    private fun isLauncherPackage(pkg: String): Boolean {
-        return pkg.contains("launcher", ignoreCase = true) ||
-            pkg.contains("miui.home", ignoreCase = true) ||
-            pkg.contains("trebuchet", ignoreCase = true) ||
-            pkg.contains("oppo.launcher", ignoreCase = true) ||
-            pkg.contains("oplus.launcher", ignoreCase = true) ||
-            pkg.contains("sec.android.app.launcher", ignoreCase = true) ||
-            pkg.contains("transsion", ignoreCase = true) ||
-            pkg.contains("bbk.launcher", ignoreCase = true)
-    }
-
-    private fun captureTouchedLauncherIconLabel(event: AccessibilityEvent) {
-        val candidates = mutableListOf<String>()
-        event.contentDescription?.toString()?.trim()?.let { if (it.isNotEmpty()) candidates.add(it) }
-        event.text?.forEach { t ->
-            t?.toString()?.trim()?.let { if (it.isNotEmpty()) candidates.add(it) }
-        }
-        runCatching {
-            val src = event.source
-            src?.text?.toString()?.trim()?.let { if (it.isNotEmpty()) candidates.add(it) }
-            src?.contentDescription?.toString()?.trim()?.let { if (it.isNotEmpty()) candidates.add(it) }
-            src?.parent?.text?.toString()?.trim()?.let { if (it.isNotEmpty()) candidates.add(it) }
-            src?.parent?.contentDescription?.toString()?.trim()?.let { if (it.isNotEmpty()) candidates.add(it) }
-            if (src != null) {
-                collectVisibleNodeTexts(src, candidates, depth = 10)
-            }
-        }
-
-        // If any touched/focused node mentions Coramin, lock in lastCoraminTouchedTimestampMs so popup focus never overwrites it!
-        if (candidates.any { it.contains("Coramin", ignoreCase = true) }) {
-            lastCoraminTouchedTimestampMs = System.currentTimeMillis()
-            lastLauncherTouchedIconLabel = "Coramin OS"
-            lastLauncherTouchTimestampMs = System.currentTimeMillis()
-            return
-        }
-
-        val type = event.eventType
-        if (type != AccessibilityEvent.TYPE_VIEW_LONG_CLICKED &&
-            type != AccessibilityEvent.TYPE_VIEW_CLICKED
-        ) {
-            return
-        }
-
-        val ignoreMenuWords = listOf(
-            "uninstall", "app info", "remove", "share", "select", "edit", "widgets",
-            "আনইনস্টল", "অ্যাপ তথ্য", "মুছে ফেলুন", "বাতিল"
-        )
-        for (c in candidates) {
-            val isMenuAction = ignoreMenuWords.any { w -> c.contains(w, ignoreCase = true) }
-            if (!isMenuAction) {
-                // Only update to a non-Coramin label if Coramin wasn't just long-pressed in the last 4 seconds
-                if ((System.currentTimeMillis() - lastCoraminTouchedTimestampMs) > 4000L) {
-                    lastLauncherTouchedIconLabel = c
-                    lastLauncherTouchTimestampMs = System.currentTimeMillis()
-                }
-                break
-            }
         }
     }
 
@@ -445,6 +371,16 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             lower.contains("duckduckgo") ||
             lower.contains("vivaldi") ||
             lower.contains("sbrowser")
+    }
+
+    private fun isUrlMatchingDomain(rawUrlText: String, domain: String): Boolean {
+        val cleanUrl = rawUrlText.trim().lowercase()
+            .removePrefix("https://")
+            .removePrefix("http://")
+            .removePrefix("www.")
+            .removePrefix("m.")
+        val hostPart = cleanUrl.substringBefore('/').substringBefore('?').substringBefore(' ')
+        return hostPart == domain || hostPart.endsWith(".$domain")
     }
 
     private fun detectBlockedWebsiteInBrowser(
@@ -475,9 +411,10 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             val nodes = runCatching { root.findAccessibilityNodeInfosByViewId(id) }.getOrNull()
             if (!nodes.isNullOrEmpty()) {
                 for (node in nodes) {
+                    if (node.isFocused) continue // Do not block while user is typing a search query
                     val urlText = node.text?.toString()?.lowercase().orEmpty()
-                    if (urlText.isNotBlank()) {
-                        val hit = blockedDomains.firstOrNull { domain -> urlText.contains(domain) }
+                    if (urlText.isNotBlank() && !urlText.contains(" ")) {
+                        val hit = blockedDomains.firstOrNull { domain -> isUrlMatchingDomain(urlText, domain) }
                         if (hit != null) return hit
                     }
                 }
@@ -545,288 +482,210 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         }
     }
 
+    /**
+     * Strictly checks each window independently so the Home Screen Launcher icon grid ("Coramin OS")
+     * NEVER pollutes Settings or PackageInstaller dialogs for OTHER apps!
+     */
     private fun isAttemptingToUninstallOrDeactivateCoramin(
         root: AccessibilityNodeInfo?,
-        event: AccessibilityEvent?,
-        isLauncherPkg: Boolean
+        event: AccessibilityEvent?
     ): Boolean {
-        val rootPkg = root?.packageName?.toString().orEmpty()
-        // Never inspect our own app window
-        if (rootPkg == applicationContext.packageName) return false
+        val cls = event?.className?.toString().orEmpty()
+        val nowMs = System.currentTimeMillis()
 
-        val visibleTexts = mutableListOf<String>()
-        val perWindowTexts = mutableListOf<List<String>>()
+        // Build per-window candidate lists: NEVER mix texts from the Launcher icon grid with Settings/PackageInstaller!
+        data class WindowSnapshot(val pkg: String, val isLauncher: Boolean, val texts: List<String>)
+        val snapshots = mutableListOf<WindowSnapshot>()
 
         if (root != null) {
-            val rootList = mutableListOf<String>()
-            collectVisibleNodeTexts(root, rootList)
-            if (rootList.isNotEmpty()) {
-                visibleTexts.addAll(rootList)
-                perWindowTexts.add(rootList)
+            val rPkg = root.packageName?.toString().orEmpty()
+            if (rPkg != applicationContext.packageName && !rPkg.contains("systemui", ignoreCase = true)) {
+                val list = mutableListOf<String>()
+                collectVisibleNodeTexts(root, list)
+                if (list.isNotEmpty()) {
+                    val isLauncher = isLauncherPackage(rPkg)
+                    // If the active foreground window is Settings or PackageInstaller and does NOT mention Coramin,
+                    // the user is managing or uninstalling ANOTHER app — return false immediately!
+                    if (!isLauncher && isSettingsOrInstallerPackage(rPkg) &&
+                        list.none { it.contains("Coramin", ignoreCase = true) }
+                    ) {
+                        return false
+                    }
+                    snapshots.add(WindowSnapshot(rPkg, isLauncher, list))
+                }
             }
         }
-        // Also collect from any dialog / floating windows (e.g. ColorOS bottom-sheet or AlertDialog)
+
         runCatching {
             windows?.forEach { win ->
-                val winRoot = win.root
-                if (winRoot != null && winRoot.packageName?.toString() != applicationContext.packageName) {
-                    val wList = mutableListOf<String>()
-                    collectVisibleNodeTexts(winRoot, wList)
-                    if (wList.isNotEmpty()) {
-                        visibleTexts.addAll(wList)
-                        perWindowTexts.add(wList)
+                val wRoot = win.root ?: return@forEach
+                val wPkg = wRoot.packageName?.toString().orEmpty()
+                if (wPkg != applicationContext.packageName &&
+                    !wPkg.contains("systemui", ignoreCase = true) &&
+                    !isLauncherPackage(wPkg)
+                ) {
+                    val list = mutableListOf<String>()
+                    collectVisibleNodeTexts(wRoot, list)
+                    if (list.isNotEmpty()) {
+                        snapshots.add(WindowSnapshot(wPkg, false, list))
                     }
                 }
             }
         }
-        // Also include event text if present
-        event?.text?.forEach { t ->
-            val s = t?.toString()?.trim().orEmpty()
-            if (s.isNotEmpty() && !isOurOwnShieldText(s)) {
-                visibleTexts.add(s)
-            }
-        }
-        event?.contentDescription?.toString()?.trim()?.let { s ->
-            if (s.isNotEmpty() && !isOurOwnShieldText(s)) {
-                visibleTexts.add(s)
-            }
-        }
 
-        val cls = event?.className?.toString().orEmpty()
-        if (cls.contains("UninstallerActivity", ignoreCase = true) ||
-            cls.contains("UninstallAppProgress", ignoreCase = true)
+        val eventPkg = event?.packageName?.toString().orEmpty()
+        if (eventPkg.isNotBlank() &&
+            eventPkg != applicationContext.packageName &&
+            !eventPkg.contains("systemui", ignoreCase = true) &&
+            !isLauncherPackage(eventPkg)
         ) {
-            return true
-        }
-
-        if (visibleTexts.isEmpty()) return false
-
-        // CRITICAL FIX 1: Always allow APK Updates ("Do you want to update this app?" / "Update" / "Install")
-        val hasUninstallOrDeactivateWord = visibleTexts.any { line ->
-            line.contains("uninstall", ignoreCase = true) ||
-                line.contains("আনইনস্টল") ||
-                line.contains("deactivate", ignoreCase = true) ||
-                line.contains("নিষ্ক্রিয়")
-        }
-        val isUpdatingOrInstallingApk = !hasUninstallOrDeactivateWord && visibleTexts.any { line ->
-            line.contains("update this app", ignoreCase = true) ||
-                line.contains("Do you want to update", ignoreCase = true) ||
-                line.contains("Do you want to install", ignoreCase = true) ||
-                line.equals("Update", ignoreCase = true) ||
-                line.equals("Install", ignoreCase = true) ||
-                line.contains("আপডেট", ignoreCase = true)
-        }
-        if (isUpdatingOrInstallingApk) {
-            return false
-        }
-
-        // CRITICAL FIX 2: Never block the user while they are granting a permission that is NOT yet granted!
-        if (!CoraminDeviceAdminReceiver.isAntiUninstallActive(applicationContext)) {
-            val isActivatingDeviceAdmin = visibleTexts.any { line ->
-                line.contains("Activate", ignoreCase = true) ||
-                    line.contains("সক্রিয়", ignoreCase = true)
-            } && !visibleTexts.any { line ->
-                line.contains("Deactivate", ignoreCase = true) ||
-                    line.contains("নিষ্ক্রিয়", ignoreCase = true)
+            val evList = mutableListOf<String>()
+            event?.text?.forEach { t ->
+                val s = t?.toString()?.trim().orEmpty()
+                if (s.isNotEmpty() && !isOurOwnShieldText(s)) evList.add(s)
             }
-            if (isActivatingDeviceAdmin) return false
-        }
-        if (!isUsageStatsPermissionGranted(applicationContext)) {
-            val isGrantingUsageAccess = visibleTexts.any { line ->
-                line.contains("Usage access", ignoreCase = true) ||
-                    line.contains("usage data", ignoreCase = true) ||
-                    line.contains("ব্যবহারের অ্যাক্সেস", ignoreCase = true)
+            event?.contentDescription?.toString()?.trim()?.let { s ->
+                if (s.isNotEmpty() && !isOurOwnShieldText(s)) evList.add(s)
             }
-            if (isGrantingUsageAccess) return false
-        }
-        if (!Settings.canDrawOverlays(applicationContext)) {
-            val isGrantingOverlay = visibleTexts.any { line ->
-                line.contains("Display over other apps", ignoreCase = true) ||
-                    line.contains("Appear on top", ignoreCase = true) ||
-                    line.contains("অন্যান্য অ্যাপের উপর", ignoreCase = true)
+            if (evList.isNotEmpty()) {
+                snapshots.add(WindowSnapshot(eventPkg, false, evList))
             }
-            if (isGrantingOverlay) return false
-        }
-        if (!CoraminDeviceAdminReceiver.isIgnoringBatteryOptimizations(applicationContext)) {
-            val isGrantingBattery = visibleTexts.any { line ->
-                line.contains("battery optimization", ignoreCase = true) ||
-                    line.contains("always run in background", ignoreCase = true) ||
-                    line.contains("ব্যাটারি অপ্টিমাইজেশন", ignoreCase = true)
-            }
-            if (isGrantingBattery) return false
         }
 
-        // CRITICAL FIX 3: Unconditionally block any explicit Uninstall Confirmation Dialog or Device Admin Deactivation Dialog
-        // even if the OEM dialog only shows the App Icon without repeating the text "Coramin"!
-        val hasExplicitUninstallDialogPhrase = visibleTexts.any { line ->
-            line.contains("Do you want to uninstall", ignoreCase = true) ||
-                line.contains("will be uninstalled", ignoreCase = true) ||
-                line.contains("Uninstall this app", ignoreCase = true) ||
-                line.contains("delete all its data", ignoreCase = true) ||
-                line.contains("delete app data", ignoreCase = true) ||
-                line.contains("Deactivate and uninstall", ignoreCase = true) ||
-                line.contains("active device admin", ignoreCase = true) ||
-                line.contains("Deactivate this device admin", ignoreCase = true) ||
-                line.contains("আনইনস্টল করতে চান") ||
-                line.contains("এই অ্যাপটি আনইনস্টল") ||
-                line.contains("ডেটা মুছে")
-        }
-        if (hasExplicitUninstallDialogPhrase) {
-            return true
-        }
+        for (snap in snapshots) {
+            val winTexts = snap.texts
+            // Must explicitly mention "Coramin" inside THIS specific window!
+            val hasCoraminInThisWindow = winTexts.any { it.contains("Coramin", ignoreCase = true) }
+            if (!hasCoraminInThisWindow) continue
 
-        // If Device Admin is ALREADY active, block any visit to Device Admin settings/deactivation screen unconditionally
-        if (CoraminDeviceAdminReceiver.isAntiUninstallActive(applicationContext)) {
-            if (cls.contains("DeviceAdminAdd", ignoreCase = true) ||
-                cls.contains("DeviceAdminSettings", ignoreCase = true) ||
-                visibleTexts.any {
-                    it.contains("Deactivate", ignoreCase = true) ||
-                        it.contains("Device admin apps", ignoreCase = true) ||
-                        it.contains("Device administrators", ignoreCase = true) ||
-                        it.contains("ডিভাইস অ্যাডমিন", ignoreCase = true) ||
-                        it.contains("নিষ্ক্রিয়", ignoreCase = true)
+            if (snap.isLauncher) {
+                // On Launcher: ONLY block if a single dialog sentence explicitly states Coramin is being uninstalled
+                val singleNodeConfirmCoramin = winTexts.any { line ->
+                    line.contains("Coramin", ignoreCase = true) &&
+                        (line.contains("Do you want to uninstall", ignoreCase = true) ||
+                            line.contains("will be uninstalled", ignoreCase = true) ||
+                            line.contains("Uninstall \"Coramin", ignoreCase = true) ||
+                            line.contains("Uninstall Coramin", ignoreCase = true) ||
+                            line.contains("Delete \"Coramin", ignoreCase = true) ||
+                            line.contains("আনইনস্টল করতে চান"))
                 }
-            ) {
-                return true
+                if (singleNodeConfirmCoramin) return true
+                continue
             }
-        }
 
-        val hasCoraminText = visibleTexts.any { line ->
-            line.contains("Coramin", ignoreCase = true)
-        }
-
-        // 1. On Home Screen Launcher:
-        if (isLauncherPkg) {
-            val hasPopupMenuOption = visibleTexts.any { line ->
-                line.equals("Uninstall", ignoreCase = true) ||
-                    line.equals("App info", ignoreCase = true) ||
-                    line.equals("Remove", ignoreCase = true) ||
-                    line.equals("Delete", ignoreCase = true) ||
+            // Inside non-Launcher window (Settings / PackageInstaller / DeviceAdmin / PermissionController):
+            // 1. Always allow APK Updates ("Do you want to update this app?" / "Update" / "Install")
+            val hasUninstallOrDeactivateWord = winTexts.any { line ->
+                line.contains("uninstall", ignoreCase = true) ||
                     line.contains("আনইনস্টল") ||
-                    line.contains("অ্যাপ তথ্য") ||
-                    line.contains("মুছে ফেলুন")
+                    line.contains("deactivate", ignoreCase = true) ||
+                    line.contains("নিষ্ক্রিয়")
+            }
+            val isUpdatingOrInstallingApk = !hasUninstallOrDeactivateWord && winTexts.any { line ->
+                line.contains("update this app", ignoreCase = true) ||
+                    line.contains("Do you want to update", ignoreCase = true) ||
+                    line.contains("Do you want to install", ignoreCase = true) ||
+                    line.equals("Update", ignoreCase = true) ||
+                    line.equals("Install", ignoreCase = true) ||
+                    line.contains("আপডেট", ignoreCase = true)
+            }
+            if (isUpdatingOrInstallingApk) continue
+
+            // 2. Never block granting permissions that are not yet granted
+            if (!CoraminDeviceAdminReceiver.isAntiUninstallActive(applicationContext)) {
+                val isActivatingAdmin = winTexts.any {
+                    it.contains("Activate", ignoreCase = true) || it.contains("সক্রিয়", ignoreCase = true)
+                } && !winTexts.any {
+                    it.contains("Deactivate", ignoreCase = true) || it.contains("নিষ্ক্রিয়", ignoreCase = true)
+                }
+                if (isActivatingAdmin) continue
+            }
+            if (!isUsageStatsPermissionGranted(applicationContext)) {
+                val isGrantingUsage = winTexts.any {
+                    it.contains("Usage access", ignoreCase = true) ||
+                        it.contains("usage data", ignoreCase = true) ||
+                        it.contains("ব্যবহারের অ্যাক্সেস", ignoreCase = true)
+                }
+                if (isGrantingUsage) continue
+            }
+            if (!Settings.canDrawOverlays(applicationContext)) {
+                val isGrantingOverlay = winTexts.any {
+                    it.contains("Display over other apps", ignoreCase = true) ||
+                        it.contains("Appear on top", ignoreCase = true) ||
+                        it.contains("অন্যান্য অ্যাপের উপর", ignoreCase = true)
+                }
+                if (isGrantingOverlay) continue
             }
 
-            if (hasCoraminText && !hasPopupMenuOption) {
-                lastCoraminSeenOnLauncherMs = System.currentTimeMillis()
-            }
+            // 3. Explicit Uninstall Confirmation Dialog specifically for Coramin OS
+            val isUninstallConfirmation = cls.contains("UninstallerActivity", ignoreCase = true) ||
+                cls.contains("UninstallAppProgress", ignoreCase = true) ||
+                winTexts.any { line ->
+                    line.contains("Do you want to uninstall", ignoreCase = true) ||
+                        line.contains("will be uninstalled", ignoreCase = true) ||
+                        line.contains("Uninstall this app", ignoreCase = true) ||
+                        line.contains("delete all its data", ignoreCase = true) ||
+                        line.contains("Deactivate and uninstall", ignoreCase = true) ||
+                        line.contains("আনইনস্টল করতে চান") ||
+                        line.contains("এই অ্যাপটি আনইনস্টল")
+                }
+            if (isUninstallConfirmation) return true
 
-            // (a) Any single node contains both "Coramin" AND ("uninstall" / "delete" / "remove" / "আনইনস্টল")
-            val singleNodeUninstallCoramin = visibleTexts.any { line ->
-                line.contains("Coramin", ignoreCase = true) &&
-                    (line.contains("uninstall", ignoreCase = true) ||
-                        line.contains("delete", ignoreCase = true) ||
-                        line.contains("remove", ignoreCase = true) ||
-                        line.contains("আনইনস্টল") ||
-                        line.contains("মুছে"))
-            }
-            if (singleNodeUninstallCoramin) return true
-
-            val touchedCoraminRecently =
-                (System.currentTimeMillis() - lastCoraminTouchedTimestampMs) <= 25_000L ||
-                    ((System.currentTimeMillis() - lastLauncherTouchTimestampMs) <= 20_000L &&
-                        lastLauncherTouchedIconLabel.contains("Coramin", ignoreCase = true))
-
-            // (b) Any compact popup / dialog / bottom-sheet window (<= 14 text items) with "Coramin" + Uninstall/App info
-            val compactDialogHasCoraminUninstall = perWindowTexts.any { winTexts ->
-                winTexts.size in 1..14 &&
-                    winTexts.any { it.contains("Coramin", ignoreCase = true) } &&
-                    winTexts.any { line ->
-                        line.equals("Uninstall", ignoreCase = true) ||
-                            line.equals("App info", ignoreCase = true) ||
-                            line.contains("Uninstall", ignoreCase = true) ||
-                            line.contains("আনইনস্টল") ||
-                            line.contains("অ্যাপ তথ্য") ||
-                            line.contains("মুছে ফেলুন")
+            // 4. Device Admin Deactivation screen specifically for Coramin OS
+            if (CoraminDeviceAdminReceiver.isAntiUninstallActive(applicationContext)) {
+                if (cls.contains("DeviceAdminAdd", ignoreCase = true) ||
+                    winTexts.any {
+                        it.contains("Deactivate this device admin", ignoreCase = true) ||
+                            it.contains("Deactivate and uninstall", ignoreCase = true) ||
+                            it.equals("Deactivate", ignoreCase = true) ||
+                            it.contains("নিষ্ক্রিয় করুন", ignoreCase = true)
                     }
-            }
-            if (compactDialogHasCoraminUninstall) {
-                return true
-            }
-
-            // (c) Dialog with Cancel + Uninstall/OK/Delete (even if Home Screen blurred out Coramin text!)
-            val hasCancelButton = visibleTexts.any { line ->
-                line.equals("Cancel", ignoreCase = true) ||
-                    line.contains("বাতিল") ||
-                    line.equals("No", ignoreCase = true) ||
-                    line.equals("Keep", ignoreCase = true)
-            }
-            val hasUninstallAction = visibleTexts.any { line ->
-                line.contains("Uninstall", ignoreCase = true) ||
-                    line.contains("আনইনস্টল") ||
-                    line.equals("Delete", ignoreCase = true) ||
-                    line.equals("OK", ignoreCase = true) ||
-                    line.contains("মুছে ফেলুন")
-            }
-            val seenCoraminRecentlyOnPage = (System.currentTimeMillis() - lastCoraminSeenOnLauncherMs) <= 15_000L
-            if (hasCancelButton && hasUninstallAction && (hasCoraminText || touchedCoraminRecently || seenCoraminRecentlyOnPage)) {
-                return true
-            }
-
-            // (d) User touched/long-pressed "Coramin OS" icon and popup menu is visible
-            if (touchedCoraminRecently && hasPopupMenuOption) {
-                return true
-            }
-
-            return false
-        }
-
-        // 2. Inside PackageInstaller / Settings / AppDetail / AppManager / AccessibilitySettings:
-        if (!hasCoraminText) return false
-
-        if (cls.contains("InstalledAppDetails", ignoreCase = true) ||
-            cls.contains("AppInfoDashboard", ignoreCase = true) ||
-            cls.contains("SpaActivity", ignoreCase = true)
-        ) {
-            return true
-        }
-
-        // Since Accessibility Service is ALREADY running, block any Accessibility settings screen showing Coramin OS
-        if ((System.currentTimeMillis() - serviceConnectedTimestampMs) > 2000L) {
-            if (cls.contains("InstalledAccessibilityService", ignoreCase = true) ||
-                cls.contains("ToggleAccessibilityServicePreferenceFragment", ignoreCase = true) ||
-                cls.contains("AccessibilitySettings", ignoreCase = true) ||
-                visibleTexts.any {
-                    it.contains("Use Coramin", ignoreCase = true) ||
-                        it.contains("Use service", ignoreCase = true) ||
-                        it.contains("Coramin OS shortcut", ignoreCase = true) ||
-                        it.contains("Stop Coramin", ignoreCase = true) ||
-                        it.contains("Turn off Coramin", ignoreCase = true) ||
-                        it.contains("Accessibility", ignoreCase = true) ||
-                        it.contains("Downloaded apps", ignoreCase = true) ||
-                        it.contains("Installed apps", ignoreCase = true) ||
-                        it.contains("অ্যাক্সেসিবিলিটি", ignoreCase = true)
+                ) {
+                    return true
                 }
-            ) {
+            }
+
+            // 5. Accessibility Service Toggle screen specifically for Coramin OS
+            if ((nowMs - serviceConnectedTimestampMs) > 2000L) {
+                if (cls.contains("InstalledAccessibilityService", ignoreCase = true) ||
+                    cls.contains("ToggleAccessibilityServicePreferenceFragment", ignoreCase = true) ||
+                    winTexts.any {
+                        it.contains("Use Coramin", ignoreCase = true) ||
+                            it.contains("Use service", ignoreCase = true) ||
+                            it.contains("Coramin OS shortcut", ignoreCase = true) ||
+                            it.contains("Stop Coramin", ignoreCase = true) ||
+                            it.contains("Turn off Coramin", ignoreCase = true)
+                    }
+                ) {
+                    return true
+                }
+            }
+
+            // 6. Specific App Info screen for Coramin OS (must have action buttons and <= 24 nodes so alphabetical app list is never blocked)
+            val appInfoActionButtons = listOf(
+                "Force stop",
+                "Uninstall",
+                "Deactivate",
+                "Clear data",
+                "Clear storage",
+                "Stop Coramin",
+                "Delete app",
+                "আনইনস্টল",
+                "নিষ্ক্রিয়",
+                "জোরপূর্বক বন্ধ"
+            )
+            val hasActionButtons = winTexts.any { line ->
+                appInfoActionButtons.any { kw -> line.equals(kw, ignoreCase = true) || line.contains(kw, ignoreCase = true) }
+            }
+            val isSpecificAppInfoScreen = cls.contains("InstalledAppDetails", ignoreCase = true) ||
+                cls.contains("AppInfoDashboard", ignoreCase = true) ||
+                winTexts.size <= 24
+            if (hasActionButtons && isSpecificAppInfoScreen) {
                 return true
             }
         }
 
-        val dangerKeywords = listOf(
-            "Uninstall",
-            "Do you want to uninstall",
-            "will be uninstalled",
-            "Deactivate",
-            "Force stop",
-            "Clear data",
-            "Clear storage",
-            "Storage usage",
-            "Stop Coramin",
-            "Turn off",
-            "Disable",
-            "Delete app",
-            "App info",
-            "আনইনস্টল",
-            "বন্ধ করুন",
-            "নিষ্ক্রিয়",
-            "জোরপূর্বক বন্ধ",
-            "মুছে ফেলুন",
-            "অ্যাপ তথ্য"
-        )
-        val hasDangerAction = visibleTexts.any { line ->
-            dangerKeywords.any { kw -> line.contains(kw, ignoreCase = true) }
-        }
-        return hasDangerAction
+        return false
     }
 
     private fun isYoutubeShortsActive(
@@ -1299,59 +1158,127 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
 
         fun isIgnoredSystemPackage(context: Context, pkg: String): Boolean {
             return pkg == context.packageName ||
+                pkg == "android" ||
                 pkg.startsWith("com.android.systemui") ||
                 pkg.startsWith("com.android.settings") ||
                 pkg.startsWith("com.coloros.securitypermission") ||
                 pkg.startsWith("com.oplus.securitypermission") ||
                 pkg.startsWith("com.google.android.permissioncontroller") ||
                 pkg.startsWith("com.google.android.packageinstaller") ||
-                pkg.contains("inputmethod") ||
-                pkg.contains("keyboard") ||
-                pkg.contains("launcher") ||
-                pkg.contains("nexuslauncher") ||
-                pkg.contains("trebuchet")
+                pkg.contains("packageinstaller", ignoreCase = true) ||
+                pkg.contains("permissioncontroller", ignoreCase = true) ||
+                pkg.contains("inputmethod", ignoreCase = true) ||
+                pkg.contains("keyboard", ignoreCase = true) ||
+                pkg.contains("launcher", ignoreCase = true) ||
+                pkg.contains("nexuslauncher", ignoreCase = true) ||
+                pkg.contains("trebuchet", ignoreCase = true) ||
+                pkg.contains("incallui", ignoreCase = true) ||
+                pkg.contains("dialer", ignoreCase = true) ||
+                pkg.contains("telecom", ignoreCase = true)
+        }
+
+        private const val KEY_V5_MIGRATED = "blocker_state_v5_migrated"
+
+        fun ensureV5BlockerStateMigrated(prefs: android.content.SharedPreferences) {
+            if (prefs.getBoolean(KEY_V5_MIGRATED, false)) return
+
+            val activeHardLock = getMaxActiveLockUntilEpochMs(prefs) > System.currentTimeMillis()
+            val blockedSet = prefs.getStringSet(KEY_USER_BLOCKED_PACKAGES_SET, emptySet()).orEmpty().toMutableSet()
+            val unblockedSet = prefs.getStringSet(KEY_USER_UNBLOCKED_PACKAGES_SET, emptySet()).orEmpty().toMutableSet()
+
+            // Remove any package from unblockedSet if its category switch is currently ON
+            if (prefs.getBoolean(KEY_BLOCK_YOUTUBE_FULL_APP, true)) {
+                unblockedSet.remove("com.google.android.youtube")
+                blockedSet.add("com.google.android.youtube")
+            }
+            if (prefs.getBoolean(KEY_BLOCK_INSTAGRAM_REELS, true)) {
+                unblockedSet.remove("com.instagram.android")
+                blockedSet.add("com.instagram.android")
+            }
+            if (prefs.getBoolean(KEY_BLOCK_TIKTOK, true)) {
+                unblockedSet.remove("com.zhiliaoapp.musically")
+                unblockedSet.remove("com.ss.android.ugc.trill")
+                blockedSet.add("com.zhiliaoapp.musically")
+                blockedSet.add("com.ss.android.ugc.trill")
+            }
+            if (prefs.getBoolean(KEY_BLOCK_FACEBOOK, true)) {
+                unblockedSet.remove("com.facebook.katana")
+                unblockedSet.remove("com.facebook.lite")
+                blockedSet.add("com.facebook.katana")
+                blockedSet.add("com.facebook.lite")
+            }
+            if (prefs.getBoolean(KEY_BLOCK_REDDIT_SOCIAL, true)) {
+                unblockedSet.remove("com.reddit.frontpage")
+                unblockedSet.remove("com.twitter.android")
+                blockedSet.add("com.reddit.frontpage")
+                blockedSet.add("com.twitter.android")
+            }
+            if (prefs.getBoolean(KEY_BLOCK_FREE_FIRE_GAMES, true)) {
+                unblockedSet.removeAll(FREE_FIRE_AND_GAME_PACKAGES.toSet())
+                blockedSet.addAll(FREE_FIRE_AND_GAME_PACKAGES)
+            }
+
+            val hadStaleWifiOnlyMode = prefs.getBoolean(KEY_HOME_WIFI_ONLY_MODE, false)
+            val preserveScheduleMode = prefs.contains(KEY_ALWAYS_ENFORCE_BLOCKER) &&
+                !prefs.getBoolean(KEY_ALWAYS_ENFORCE_BLOCKER, true) &&
+                !hadStaleWifiOnlyMode
+
+            prefs.edit()
+                .putBoolean(KEY_V5_MIGRATED, true)
+                .putBoolean(KEY_HOME_WIFI_ONLY_MODE, false)
+                .putBoolean(KEY_ALWAYS_ENFORCE_BLOCKER, !preserveScheduleMode)
+                .putBoolean(KEY_STRICT_MODE, activeHardLock)
+                .putStringSet(KEY_USER_BLOCKED_PACKAGES_SET, blockedSet)
+                .putStringSet(KEY_USER_UNBLOCKED_PACKAGES_SET, unblockedSet)
+                .commit()
         }
 
         fun isFocusLockOrScheduleActive(
             prefs: android.content.SharedPreferences,
             context: Context? = null
         ): Boolean {
-            // 1. Home Wi-Fi Geofence Mode: when enabled, unlock automatically when user steps outside Home Wi-Fi
-            val homeWifiOnlyMode = prefs.getBoolean(KEY_HOME_WIFI_ONLY_MODE, true)
-            if (homeWifiOnlyMode && context != null) {
+            ensureV5BlockerStateMigrated(prefs)
+
+            // 1. If an active 7/15/30-day Hard Lock timer (global or per-app) is still counting down, ALWAYS enforce lock (on both Mobile Data & Wi-Fi)!
+            if (isMultiDayHardLockActive(prefs) || getMaxActiveLockUntilEpochMs(prefs) > System.currentTimeMillis()) {
+                return true
+            }
+
+            // 2. Home Wi-Fi Geofence Mode: ONLY unlock outside Wi-Fi if user explicitly enabled Home Wi-Fi Only Mode AND saved a real custom Wi-Fi SSID!
+            val homeWifiOnlyMode = prefs.getBoolean(KEY_HOME_WIFI_ONLY_MODE, false)
+            val savedHomeSsid = prefs.getString(KEY_SAVED_HOME_WIFI_SSID, "")?.trim().orEmpty()
+            val hasCustomSavedWifi = savedHomeSsid.isNotBlank() &&
+                !savedHomeSsid.equals("Home_WiFi", ignoreCase = true) &&
+                !savedHomeSsid.equals("Home Wi-Fi", ignoreCase = true) &&
+                !savedHomeSsid.equals("Home_Study_WiFi_5G", ignoreCase = true) &&
+                !savedHomeSsid.equals("CORAMIN_BUNKER_5G", ignoreCase = true)
+            if (homeWifiOnlyMode && hasCustomSavedWifi && context != null) {
                 if (!isCurrentlyAtHomeOnWifi(context, prefs)) {
                     return false
                 }
             }
 
-            // 2. If an active 7/15/30-day Hard Lock timer (global or per-app) is still counting down, enforce lock
-            if (isMultiDayHardLockActive(prefs) || getMaxActiveLockUntilEpochMs(prefs) > System.currentTimeMillis()) {
+            // 3. When 24/7 Always Block Mode is enabled (default), enforce 24 hours a day (including after midnight 00:00-06:00)!
+            val alwaysEnforce = prefs.getBoolean(KEY_ALWAYS_ENFORCE_BLOCKER, true)
+            if (alwaysEnforce) {
                 return true
             }
 
-            // 3. Check Master Daily Study Window & Daily Study Schedule Slots!
-            // Once the study time ends, return false so the lock opens automatically!
+            // 4. Schedule Mode Only: Check Master Daily Study Window & Daily Study Schedule Slots!
             val now = LocalTime.now()
             val nowMin = now.hour * 60 + now.minute
 
             val masterStartMin = prefs.getInt("study_start_hour", 6) * 60 + prefs.getInt("study_start_min", 0)
             val masterEndMin = prefs.getInt("study_end_hour", 23) * 60 + prefs.getInt("study_end_min", 59)
 
-            // If current time is outside the Master Daily Study Window, ALWAYS unlock immediately!
             if (!isNowInMinuteWindow(nowMin, masterStartMin, masterEndMin)) {
                 return false
-            }
-
-            val alwaysEnforce = prefs.getBoolean(KEY_ALWAYS_ENFORCE_BLOCKER, true)
-            if (alwaysEnforce) {
-                return true
             }
 
             val morningOn = prefs.getBoolean(KEY_SCHEDULE_MORNING, true)
             val afternoonOn = prefs.getBoolean(KEY_SCHEDULE_AFTERNOON, true)
             val nightOn = prefs.getBoolean(KEY_SCHEDULE_NIGHT, true)
 
-            // If all individual slots are turned off, enforce based on the Master Daily Study Window above
             if (!morningOn && !afternoonOn && !nightOn) {
                 return true
             }
@@ -1393,17 +1320,14 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         )
 
         fun getBlockedPackagesSet(prefs: android.content.SharedPreferences): Set<String> {
-            val raw = prefs.getString("blacklisted_apps", null)
-                ?: "com.zhiliaoapp.musically,com.ss.android.ugc.trill,com.instagram.android,com.google.android.youtube,com.facebook.katana,com.reddit.frontpage,com.dts.freefireth,com.dts.freefiremax"
-            val set = raw.split(",")
-                .map { it.trim() }
-                .filter { it.isNotEmpty() }
-                .toMutableSet()
+            ensureV5BlockerStateMigrated(prefs)
+            val set = mutableSetOf<String>()
 
-            // Permanent user-blocked set (never overwritten by background timers)
+            // 1. User's explicitly blocked packages from Installed Apps
             val userSavedSet = prefs.getStringSet(KEY_USER_BLOCKED_PACKAGES_SET, emptySet()).orEmpty()
             set.addAll(userSavedSet)
 
+            // 2. Category toggles from Games, Social & Short-Video Shield
             if (prefs.getBoolean(KEY_BLOCK_YOUTUBE_FULL_APP, true)) {
                 set.add("com.google.android.youtube")
             }
@@ -1429,11 +1353,56 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 set.addAll(DIGITAL_WELLBEING_PACKAGES)
             }
 
-            // Explicitly unblocked apps (when unlocked/expired) must always be respected
+            // 3. Explicitly unblocked apps (when unlocked/expired) must always be respected
             val userUnblockedSet = prefs.getStringSet(KEY_USER_UNBLOCKED_PACKAGES_SET, emptySet()).orEmpty()
             set.removeAll(userUnblockedSet)
 
+            // 4. Any package with an active per-app One-Way Lock timer is ALWAYS blocked until its timer expires
+            val now = System.currentTimeMillis()
+            for ((k, v) in prefs.all) {
+                if (k.startsWith(KEY_ONE_WAY_APP_LOCK_PREFIX)) {
+                    val until = (v as? Long) ?: 0L
+                    if (until > now) {
+                        val lockedPkg = k.removePrefix(KEY_ONE_WAY_APP_LOCK_PREFIX)
+                        if (lockedPkg.isNotBlank()) {
+                            set.add(lockedPkg)
+                        }
+                    }
+                }
+            }
+
             return set
+        }
+
+        fun setCategoryToggleBlocked(
+            context: Context,
+            prefKey: String,
+            packages: List<String>,
+            blocked: Boolean
+        ) {
+            val prefs = context.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
+            ensureV5BlockerStateMigrated(prefs)
+            val userBlockedSet = prefs.getStringSet(KEY_USER_BLOCKED_PACKAGES_SET, emptySet())
+                .orEmpty()
+                .toMutableSet()
+            val userUnblockedSet = prefs.getStringSet(KEY_USER_UNBLOCKED_PACKAGES_SET, emptySet())
+                .orEmpty()
+                .toMutableSet()
+
+            if (blocked) {
+                userBlockedSet.addAll(packages)
+                userUnblockedSet.removeAll(packages.toSet())
+            } else {
+                userBlockedSet.removeAll(packages.toSet())
+                userUnblockedSet.addAll(packages)
+            }
+
+            prefs.edit()
+                .putBoolean(prefKey, blocked)
+                .putStringSet(KEY_USER_BLOCKED_PACKAGES_SET, userBlockedSet)
+                .putStringSet(KEY_USER_UNBLOCKED_PACKAGES_SET, userUnblockedSet)
+                .commit()
+            CoraminDeviceAdminReceiver.syncOsLevelProtection(context)
         }
 
         fun setPackageBlocked(
@@ -1442,6 +1411,7 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             blocked: Boolean
         ) {
             val prefs = context.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
+            ensureV5BlockerStateMigrated(prefs)
             // Enforce One-Way Lock: never allow unblocking if locked by 7/15/30-day One-Way Lock!
             if (!blocked && isPackageOneWayLocked(prefs, packageName)) {
                 val remLabel = getPackageRemainingLockLabel(prefs, packageName)
@@ -1494,6 +1464,8 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 editor.putBoolean(KEY_BLOCK_TIKTOK, blocked)
             } else if (packageName == "com.facebook.katana" || packageName == "com.facebook.lite") {
                 editor.putBoolean(KEY_BLOCK_FACEBOOK, blocked)
+            } else if (packageName == "com.reddit.frontpage" || packageName == "com.twitter.android") {
+                editor.putBoolean(KEY_BLOCK_REDDIT_SOCIAL, blocked)
             } else if (packageName in FREE_FIRE_AND_GAME_PACKAGES) {
                 if (blocked) {
                     editor.putBoolean(KEY_BLOCK_FREE_FIRE_GAMES, true)
@@ -1507,6 +1479,15 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             prefs: android.content.SharedPreferences,
             pkg: String
         ): Boolean {
+            ensureV5BlockerStateMigrated(prefs)
+            if (pkg == "android" || pkg.startsWith("com.android.settings") || pkg.startsWith("com.android.systemui")) {
+                return false
+            }
+            // If this specific package has an active per-app One-Way Lock timer, ALWAYS block it
+            val pkgLockUntil = prefs.getLong(KEY_ONE_WAY_APP_LOCK_PREFIX + pkg, 0L)
+            if (pkgLockUntil > System.currentTimeMillis()) {
+                return true
+            }
             val userUnblockedSet = prefs.getStringSet(KEY_USER_UNBLOCKED_PACKAGES_SET, emptySet()).orEmpty()
             if (userUnblockedSet.any { it.equals(pkg, ignoreCase = true) }) {
                 return false
@@ -1530,6 +1511,29 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             return false
         }
 
+        fun isSettingsOrInstallerPackage(pkg: String): Boolean {
+            return pkg.contains("settings", ignoreCase = true) ||
+                pkg.contains("packageinstaller", ignoreCase = true) ||
+                pkg.contains("appdetail", ignoreCase = true) ||
+                pkg.contains("appmanager", ignoreCase = true) ||
+                pkg.contains("securitycenter", ignoreCase = true) ||
+                pkg.contains("safecenter", ignoreCase = true) ||
+                pkg.contains("permissioncontroller", ignoreCase = true) ||
+                pkg.contains("uninstaller", ignoreCase = true) ||
+                pkg.contains("deviceadmin", ignoreCase = true)
+        }
+
+        fun isLauncherPackage(pkg: String): Boolean {
+            return pkg.contains("launcher", ignoreCase = true) ||
+                pkg.contains("miui.home", ignoreCase = true) ||
+                pkg.contains("trebuchet", ignoreCase = true) ||
+                pkg.contains("oppo.launcher", ignoreCase = true) ||
+                pkg.contains("oplus.launcher", ignoreCase = true) ||
+                pkg.contains("sec.android.app.launcher", ignoreCase = true) ||
+                pkg.contains("transsion", ignoreCase = true) ||
+                pkg.contains("bbk.launcher", ignoreCase = true)
+        }
+
         fun checkAndInterceptForegroundApp(context: Context) {
             val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
             if (pm != null && !pm.isInteractive) {
@@ -1537,6 +1541,7 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             }
 
             val prefs = context.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
+            ensureV5BlockerStateMigrated(prefs)
             if (!isFocusLockOrScheduleActive(prefs, context)) {
                 dismissSystemOverlayWindow(context)
                 return
@@ -1552,7 +1557,10 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 null
             } ?: return
 
-            if (isIgnoredSystemPackage(context, currentPkg)) {
+            if (isIgnoredSystemPackage(context, currentPkg) ||
+                isSettingsOrInstallerPackage(currentPkg) ||
+                isLauncherPackage(currentPkg)
+            ) {
                 return
             }
 
@@ -1561,6 +1569,8 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 (currentPkg == "com.google.android.youtube" && blockYoutubeShorts && !isAccessibilityServiceEnabled(context))
 
             if (shouldBlock) {
+                lastKnownForegroundPkg = null
+                lastUsageStatsQueryMs = 0L
                 // Always kick the blocked app to Home Screen immediately so it never stays open underneath
                 sendUserToHomeScreen(context)
                 val nowMs = System.currentTimeMillis()
@@ -1573,32 +1583,50 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         fun detectForegroundPackageViaUsageStats(context: Context): String? {
             return try {
                 val end = System.currentTimeMillis()
-                if (end - lastUsageStatsQueryMs < 1_200L && lastKnownForegroundPkg != null) {
+                if (end - lastUsageStatsQueryMs < 800L && lastKnownForegroundPkg != null) {
                     return lastKnownForegroundPkg
                 }
                 lastUsageStatsQueryMs = end
                 val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
                     ?: return null
-                val begin = end - 20_000L
+                val begin = end - 10_000L
                 val events = usm.queryEvents(begin, end)
                 val event = UsageEvents.Event()
-                var latestPkg: String? = null
-                var latestTime = 0L
+
+                // Track whether each package's MOST RECENT state is foreground (resumed) vs background (paused)
+                val packageStateMap = mutableMapOf<String, Pair<Boolean, Long>>()
 
                 while (events.hasNextEvent()) {
                     events.getNextEvent(event)
-                    val isForegroundEvent = event.eventType == UsageEvents.Event.ACTIVITY_RESUMED ||
-                        event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND
-                    if (isForegroundEvent && event.timeStamp >= latestTime) {
-                        latestTime = event.timeStamp
-                        latestPkg = event.packageName
+                    val ePkg = event.packageName ?: continue
+                    val ts = event.timeStamp
+                    when (event.eventType) {
+                        UsageEvents.Event.ACTIVITY_RESUMED,
+                        UsageEvents.Event.MOVE_TO_FOREGROUND -> {
+                            val prev = packageStateMap[ePkg]
+                            if (prev == null || ts >= prev.second) {
+                                packageStateMap[ePkg] = Pair(true, ts)
+                            }
+                        }
+                        UsageEvents.Event.ACTIVITY_PAUSED,
+                        UsageEvents.Event.MOVE_TO_BACKGROUND,
+                        UsageEvents.Event.ACTIVITY_STOPPED -> {
+                            val prev = packageStateMap[ePkg]
+                            if (prev == null || ts >= prev.second) {
+                                packageStateMap[ePkg] = Pair(false, ts)
+                            }
+                        }
                     }
                 }
 
-                if (latestPkg != null) {
-                    lastKnownForegroundPkg = latestPkg
-                }
-                latestPkg ?: lastKnownForegroundPkg
+                // Pick the package that is STILL in the foreground (isResumed == true) with the latest timestamp
+                val activeEntry = packageStateMap.entries
+                    .filter { it.value.first }
+                    .maxByOrNull { it.value.second }
+
+                val latestPkg = activeEntry?.key
+                lastKnownForegroundPkg = latestPkg
+                latestPkg
             } catch (_: Throwable) {
                 null
             }

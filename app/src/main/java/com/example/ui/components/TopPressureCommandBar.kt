@@ -165,7 +165,11 @@ fun TopPressureCommandBar(
                     Spacer(modifier = Modifier.width(8.dp))
 
                     Text(
-                        text = if (uiState.liveNetworkDetectedWifi) "🏠 Home Locked" else "🚶 Unlocked",
+                        text = when (uiState.lockPhase) {
+                            LockPhase.HARD_LOCK_57M -> "🔒 Guard Active"
+                            LockPhase.FREE_WINDOW_3M -> "☕ 3m Break"
+                            LockPhase.OUTSIDE_STUDY_HOURS -> "🔓 Unlocked"
+                        },
                         style = MaterialTheme.typography.titleMedium,
                         fontSize = 14.5.sp,
                         color = TerminalWhite,

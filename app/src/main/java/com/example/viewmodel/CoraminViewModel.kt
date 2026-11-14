@@ -181,19 +181,17 @@ class CoraminViewModel(
         }
 
         val prefs = appContext.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
-        val homeWifiOnlyMode = prefs.getBoolean(
-            com.example.service.CoraminFocusAccessibilityService.KEY_HOME_WIFI_ONLY_MODE,
+        com.example.service.CoraminFocusAccessibilityService.ensureV5BlockerStateMigrated(prefs)
+        val hasMultiDayLock =
+            com.example.service.CoraminFocusAccessibilityService.getMaxActiveLockUntilEpochMs(prefs) > System.currentTimeMillis()
+        val alwaysEnforce = prefs.getBoolean(
+            com.example.service.CoraminFocusAccessibilityService.KEY_ALWAYS_ENFORCE_BLOCKER,
             true
         )
-        val isAtHomeWifi = if (homeWifiOnlyMode) {
-            cfg.isHomeRouterConnected && state.liveNetworkDetectedWifi
-        } else {
-            true
-        }
         val scheduleOrHardLockActive =
             com.example.service.CoraminFocusAccessibilityService.isFocusLockOrScheduleActive(prefs, appContext)
-        val isLockdownEngaged = isAtHomeWifi && scheduleOrHardLockActive &&
-            (com.example.service.CoraminFocusAccessibilityService.isMultiDayHardLockActive(prefs) || isWithinStudyHours)
+        val isLockdownEngaged = scheduleOrHardLockActive &&
+            (hasMultiDayLock || alwaysEnforce || isWithinStudyHours)
 
         val nextPhase: LockPhase
         val nextRemainingSec: Int

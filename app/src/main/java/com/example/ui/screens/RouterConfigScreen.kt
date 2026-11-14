@@ -127,7 +127,11 @@ fun RouterConfigScreen(
     ) -> Unit
 ) {
     val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE) }
+    val prefs = remember {
+        context.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE).also {
+            CoraminFocusAccessibilityService.ensureV5BlockerStateMigrated(it)
+        }
+    }
 
     // 0 = Block Apps, 1 = Schedules, 2 = Strict & Lock
     var selectedBlockerTab by remember { mutableIntStateOf(0) }
@@ -143,7 +147,7 @@ fun RouterConfigScreen(
     var blacklistedSites by remember(config.blacklistedSitesCsv) { mutableStateOf(config.blacklistedSitesCsv) }
 
     var strictPinLockActive by remember {
-        mutableStateOf(prefs.getBoolean(CoraminFocusAccessibilityService.KEY_STRICT_MODE, true))
+        mutableStateOf(prefs.getBoolean(CoraminFocusAccessibilityService.KEY_STRICT_MODE, false))
     }
     var blockYoutubeFullApp by remember {
         mutableStateOf(prefs.getBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_YOUTUBE_FULL_APP, true))
@@ -322,14 +326,6 @@ fun RouterConfigScreen(
                 "🔒 Lock Period Active ($rem)! Cannot unlock or uninstall before the lock period ends.",
                 Toast.LENGTH_LONG
             ).show()
-        } else if (strictPinLockActive &&
-            CoraminFocusAccessibilityService.isFocusLockOrScheduleActive(prefs, context)
-        ) {
-            Toast.makeText(
-                context,
-                "🔒 Study Lock Period Active! Cannot unlock or uninstall until study time ends.",
-                Toast.LENGTH_SHORT
-            ).show()
         } else {
             action()
         }
@@ -373,7 +369,7 @@ fun RouterConfigScreen(
         CoraminFocusAccessibilityService.getLiveConnectedWifiSsid(context)
     }
     var homeWifiOnlyMode by remember {
-        mutableStateOf(prefs.getBoolean(CoraminFocusAccessibilityService.KEY_HOME_WIFI_ONLY_MODE, true))
+        mutableStateOf(prefs.getBoolean(CoraminFocusAccessibilityService.KEY_HOME_WIFI_ONLY_MODE, false))
     }
     var savedHomeWifiSsid by remember {
         mutableStateOf(
@@ -662,11 +658,23 @@ fun RouterConfigScreen(
                                 if (!wantOn) {
                                     guardWithStrictMode {
                                         lockDigitalWellbeingApp = false
-                                        prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_LOCK_DIGITAL_WELLBEING_APP, false).apply()
+                                        CoraminFocusAccessibilityService.setCategoryToggleBlocked(
+                                            context = context,
+                                            prefKey = CoraminFocusAccessibilityService.KEY_LOCK_DIGITAL_WELLBEING_APP,
+                                            packages = CoraminFocusAccessibilityService.DIGITAL_WELLBEING_PACKAGES,
+                                            blocked = false
+                                        )
+                                        installedAppsRefreshTick++
                                     }
                                 } else {
                                     lockDigitalWellbeingApp = true
-                                    prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_LOCK_DIGITAL_WELLBEING_APP, true).apply()
+                                    CoraminFocusAccessibilityService.setCategoryToggleBlocked(
+                                        context = context,
+                                        prefKey = CoraminFocusAccessibilityService.KEY_LOCK_DIGITAL_WELLBEING_APP,
+                                        packages = CoraminFocusAccessibilityService.DIGITAL_WELLBEING_PACKAGES,
+                                        blocked = true
+                                    )
+                                    installedAppsRefreshTick++
                                     Toast.makeText(
                                         context,
                                         "🔒 Digital Wellbeing locked!",
@@ -708,12 +716,22 @@ fun RouterConfigScreen(
                                 if (!wantOn) {
                                     guardWithStrictMode {
                                         blockFreeFireGames = false
-                                        prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_FREE_FIRE_GAMES, false).apply()
+                                        CoraminFocusAccessibilityService.setCategoryToggleBlocked(
+                                            context = context,
+                                            prefKey = CoraminFocusAccessibilityService.KEY_BLOCK_FREE_FIRE_GAMES,
+                                            packages = CoraminFocusAccessibilityService.FREE_FIRE_AND_GAME_PACKAGES,
+                                            blocked = false
+                                        )
                                         installedAppsRefreshTick++
                                     }
                                 } else {
                                     blockFreeFireGames = true
-                                    prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_FREE_FIRE_GAMES, true).apply()
+                                    CoraminFocusAccessibilityService.setCategoryToggleBlocked(
+                                        context = context,
+                                        prefKey = CoraminFocusAccessibilityService.KEY_BLOCK_FREE_FIRE_GAMES,
+                                        packages = CoraminFocusAccessibilityService.FREE_FIRE_AND_GAME_PACKAGES,
+                                        blocked = true
+                                    )
                                     installedAppsRefreshTick++
                                 }
                             }
@@ -728,12 +746,22 @@ fun RouterConfigScreen(
                                 if (!wantOn) {
                                     guardWithStrictMode {
                                         blockYoutubeFullApp = false
-                                        prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_YOUTUBE_FULL_APP, false).apply()
+                                        CoraminFocusAccessibilityService.setCategoryToggleBlocked(
+                                            context = context,
+                                            prefKey = CoraminFocusAccessibilityService.KEY_BLOCK_YOUTUBE_FULL_APP,
+                                            packages = listOf("com.google.android.youtube"),
+                                            blocked = false
+                                        )
                                         installedAppsRefreshTick++
                                     }
                                 } else {
                                     blockYoutubeFullApp = true
-                                    prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_YOUTUBE_FULL_APP, true).apply()
+                                    CoraminFocusAccessibilityService.setCategoryToggleBlocked(
+                                        context = context,
+                                        prefKey = CoraminFocusAccessibilityService.KEY_BLOCK_YOUTUBE_FULL_APP,
+                                        packages = listOf("com.google.android.youtube"),
+                                        blocked = true
+                                    )
                                     installedAppsRefreshTick++
                                 }
                             }
@@ -766,12 +794,22 @@ fun RouterConfigScreen(
                                 if (!wantOn) {
                                     guardWithStrictMode {
                                         blockInstagramReels = false
-                                        prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_INSTAGRAM_REELS, false).apply()
+                                        CoraminFocusAccessibilityService.setCategoryToggleBlocked(
+                                            context = context,
+                                            prefKey = CoraminFocusAccessibilityService.KEY_BLOCK_INSTAGRAM_REELS,
+                                            packages = listOf("com.instagram.android"),
+                                            blocked = false
+                                        )
                                         installedAppsRefreshTick++
                                     }
                                 } else {
                                     blockInstagramReels = true
-                                    prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_INSTAGRAM_REELS, true).apply()
+                                    CoraminFocusAccessibilityService.setCategoryToggleBlocked(
+                                        context = context,
+                                        prefKey = CoraminFocusAccessibilityService.KEY_BLOCK_INSTAGRAM_REELS,
+                                        packages = listOf("com.instagram.android"),
+                                        blocked = true
+                                    )
                                     installedAppsRefreshTick++
                                 }
                             }
@@ -786,12 +824,22 @@ fun RouterConfigScreen(
                                 if (!wantOn) {
                                     guardWithStrictMode {
                                         blockTikTokFeed = false
-                                        prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_TIKTOK, false).apply()
+                                        CoraminFocusAccessibilityService.setCategoryToggleBlocked(
+                                            context = context,
+                                            prefKey = CoraminFocusAccessibilityService.KEY_BLOCK_TIKTOK,
+                                            packages = listOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill"),
+                                            blocked = false
+                                        )
                                         installedAppsRefreshTick++
                                     }
                                 } else {
                                     blockTikTokFeed = true
-                                    prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_TIKTOK, true).apply()
+                                    CoraminFocusAccessibilityService.setCategoryToggleBlocked(
+                                        context = context,
+                                        prefKey = CoraminFocusAccessibilityService.KEY_BLOCK_TIKTOK,
+                                        packages = listOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill"),
+                                        blocked = true
+                                    )
                                     installedAppsRefreshTick++
                                 }
                             }
@@ -806,12 +854,22 @@ fun RouterConfigScreen(
                                 if (!wantOn) {
                                     guardWithStrictMode {
                                         blockFacebookWatch = false
-                                        prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_FACEBOOK, false).apply()
+                                        CoraminFocusAccessibilityService.setCategoryToggleBlocked(
+                                            context = context,
+                                            prefKey = CoraminFocusAccessibilityService.KEY_BLOCK_FACEBOOK,
+                                            packages = listOf("com.facebook.katana", "com.facebook.lite"),
+                                            blocked = false
+                                        )
                                         installedAppsRefreshTick++
                                     }
                                 } else {
                                     blockFacebookWatch = true
-                                    prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_FACEBOOK, true).apply()
+                                    CoraminFocusAccessibilityService.setCategoryToggleBlocked(
+                                        context = context,
+                                        prefKey = CoraminFocusAccessibilityService.KEY_BLOCK_FACEBOOK,
+                                        packages = listOf("com.facebook.katana", "com.facebook.lite"),
+                                        blocked = true
+                                    )
                                     installedAppsRefreshTick++
                                 }
                             }
@@ -826,12 +884,22 @@ fun RouterConfigScreen(
                                 if (!wantOn) {
                                     guardWithStrictMode {
                                         blockRedditSocial = false
-                                        prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_REDDIT_SOCIAL, false).apply()
+                                        CoraminFocusAccessibilityService.setCategoryToggleBlocked(
+                                            context = context,
+                                            prefKey = CoraminFocusAccessibilityService.KEY_BLOCK_REDDIT_SOCIAL,
+                                            packages = listOf("com.reddit.frontpage", "com.twitter.android"),
+                                            blocked = false
+                                        )
                                         installedAppsRefreshTick++
                                     }
                                 } else {
                                     blockRedditSocial = true
-                                    prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_REDDIT_SOCIAL, true).apply()
+                                    CoraminFocusAccessibilityService.setCategoryToggleBlocked(
+                                        context = context,
+                                        prefKey = CoraminFocusAccessibilityService.KEY_BLOCK_REDDIT_SOCIAL,
+                                        packages = listOf("com.reddit.frontpage", "com.twitter.android"),
+                                        blocked = true
+                                    )
                                     installedAppsRefreshTick++
                                 }
                             }
@@ -976,7 +1044,16 @@ fun RouterConfigScreen(
                                                 "com.instagram.android" -> blockInstagramReels = wantBlocked
                                                 "com.zhiliaoapp.musically", "com.ss.android.ugc.trill" -> blockTikTokFeed = wantBlocked
                                                 "com.facebook.katana", "com.facebook.lite" -> blockFacebookWatch = wantBlocked
-                                                "com.dts.freefireth", "com.dts.freefiremax" -> if (wantBlocked) blockFreeFireGames = true
+                                                in CoraminFocusAccessibilityService.FREE_FIRE_AND_GAME_PACKAGES -> {
+                                                    if (wantBlocked) {
+                                                        blockFreeFireGames = true
+                                                    } else {
+                                                        blockFreeFireGames = prefs.getBoolean(
+                                                            CoraminFocusAccessibilityService.KEY_BLOCK_FREE_FIRE_GAMES,
+                                                            false
+                                                        )
+                                                    }
+                                                }
                                             }
                                             installedAppsRefreshTick++
                                         }
