@@ -152,14 +152,18 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         val isSettingsOrInstallerPkg = isSettingsOrInstallerPackage(pkg)
         val isLauncherPkg = isLauncherPackage(pkg)
 
-        if (isSettingsOrInstallerPkg || isLauncherPkg || pkg == "android") {
+        if (isLauncherPkg) {
+            return
+        }
+
+        if (isSettingsOrInstallerPkg || pkg == "android") {
             if (shouldBlockUninstallAndTamper(applicationContext, prefs)) {
                 if (isAttemptingToUninstallOrDeactivateCoramin(root, null)) {
                     executeImmediateAntiUninstallBlock(prefs)
                     return
                 }
             }
-            if (isSettingsOrInstallerPkg || isLauncherPkg || pkg == "android") return
+            return
         }
 
         if (isIgnoredSystemPackage(applicationContext, pkg)) return
@@ -246,14 +250,18 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         val isSettingsOrInstallerPkg = isSettingsOrInstallerPackage(pkg)
         val isLauncherPkg = isLauncherPackage(pkg)
 
-        if (isSettingsOrInstallerPkg || isLauncherPkg || pkg == "android") {
+        if (isLauncherPkg) {
+            return
+        }
+
+        if (isSettingsOrInstallerPkg || pkg == "android") {
             if (shouldBlockUninstallAndTamper(applicationContext, prefs)) {
                 if (isAttemptingToUninstallOrDeactivateCoramin(root, event)) {
                     executeImmediateAntiUninstallBlock(prefs)
                     return
                 }
             }
-            if (isSettingsOrInstallerPkg || isLauncherPkg || pkg == "android") return
+            return
         }
 
         if (isIgnoredSystemPackage(applicationContext, pkg)) return
@@ -499,36 +507,21 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
 
         if (root != null) {
             val rPkg = root.packageName?.toString().orEmpty()
-            if (rPkg != applicationContext.packageName && !rPkg.contains("systemui", ignoreCase = true)) {
+            if (rPkg != applicationContext.packageName &&
+                !rPkg.contains("systemui", ignoreCase = true) &&
+                !isLauncherPackage(rPkg)
+            ) {
                 val list = mutableListOf<String>()
                 collectVisibleNodeTexts(root, list)
                 if (list.isNotEmpty()) {
-                    val isLauncher = isLauncherPackage(rPkg)
                     // If the active foreground window is Settings or PackageInstaller and does NOT mention Coramin,
                     // the user is managing or uninstalling ANOTHER app — return false immediately!
-                    if (!isLauncher && isSettingsOrInstallerPackage(rPkg) &&
+                    if (isSettingsOrInstallerPackage(rPkg) &&
                         list.none { it.contains("Coramin", ignoreCase = true) }
                     ) {
                         return false
                     }
-                    snapshots.add(WindowSnapshot(rPkg, isLauncher, list))
-                }
-            }
-        }
-
-        runCatching {
-            windows?.forEach { win ->
-                val wRoot = win.root ?: return@forEach
-                val wPkg = wRoot.packageName?.toString().orEmpty()
-                if (wPkg != applicationContext.packageName &&
-                    !wPkg.contains("systemui", ignoreCase = true) &&
-                    !isLauncherPackage(wPkg)
-                ) {
-                    val list = mutableListOf<String>()
-                    collectVisibleNodeTexts(wRoot, list)
-                    if (list.isNotEmpty()) {
-                        snapshots.add(WindowSnapshot(wPkg, false, list))
-                    }
+                    snapshots.add(WindowSnapshot(rPkg, false, list))
                 }
             }
         }
@@ -537,7 +530,8 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         if (eventPkg.isNotBlank() &&
             eventPkg != applicationContext.packageName &&
             !eventPkg.contains("systemui", ignoreCase = true) &&
-            !isLauncherPackage(eventPkg)
+            !isLauncherPackage(eventPkg) &&
+            snapshots.isEmpty()
         ) {
             val evList = mutableListOf<String>()
             event?.text?.forEach { t ->
@@ -554,24 +548,9 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
 
         for (snap in snapshots) {
             val winTexts = snap.texts
-            // Must explicitly mention "Coramin" inside THIS specific window!
+            // Must explicitly mention "Coramin" inside THIS specific Settings/PackageInstaller window!
             val hasCoraminInThisWindow = winTexts.any { it.contains("Coramin", ignoreCase = true) }
             if (!hasCoraminInThisWindow) continue
-
-            if (snap.isLauncher) {
-                // On Launcher: ONLY block if a single dialog sentence explicitly states Coramin is being uninstalled
-                val singleNodeConfirmCoramin = winTexts.any { line ->
-                    line.contains("Coramin", ignoreCase = true) &&
-                        (line.contains("Do you want to uninstall", ignoreCase = true) ||
-                            line.contains("will be uninstalled", ignoreCase = true) ||
-                            line.contains("Uninstall \"Coramin", ignoreCase = true) ||
-                            line.contains("Uninstall Coramin", ignoreCase = true) ||
-                            line.contains("Delete \"Coramin", ignoreCase = true) ||
-                            line.contains("আনইনস্টল করতে চান"))
-                }
-                if (singleNodeConfirmCoramin) return true
-                continue
-            }
 
             // Inside non-Launcher window (Settings / PackageInstaller / DeviceAdmin / PermissionController):
             // 1. Always allow APK Updates ("Do you want to update this app?" / "Update" / "Install")
