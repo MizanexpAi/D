@@ -201,7 +201,7 @@ fun RouterConfigScreen(
         mutableIntStateOf(prefs.getInt(CoraminFocusAccessibilityService.KEY_NIGHT_END_MIN, 23 * 60))
     }
     var alwaysEnforceBlocker by remember {
-        mutableStateOf(prefs.getBoolean(CoraminFocusAccessibilityService.KEY_ALWAYS_ENFORCE_BLOCKER, true))
+        mutableStateOf(prefs.getBoolean(CoraminFocusAccessibilityService.KEY_ALWAYS_ENFORCE_BLOCKER, false))
     }
     var totalBlockedIntercepts by remember {
         mutableIntStateOf(prefs.getInt(CoraminFocusAccessibilityService.KEY_TOTAL_BLOCKED_INTERCEPTS, 0))
@@ -323,8 +323,16 @@ fun RouterConfigScreen(
             val rem = CoraminFocusAccessibilityService.getRemainingHardLockLabel(prefs)
             Toast.makeText(
                 context,
-                "🔒 Lock Period Active ($rem)! Cannot unlock or uninstall before the lock period ends.",
+                "🔒 Lock Period Active ($rem)! Cannot unlock settings or uninstall before the lock period ends.",
                 Toast.LENGTH_LONG
+            ).show()
+        } else if (strictPinLockActive &&
+            CoraminFocusAccessibilityService.isFocusLockOrScheduleActive(prefs, context)
+        ) {
+            Toast.makeText(
+                context,
+                "🔒 Study Hours Active at Home! Wait for Non-Study Hours or 3m Break to change settings.",
+                Toast.LENGTH_SHORT
             ).show()
         } else {
             action()
@@ -369,7 +377,7 @@ fun RouterConfigScreen(
         CoraminFocusAccessibilityService.getLiveConnectedWifiSsid(context)
     }
     var homeWifiOnlyMode by remember {
-        mutableStateOf(prefs.getBoolean(CoraminFocusAccessibilityService.KEY_HOME_WIFI_ONLY_MODE, false))
+        mutableStateOf(prefs.getBoolean(CoraminFocusAccessibilityService.KEY_HOME_WIFI_ONLY_MODE, true))
     }
     var savedHomeWifiSsid by remember {
         mutableStateOf(

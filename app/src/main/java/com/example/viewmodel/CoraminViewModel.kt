@@ -162,6 +162,9 @@ class CoraminViewModel(
         if (tickCounter % 5 == 0) {
             inspectDeviceNetworkState()
             runCatching {
+                com.example.service.CoraminDeviceAdminReceiver.syncOsLevelProtection(appContext)
+            }
+            runCatching {
                 com.example.audio.VoiceReminderEngine.checkAndTriggerDueHabitVoiceReminders(
                     appContext,
                     habits.value
@@ -169,29 +172,17 @@ class CoraminViewModel(
             }
         }
 
-        // 1. Evaluate Study Hours + Home Router Connected State
+        // 1. Evaluate Study Hours + Home Wi-Fi Connected State via unified blocker engine
         val now = LocalTime.now()
-        val nowMinutes = now.hour * 60 + now.minute
-        val startMinutes = cfg.studyStartHour * 60 + cfg.studyStartMinute
-        val endMinutes = cfg.studyEndHour * 60 + cfg.studyEndMinute
-        val isWithinStudyHours = if (startMinutes <= endMinutes) {
-            nowMinutes in startMinutes..endMinutes
-        } else {
-            nowMinutes >= startMinutes || nowMinutes <= endMinutes
-        }
-
         val prefs = appContext.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
         com.example.service.CoraminFocusAccessibilityService.ensureV5BlockerStateMigrated(prefs)
-        val hasMultiDayLock =
-            com.example.service.CoraminFocusAccessibilityService.getMaxActiveLockUntilEpochMs(prefs) > System.currentTimeMillis()
-        val alwaysEnforce = prefs.getBoolean(
-            com.example.service.CoraminFocusAccessibilityService.KEY_ALWAYS_ENFORCE_BLOCKER,
-            true
-        )
-        val scheduleOrHardLockActive =
-            com.example.service.CoraminFocusAccessibilityService.isFocusLockOrScheduleActive(prefs, appContext)
-        val isLockdownEngaged = scheduleOrHardLockActive &&
-            (hasMultiDayLock || alwaysEnforce || isWithinStudyHours)
+
+        val isLockdownEngaged =
+            com.example.service.CoraminFocusAccessibilityService.isFocusLockOrScheduleActive(
+                prefs = prefs,
+                context = appContext,
+                ignoreFreeBreakWindow = true
+            )
 
         val nextPhase: LockPhase
         val nextRemainingSec: Int
@@ -220,12 +211,40 @@ class CoraminViewModel(
             nextPhase = LockPhase.OUTSIDE_STUDY_HOURS
             nextRemainingSec = 0
             nextTotalSec = 3600
+        } else if (cfg.cycleMode == CycleMode.CLOCK_ALIGNED) {
+            val breakStartMin = cfg.clockBreakStartMinute.coerceIn(30, 59)
+            val secOfHour = now.minute * 60 + now.second
+            val breakStartSec = breakStartMin * 60
+            if (secOfHour < breakStartSec) {
+                nextPhase = LockPhase.HARD_LOCK_57M
+                nextRemainingSec = breakStartSec - secOfHour
+                nextTotalSec = breakStartSec
+            } else {
+                nextPhase = LockPhase.FREE_WINDOW_3M
+                nextRemainingSec = 3600 - secOfHour
+                nextTotalSec = (3600 - breakStartSec).coerceAtLeast(60)
+            }
         } else {
             val lockSec = cfg.sessionLockMinutes.coerceIn(10, 180) * 60
-            nextSessionElapsed = (state.sessionElapsedSeconds + 1) % lockSec
-            nextPhase = LockPhase.HARD_LOCK_57M
-            nextRemainingSec = lockSec - nextSessionElapsed
-            nextTotalSec = lockSec
+            val breakSec = cfg.sessionBreakMinutes.coerceIn(1, 30) * 60
+            val cycleTotal = lockSec + breakSec
+            nextSessionElapsed = (state.sessionElapsedSeconds + 1) % cycleTotal
+            if (nextSessionElapsed < lockSec) {
+                nextPhase = LockPhase.HARD_LOCK_57M
+                nextRemainingSec = lockSec - nextSessionElapsed
+                nextTotalSec = lockSec
+            } else {
+                nextPhase = LockPhase.FREE_WINDOW_3M
+                nextRemainingSec = cycleTotal - nextSessionElapsed
+                nextTotalSec = breakSec
+            }
+        }
+
+        val isFreeBreakNow = (nextPhase == LockPhase.FREE_WINDOW_3M)
+        if (prefs.getBoolean(com.example.service.CoraminFocusAccessibilityService.KEY_IS_IN_FREE_BREAK_WINDOW, false) != isFreeBreakNow) {
+            prefs.edit()
+                .putBoolean(com.example.service.CoraminFocusAccessibilityService.KEY_IS_IN_FREE_BREAK_WINDOW, isFreeBreakNow)
+                .apply()
         }
 
         val forcedTab = state.selectedTab
@@ -333,6 +352,10 @@ class CoraminViewModel(
     // --- 57/3 CYCLE SIMULATION & TESTING CONTROLS ---
     fun triggerTest3MinFreeWindow(seconds: Int = 180) {
         SoundEngine.playBreakUnlockedChime()
+        appContext.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(com.example.service.CoraminFocusAccessibilityService.KEY_IS_IN_FREE_BREAK_WINDOW, true)
+            .apply()
         _uiState.update {
             it.copy(
                 lockPhase = LockPhase.FREE_WINDOW_3M,
@@ -350,6 +373,10 @@ class CoraminViewModel(
 
     fun triggerImmediateAutoReLockSlam() {
         SoundEngine.playLockSlamAlert()
+        appContext.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(com.example.service.CoraminFocusAccessibilityService.KEY_IS_IN_FREE_BREAK_WINDOW, false)
+            .apply()
         _uiState.update {
             it.copy(
                 selectedTab = MainTab.PDF_READER,

@@ -303,12 +303,13 @@ class ExampleRobolectricTest {
         val prefs = context.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
         prefs.edit().clear().commit()
 
-        // Set 24h study window so current time is inside study hours (even with no Wi-Fi connected in Robolectric)
+        // Set 24h study window and disable wifi-only check for Robolectric (where no Wi-Fi is connected)
         prefs.edit()
             .putInt("study_start_hour", 0)
             .putInt("study_start_min", 0)
             .putInt("study_end_hour", 23)
             .putInt("study_end_min", 59)
+            .putBoolean(CoraminFocusAccessibilityService.KEY_HOME_WIFI_ONLY_MODE, false)
             .putBoolean(CoraminFocusAccessibilityService.KEY_ALWAYS_ENFORCE_BLOCKER, true)
             .commit()
 
@@ -340,34 +341,53 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `v5 migration clears stale wifi-only mode and stale unblocked overrides so blocked apps always block`() {
+    fun `apps unlock in non-study hours and when outside home wifi even during 30-day lock while anti-uninstall stays active`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = context.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
         prefs.edit().clear().commit()
 
-        // Simulate broken stale preferences from an older install where Wi-Fi only mode was stuck ON
-        // and YouTube / Free Fire were stuck in KEY_USER_UNBLOCKED_PACKAGES_SET while their switches were ON
+        // Activate 30-day Hard Lock
+        CoraminFocusAccessibilityService.activateMultiDayHardLock(context, 30)
+        assertTrue(CoraminFocusAccessibilityService.isMultiDayHardLockActive(prefs))
+        // Anti-Uninstall MUST remain locked 24/7 during the 30-day period
+        assertTrue(CoraminFocusAccessibilityService.shouldBlockUninstallAndTamper(context, prefs))
+
+        // 1. Outside Home Wi-Fi (in Robolectric Wi-Fi is disconnected -> Outside):
+        // With Home Wi-Fi Mode ON (default), going outside MUST unlock apps!
         prefs.edit()
             .putBoolean(CoraminFocusAccessibilityService.KEY_HOME_WIFI_ONLY_MODE, true)
-            .putString(CoraminFocusAccessibilityService.KEY_SAVED_HOME_WIFI_SSID, "OldRouter")
-            .putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_YOUTUBE_FULL_APP, true)
-            .putBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_FREE_FIRE_GAMES, true)
-            .putStringSet(
-                CoraminFocusAccessibilityService.KEY_USER_UNBLOCKED_PACKAGES_SET,
-                setOf("com.google.android.youtube", "com.dts.freefireth")
-            )
+            .putBoolean(CoraminFocusAccessibilityService.KEY_ALWAYS_ENFORCE_BLOCKER, false)
             .commit()
+        assertFalse(CoraminFocusAccessibilityService.isFocusLockOrScheduleActive(prefs, context))
 
-        // Calling isFocusLockOrScheduleActive and getBlockedPackagesSet must auto-migrate v5 state
+        // 2. Non-Study Hours (even when at home / Wi-Fi check off):
+        // When current time is outside the study window, apps MUST be unlocked!
+        val nowHour = java.time.LocalTime.now().hour
+        val pastStartHour = (nowHour + 2) % 24
+        val pastEndHour = (nowHour + 3) % 24
+        prefs.edit()
+            .putBoolean(CoraminFocusAccessibilityService.KEY_HOME_WIFI_ONLY_MODE, false)
+            .putBoolean(CoraminFocusAccessibilityService.KEY_ALWAYS_ENFORCE_BLOCKER, false)
+            .putInt("study_start_hour", pastStartHour)
+            .putInt("study_start_min", 0)
+            .putInt("study_end_hour", pastEndHour)
+            .putInt("study_end_min", 0)
+            .commit()
+        assertFalse(CoraminFocusAccessibilityService.isFocusLockOrScheduleActive(prefs, context))
+
+        // 3. Active Study Hours at Home: apps MUST be locked!
+        val activeStartHour = (nowHour + 23) % 24
+        val activeEndHour = (nowHour + 1) % 24
+        prefs.edit()
+            .putInt("study_start_hour", activeStartHour)
+            .putInt("study_start_min", 0)
+            .putInt("study_end_hour", activeEndHour)
+            .putInt("study_end_min", 59)
+            .putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_MORNING, false)
+            .putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_AFTERNOON, false)
+            .putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_NIGHT, false)
+            .commit()
         assertTrue(CoraminFocusAccessibilityService.isFocusLockOrScheduleActive(prefs, context))
-        assertFalse(prefs.getBoolean(CoraminFocusAccessibilityService.KEY_HOME_WIFI_ONLY_MODE, true))
-        assertTrue(CoraminFocusAccessibilityService.shouldBlockPackageCompletely(prefs, "com.google.android.youtube"))
-        assertTrue(CoraminFocusAccessibilityService.shouldBlockPackageCompletely(prefs, "com.dts.freefireth"))
-
-        // Meanwhile, unblocked apps (e.g. Dialer, Messaging, Chrome, Camera, Gallery) must NEVER be blocked
-        assertFalse(CoraminFocusAccessibilityService.shouldBlockPackageCompletely(prefs, "com.google.android.dialer"))
-        assertFalse(CoraminFocusAccessibilityService.shouldBlockPackageCompletely(prefs, "com.google.android.apps.messaging"))
-        assertFalse(CoraminFocusAccessibilityService.shouldBlockPackageCompletely(prefs, "com.android.chrome"))
-        assertFalse(CoraminFocusAccessibilityService.shouldBlockPackageCompletely(prefs, "com.android.vending"))
     }
 }
+

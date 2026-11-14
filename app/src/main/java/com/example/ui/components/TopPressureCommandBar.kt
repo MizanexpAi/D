@@ -166,9 +166,9 @@ fun TopPressureCommandBar(
 
                     Text(
                         text = when (uiState.lockPhase) {
-                            LockPhase.HARD_LOCK_57M -> "🔒 Guard Active"
+                            LockPhase.HARD_LOCK_57M -> "🏠 Home Locked"
                             LockPhase.FREE_WINDOW_3M -> "☕ 3m Break"
-                            LockPhase.OUTSIDE_STUDY_HOURS -> "🔓 Unlocked"
+                            LockPhase.OUTSIDE_STUDY_HOURS -> if (!uiState.liveNetworkDetectedWifi) "🚶 Outside Free" else "🔓 Free Time"
                         },
                         style = MaterialTheme.typography.titleMedium,
                         fontSize = 14.5.sp,

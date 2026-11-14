@@ -167,7 +167,10 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         }
 
         if (isIgnoredSystemPackage(applicationContext, pkg)) return
-        if (!isFocusLockOrScheduleActive(prefs, applicationContext)) return
+        if (!isFocusLockOrScheduleActive(prefs, applicationContext)) {
+            dismissSystemOverlayWindow(applicationContext)
+            return
+        }
 
         if (shouldBlockPackageCompletely(prefs, pkg)) {
             executeImmediateAppBlock(prefs, pkg)
@@ -265,7 +268,10 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         }
 
         if (isIgnoredSystemPackage(applicationContext, pkg)) return
-        if (!isFocusLockOrScheduleActive(prefs, applicationContext)) return
+        if (!isFocusLockOrScheduleActive(prefs, applicationContext)) {
+            dismissSystemOverlayWindow(applicationContext)
+            return
+        }
 
         val blockYoutubeFull = prefs.getBoolean(KEY_BLOCK_YOUTUBE_FULL_APP, true)
         val blockYoutubeShorts = prefs.getBoolean(KEY_BLOCK_YOUTUBE_SHORTS, true)
@@ -514,6 +520,26 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 val list = mutableListOf<String>()
                 collectVisibleNodeTexts(root, list)
                 if (list.isNotEmpty()) {
+                    // Block Date & Time tampering in Settings while a lock period is active so users cannot fast-forward the clock!
+                    val prefs = applicationContext.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
+                    if (rPkg.contains("settings", ignoreCase = true) && isAnyLockPeriodActive(prefs, applicationContext)) {
+                        val isDateTimeTamperScreen = cls.contains("DateTimeSettings", ignoreCase = true) ||
+                            (list.any {
+                                it.contains("Set time automatically", ignoreCase = true) ||
+                                    it.contains("Automatic date", ignoreCase = true) ||
+                                    it.contains("Use network-provided time", ignoreCase = true) ||
+                                    it.contains("স্বয়ংক্রিয়ভাবে তারিখ", ignoreCase = true)
+                            } && list.any {
+                                it.contains("Set date", ignoreCase = true) ||
+                                    it.contains("Set time", ignoreCase = true) ||
+                                    it.contains("Time zone", ignoreCase = true) ||
+                                    it.contains("তারিখ নির্ধারণ", ignoreCase = true)
+                            })
+                        if (isDateTimeTamperScreen) {
+                            return true
+                        }
+                    }
+
                     // If the active foreground window is Settings or PackageInstaller and does NOT mention Coramin,
                     // the user is managing or uninstalling ANOTHER app — return false immediately!
                     if (isSettingsOrInstallerPackage(rPkg) &&
@@ -728,8 +754,11 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         const val KEY_STRICT_MODE = "strict_mode_enabled"
         const val KEY_ANTI_UNINSTALL_SHIELD = "anti_uninstall_shield_enabled"
         const val KEY_UNINSTALL_ALLOWED_UNTIL_MS = "uninstall_allowed_until_epoch_ms"
+        const val KEY_IS_IN_FREE_BREAK_WINDOW = "is_in_free_break_window"
         const val KEY_HARD_LOCK_UNTIL_EPOCH_MS = "hard_lock_until_epoch_ms"
         const val KEY_HARD_LOCK_TOTAL_DAYS = "hard_lock_total_days"
+        const val KEY_LAST_VERIFIED_WALL_MS = "last_verified_wall_ms"
+        const val KEY_LAST_VERIFIED_ELAPSED_MS = "last_verified_elapsed_ms"
         const val KEY_ONE_WAY_APP_LOCK_PREFIX = "one_way_lock_until_"
         const val KEY_USER_BLOCKED_PACKAGES_SET = "user_blocked_packages_set"
         const val KEY_USER_UNBLOCKED_PACKAGES_SET = "user_unblocked_packages_set"
@@ -800,11 +829,56 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         private var activeOverlayView: LinearLayout? = null
 
         /**
+         * Commercial Anti-Clock-Tamper Engine:
+         * Compares wall-clock delta (`System.currentTimeMillis()`) against monotonic hardware uptime
+         * (`SystemClock.elapsedRealtime()`). If a user jumps the phone's Date & Time forward to cheat
+         * the 7/15/30-day timer, the fake jump delta is automatically added to the lock expiration!
+         */
+        fun verifyAndRepairClockTampering(prefs: android.content.SharedPreferences) {
+            val nowElapsed = android.os.SystemClock.elapsedRealtime()
+            if (nowElapsed <= 0L) return
+            val nowWall = System.currentTimeMillis()
+            val lastWall = prefs.getLong(KEY_LAST_VERIFIED_WALL_MS, 0L)
+            val lastElapsed = prefs.getLong(KEY_LAST_VERIFIED_ELAPSED_MS, 0L)
+
+            if (lastWall > 0L && lastElapsed > 0L && nowElapsed >= lastElapsed) {
+                val wallDelta = nowWall - lastWall
+                val elapsedDelta = nowElapsed - lastElapsed
+                if (wallDelta > elapsedDelta + 15 * 60_000L) {
+                    val fakeJumpMs = wallDelta - elapsedDelta
+                    val editor = prefs.edit()
+                    val globalUntil = prefs.getLong(KEY_HARD_LOCK_UNTIL_EPOCH_MS, 0L)
+                    if (globalUntil > lastWall) {
+                        editor.putLong(KEY_HARD_LOCK_UNTIL_EPOCH_MS, globalUntil + fakeJumpMs)
+                    }
+                    for ((k, v) in prefs.all) {
+                        if (k.startsWith(KEY_ONE_WAY_APP_LOCK_PREFIX)) {
+                            val ts = (v as? Long) ?: 0L
+                            if (ts > lastWall) {
+                                editor.putLong(k, ts + fakeJumpMs)
+                            }
+                        }
+                    }
+                    editor.putLong(KEY_LAST_VERIFIED_WALL_MS, nowWall)
+                        .putLong(KEY_LAST_VERIFIED_ELAPSED_MS, nowElapsed)
+                        .commit()
+                    return
+                }
+            }
+
+            prefs.edit()
+                .putLong(KEY_LAST_VERIFIED_WALL_MS, nowWall)
+                .putLong(KEY_LAST_VERIFIED_ELAPSED_MS, nowElapsed)
+                .apply()
+        }
+
+        /**
          * Returns the maximum active expiration timestamp across both the global Multi-Day Hard Lock
          * (`KEY_HARD_LOCK_UNTIL_EPOCH_MS`) AND any per-app One-Way Lock (`KEY_ONE_WAY_APP_LOCK_PREFIX*`).
          * Automatically cleans up any expired timestamps!
          */
         fun getMaxActiveLockUntilEpochMs(prefs: android.content.SharedPreferences): Long {
+            verifyAndRepairClockTampering(prefs)
             val now = System.currentTimeMillis()
             var maxUntil = 0L
             val globalUntil = prefs.getLong(KEY_HARD_LOCK_UNTIL_EPOCH_MS, 0L)
@@ -1059,6 +1133,8 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             val editor = prefs.edit()
                 .putLong(KEY_HARD_LOCK_UNTIL_EPOCH_MS, finalUntilMs)
                 .putInt(KEY_HARD_LOCK_TOTAL_DAYS, safeDays)
+                .putLong(KEY_LAST_VERIFIED_WALL_MS, System.currentTimeMillis())
+                .putLong(KEY_LAST_VERIFIED_ELAPSED_MS, android.os.SystemClock.elapsedRealtime())
                 .putBoolean(KEY_STRICT_MODE, true)
                 .putBoolean(KEY_ANTI_UNINSTALL_SHIELD, true)
                 .putLong(KEY_UNINSTALL_ALLOWED_UNTIL_MS, 0L)
@@ -1077,6 +1153,8 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             val existingUntilMs = prefs.getLong(KEY_ONE_WAY_APP_LOCK_PREFIX + packageName, 0L)
             prefs.edit()
                 .putLong(KEY_ONE_WAY_APP_LOCK_PREFIX + packageName, maxOf(existingUntilMs, requestedUntilMs))
+                .putLong(KEY_LAST_VERIFIED_WALL_MS, System.currentTimeMillis())
+                .putLong(KEY_LAST_VERIFIED_ELAPSED_MS, android.os.SystemClock.elapsedRealtime())
                 .putBoolean(KEY_STRICT_MODE, true)
                 .putBoolean(KEY_ANTI_UNINSTALL_SHIELD, true)
                 .putLong(KEY_UNINSTALL_ALLOWED_UNTIL_MS, 0L)
@@ -1085,6 +1163,7 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         }
 
         fun isPackageOneWayLocked(prefs: android.content.SharedPreferences, packageName: String): Boolean {
+            verifyAndRepairClockTampering(prefs)
             if (isMultiDayHardLockActive(prefs)) return true
             val pkgUntil = prefs.getLong(KEY_ONE_WAY_APP_LOCK_PREFIX + packageName, 0L)
             if (pkgUntil <= 0L) return false
@@ -1109,6 +1188,7 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         }
 
         fun isMultiDayHardLockActive(prefs: android.content.SharedPreferences): Boolean {
+            verifyAndRepairClockTampering(prefs)
             val untilMs = prefs.getLong(KEY_HARD_LOCK_UNTIL_EPOCH_MS, 0L)
             if (untilMs <= 0L) return false
             val now = System.currentTimeMillis()
@@ -1156,10 +1236,10 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 pkg.contains("telecom", ignoreCase = true)
         }
 
-        private const val KEY_V5_MIGRATED = "blocker_state_v5_migrated"
+        private const val KEY_V6_MIGRATED = "blocker_state_v6_migrated"
 
         fun ensureV5BlockerStateMigrated(prefs: android.content.SharedPreferences) {
-            if (prefs.getBoolean(KEY_V5_MIGRATED, false)) return
+            if (prefs.getBoolean(KEY_V6_MIGRATED, false)) return
 
             val activeHardLock = getMaxActiveLockUntilEpochMs(prefs) > System.currentTimeMillis()
             val blockedSet = prefs.getStringSet(KEY_USER_BLOCKED_PACKAGES_SET, emptySet()).orEmpty().toMutableSet()
@@ -1197,53 +1277,67 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 blockedSet.addAll(FREE_FIRE_AND_GAME_PACKAGES)
             }
 
-            val hadStaleWifiOnlyMode = prefs.getBoolean(KEY_HOME_WIFI_ONLY_MODE, false)
-            val preserveScheduleMode = prefs.contains(KEY_ALWAYS_ENFORCE_BLOCKER) &&
-                !prefs.getBoolean(KEY_ALWAYS_ENFORCE_BLOCKER, true) &&
-                !hadStaleWifiOnlyMode
+            // Restore the user's intended Schedule Mode (Non-Study Hours = Free) & Home Wi-Fi Mode (Outside = Free)
+            val wasV5Migrated = prefs.getBoolean("blocker_state_v5_migrated", false)
+            val explicitWifiMode = if (!wasV5Migrated && prefs.contains(KEY_HOME_WIFI_ONLY_MODE)) {
+                prefs.getBoolean(KEY_HOME_WIFI_ONLY_MODE, true)
+            } else {
+                true
+            }
+            val explicitAlwaysEnforce = if (!wasV5Migrated && prefs.contains(KEY_ALWAYS_ENFORCE_BLOCKER)) {
+                prefs.getBoolean(KEY_ALWAYS_ENFORCE_BLOCKER, false)
+            } else {
+                false
+            }
 
             prefs.edit()
-                .putBoolean(KEY_V5_MIGRATED, true)
-                .putBoolean(KEY_HOME_WIFI_ONLY_MODE, false)
-                .putBoolean(KEY_ALWAYS_ENFORCE_BLOCKER, !preserveScheduleMode)
-                .putBoolean(KEY_STRICT_MODE, activeHardLock)
+                .putBoolean(KEY_V6_MIGRATED, true)
+                .putBoolean(KEY_HOME_WIFI_ONLY_MODE, explicitWifiMode)
+                .putBoolean(KEY_ALWAYS_ENFORCE_BLOCKER, explicitAlwaysEnforce)
+                .putBoolean(KEY_IS_IN_FREE_BREAK_WINDOW, false)
+                .putBoolean(KEY_STRICT_MODE, activeHardLock || prefs.getBoolean(KEY_STRICT_MODE, true))
                 .putStringSet(KEY_USER_BLOCKED_PACKAGES_SET, blockedSet)
                 .putStringSet(KEY_USER_UNBLOCKED_PACKAGES_SET, unblockedSet)
                 .commit()
         }
 
+        /**
+         * Determines whether distracting apps should be blocked RIGHT NOW:
+         * - When outside the house (Wi-Fi disconnected / not on Home Wi-Fi while Home Wi-Fi Mode is ON): returns FALSE (Apps Unlocked!).
+         * - When in the 3-minute Free Break window: returns FALSE (Apps Unlocked!).
+         * - When in Non-Study Hours (outside scheduled study windows while 24/7 mode is OFF): returns FALSE (Apps Unlocked!).
+         * - When at Home on Wi-Fi AND inside Study Hours: returns TRUE (Blocked Apps Locked!).
+         * Note: 7/15/30-day Hard Lock prevents uninstalling Coramin OS and changing settings,
+         * while still respecting Non-Study Hours and Outside-the-House unlocking!
+         */
         fun isFocusLockOrScheduleActive(
             prefs: android.content.SharedPreferences,
-            context: Context? = null
+            context: Context? = null,
+            ignoreFreeBreakWindow: Boolean = false
         ): Boolean {
             ensureV5BlockerStateMigrated(prefs)
 
-            // 1. If an active 7/15/30-day Hard Lock timer (global or per-app) is still counting down, ALWAYS enforce lock (on both Mobile Data & Wi-Fi)!
-            if (isMultiDayHardLockActive(prefs) || getMaxActiveLockUntilEpochMs(prefs) > System.currentTimeMillis()) {
-                return true
-            }
-
-            // 2. Home Wi-Fi Geofence Mode: ONLY unlock outside Wi-Fi if user explicitly enabled Home Wi-Fi Only Mode AND saved a real custom Wi-Fi SSID!
-            val homeWifiOnlyMode = prefs.getBoolean(KEY_HOME_WIFI_ONLY_MODE, false)
-            val savedHomeSsid = prefs.getString(KEY_SAVED_HOME_WIFI_SSID, "")?.trim().orEmpty()
-            val hasCustomSavedWifi = savedHomeSsid.isNotBlank() &&
-                !savedHomeSsid.equals("Home_WiFi", ignoreCase = true) &&
-                !savedHomeSsid.equals("Home Wi-Fi", ignoreCase = true) &&
-                !savedHomeSsid.equals("Home_Study_WiFi_5G", ignoreCase = true) &&
-                !savedHomeSsid.equals("CORAMIN_BUNKER_5G", ignoreCase = true)
-            if (homeWifiOnlyMode && hasCustomSavedWifi && context != null) {
+            // 1. Home Wi-Fi Geofence Mode (Default ON): When the user goes outside the house (Wi-Fi disconnected
+            // or not connected to Home Wi-Fi), automatically UNLOCK apps so they can be used outside!
+            val homeWifiOnlyMode = prefs.getBoolean(KEY_HOME_WIFI_ONLY_MODE, true)
+            if (homeWifiOnlyMode && context != null) {
                 if (!isCurrentlyAtHomeOnWifi(context, prefs)) {
                     return false
                 }
             }
 
-            // 3. When 24/7 Always Block Mode is enabled (default), enforce 24 hours a day (including after midnight 00:00-06:00)!
-            val alwaysEnforce = prefs.getBoolean(KEY_ALWAYS_ENFORCE_BLOCKER, true)
+            // 2. 3-Minute Free Break Window (57m Lock / 3m Break cycle): Allow using apps during the 3m break
+            if (!ignoreFreeBreakWindow && prefs.getBoolean(KEY_IS_IN_FREE_BREAK_WINDOW, false)) {
+                return false
+            }
+
+            // 3. Optional 24/7 Always Block Override (Default OFF so Non-Study Hours remain free)
+            val alwaysEnforce = prefs.getBoolean(KEY_ALWAYS_ENFORCE_BLOCKER, false)
             if (alwaysEnforce) {
                 return true
             }
 
-            // 4. Schedule Mode Only: Check Master Daily Study Window & Daily Study Schedule Slots!
+            // 4. Study Hours vs Non-Study Hours: Only block during active Study Hours; UNLOCK in Non-Study Hours!
             val now = LocalTime.now()
             val nowMin = now.hour * 60 + now.minute
 
