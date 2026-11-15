@@ -28,11 +28,13 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import android.widget.VideoView
 import com.example.MainActivity
+import com.example.R
 import com.example.audio.SoundEngine
 import com.example.audio.VoiceReminderEngine
 import com.example.data.CoraminDatabase
@@ -467,7 +469,9 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
     private fun isOurOwnShieldText(text: String): Boolean {
         return text.contains("Focus Guard", ignoreCase = true) ||
             text.contains("Anti-Uninstall Shield", ignoreCase = true) ||
-            text.contains("FOCUS SHIELD ACTIVE", ignoreCase = true) ||
+            text.contains("FOCUS SHIELD", ignoreCase = true) ||
+            text.contains("CORAMIN FOCUS SHIELD", ignoreCase = true) ||
+            text.contains("Return to Focus", ignoreCase = true) ||
             text.contains("Back to Study", ignoreCase = true)
     }
 
@@ -755,6 +759,7 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         const val KEY_ANTI_UNINSTALL_SHIELD = "anti_uninstall_shield_enabled"
         const val KEY_UNINSTALL_ALLOWED_UNTIL_MS = "uninstall_allowed_until_epoch_ms"
         const val KEY_IS_IN_FREE_BREAK_WINDOW = "is_in_free_break_window"
+        const val KEY_FREE_BREAK_UNTIL_EPOCH_MS = "free_break_until_epoch_ms"
         const val KEY_HARD_LOCK_UNTIL_EPOCH_MS = "hard_lock_until_epoch_ms"
         const val KEY_HARD_LOCK_TOTAL_DAYS = "hard_lock_total_days"
         const val KEY_LAST_VERIFIED_WALL_MS = "last_verified_wall_ms"
@@ -1326,9 +1331,23 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 }
             }
 
-            // 2. 3-Minute Free Break Window (57m Lock / 3m Break cycle): Allow using apps during the 3m break
-            if (!ignoreFreeBreakWindow && prefs.getBoolean(KEY_IS_IN_FREE_BREAK_WINDOW, false)) {
-                return false
+            // 2. 3-Minute Free Break Window (57m Lock / 3m Break cycle): Allow using apps during the 3m break,
+            // and auto-expire in the background if MainActivity was closed during the break!
+            if (!ignoreFreeBreakWindow) {
+                val breakUntilMs = prefs.getLong(KEY_FREE_BREAK_UNTIL_EPOCH_MS, 0L)
+                val nowWallMs = System.currentTimeMillis()
+                if (breakUntilMs > 0L) {
+                    if (nowWallMs < breakUntilMs) {
+                        return false
+                    } else {
+                        prefs.edit()
+                            .putBoolean(KEY_IS_IN_FREE_BREAK_WINDOW, false)
+                            .putLong(KEY_FREE_BREAK_UNTIL_EPOCH_MS, 0L)
+                            .apply()
+                    }
+                } else if (prefs.getBoolean(KEY_IS_IN_FREE_BREAK_WINDOW, false)) {
+                    return false
+                }
             }
 
             // 3. Optional 24/7 Always Block Override (Default OFF so Non-Study Hours remain free)
@@ -1759,19 +1778,32 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 val root = LinearLayout(appContext).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER
-                    setBackgroundColor(Color.parseColor("#F50B0F17"))
-                    setPadding(dp(28), dp(32), dp(28), dp(32))
+                    background = GradientDrawable(
+                        GradientDrawable.Orientation.TOP_BOTTOM,
+                        intArrayOf(
+                            Color.parseColor("#FA070A10"),
+                            Color.parseColor("#FA0F172A"),
+                            Color.parseColor("#FA070A10")
+                        )
+                    )
+                    setPadding(dp(24), dp(32), dp(24), dp(32))
                 }
 
                 val card = LinearLayout(appContext).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER
-                    background = GradientDrawable().apply {
-                        setColor(Color.parseColor("#161B22"))
-                        cornerRadius = dp(24).toFloat()
-                        setStroke(dp(2), Color.parseColor("#EF4444"))
+                    background = GradientDrawable(
+                        GradientDrawable.Orientation.TL_BR,
+                        intArrayOf(
+                            Color.parseColor("#131B2E"),
+                            Color.parseColor("#0F1522"),
+                            Color.parseColor("#172033")
+                        )
+                    ).apply {
+                        cornerRadius = dp(28).toFloat()
+                        setStroke(dp(1), Color.parseColor("#38BDF8"))
                     }
-                    setPadding(dp(24), dp(28), dp(24), dp(28))
+                    setPadding(dp(26), dp(30), dp(26), dp(28))
                 }
 
                 val videoCfg = MotivationVideoManager.loadConfig(appContext)
@@ -1779,34 +1811,61 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                     VoiceReminderEngine.speakMotivationWarningNow(appContext, videoCfg.warningMessage)
                 }
 
+                val shieldEmblem = ImageView(appContext).apply {
+                    setImageResource(R.drawable.img_anime_shield_guardian_1794710545722)
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    clipToOutline = true
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(20).toFloat()
+                        setColor(Color.parseColor("#1E293B"))
+                        setStroke(dp(2), Color.parseColor("#38BDF8"))
+                    }
+                    layoutParams = LinearLayout.LayoutParams(dp(92), dp(92)).apply {
+                        bottomMargin = dp(12)
+                    }
+                }
+
                 val badgeView = TextView(appContext).apply {
-                    text = "🔒 APP LOCKED"
-                    setTextColor(Color.parseColor("#EF4444"))
-                    textSize = 13f
-                    typeface = Typeface.DEFAULT_BOLD
+                    text = "⚡ [ SYSTEM // CORAMIN FOCUS SHIELD ]"
+                    setTextColor(Color.parseColor("#38BDF8"))
+                    textSize = 11f
+                    typeface = Typeface.MONOSPACE
                     gravity = Gravity.CENTER
+                    letterSpacing = 0.08f
+                    background = GradientDrawable().apply {
+                        setColor(Color.parseColor("#0F2942"))
+                        cornerRadius = dp(50).toFloat()
+                        setStroke(dp(1), Color.parseColor("#38BDF8"))
+                    }
+                    setPadding(dp(14), dp(5), dp(14), dp(5))
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        bottomMargin = dp(10)
+                    }
                 }
 
                 val titleView = TextView(appContext).apply {
-                    text = blockedAppLabel
-                    setTextColor(Color.WHITE)
-                    textSize = 24f
+                    text = "⚔️ $blockedAppLabel is Sealed"
+                    setTextColor(Color.parseColor("#F8FAFC"))
+                    textSize = 22f
                     typeface = Typeface.DEFAULT_BOLD
                     gravity = Gravity.CENTER
-                    setPadding(0, dp(8), 0, dp(12))
+                    setPadding(0, dp(2), 0, dp(14))
                 }
 
-                // Prominent Timer Box (Replaces PIN pad of normal App Lock with exact Remaining Lock Time!)
+                // Prominent Glassmorphic Timer Box
                 val timerBox = TextView(appContext).apply {
                     text = "⏳ $remainingTimerText"
                     setTextColor(Color.parseColor("#F59E0B"))
-                    textSize = 18f
+                    textSize = 16.5f
                     typeface = Typeface.MONOSPACE
                     gravity = Gravity.CENTER
                     background = GradientDrawable().apply {
-                        setColor(Color.parseColor("#0B0F17"))
-                        cornerRadius = dp(14).toFloat()
-                        setStroke(dp(1), Color.parseColor("#F59E0B"))
+                        setColor(Color.parseColor("#070A10"))
+                        cornerRadius = dp(16).toFloat()
+                        setStroke(dp(1), Color.parseColor("#473310"))
                     }
                     setPadding(dp(18), dp(14), dp(18), dp(14))
                     layoutParams = LinearLayout.LayoutParams(
@@ -1820,11 +1879,12 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 val bodyView = TextView(appContext).apply {
                     text = videoCfg.warningMessage
                     setTextColor(Color.parseColor("#94A3B8"))
-                    textSize = 14f
+                    textSize = 14.5f
                     gravity = Gravity.CENTER
-                    setPadding(0, 0, 0, dp(14))
+                    setPadding(dp(4), 0, dp(4), dp(18))
                 }
 
+                card.addView(shieldEmblem)
                 card.addView(badgeView)
                 card.addView(titleView)
                 card.addView(timerBox)
@@ -1852,15 +1912,25 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 }
 
                 val returnBtn = Button(appContext).apply {
-                    text = "🏠 Back to Home Screen"
-                    setTextColor(Color.parseColor("#0B0F17"))
-                    textSize = 15f
+                    text = "🏠 Return to Focus"
+                    isAllCaps = false
+                    setTextColor(Color.parseColor("#070A10"))
+                    textSize = 15.5f
                     typeface = Typeface.DEFAULT_BOLD
-                    background = GradientDrawable().apply {
-                        setColor(Color.parseColor("#10B981"))
-                        cornerRadius = dp(14).toFloat()
+                    background = GradientDrawable(
+                        GradientDrawable.Orientation.LEFT_RIGHT,
+                        intArrayOf(
+                            Color.parseColor("#10B981"),
+                            Color.parseColor("#34D399")
+                        )
+                    ).apply {
+                        cornerRadius = dp(16).toFloat()
                     }
-                    setPadding(dp(20), dp(12), dp(20), dp(12))
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    )
+                    setPadding(dp(20), dp(14), dp(20), dp(14))
                     setOnClickListener {
                         sendUserToHomeScreen(appContext)
                         dismissSystemOverlayWindow(appContext)

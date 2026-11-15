@@ -70,9 +70,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -80,6 +82,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.example.R
 import com.example.data.CycleMode
 import com.example.data.LockPhase
 import com.example.data.SystemConfigState
@@ -418,22 +421,174 @@ fun RouterConfigScreen(
             .testTag("router_config_screen"),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 1. Executive Header + ⓘ Info Button
-        ProfessionalSectionHeader(
-            title = "Focus Blocker v4.0",
-            infoText = "Blocked $totalBlockedIntercepts distractions • Phone screen time today: ${totalPhoneScreenTimeMins / 60}h ${totalPhoneScreenTimeMins % 60}m. Switch tabs below to configure App Blocking, Study Schedules, or Strict Locks.",
-            accentColor = FreeCyan,
-            badgeText = if (is30DayHardLockActive) "🔒 $hardLockRemainingLabel" else if (strictPinLockActive) "🔒 Strict ON" else "v4.0 Ready",
-            badgeColor = if (is30DayHardLockActive) LockdownRed else if (strictPinLockActive) WarningAmber else FreeGreen
-        )
+        // 1. Flagship Anime Barrier Shield Guardian Hero Card + Live 3-Metric Bento Row
+        val heroAccent = when {
+            is30DayHardLockActive -> LockdownRed
+            lockPhase == LockPhase.HARD_LOCK_57M -> FreeCyan
+            lockPhase == LockPhase.FREE_WINDOW_3M -> FreeGreen
+            else -> WarningAmber
+        }
+        Surface(
+            color = Color.Transparent,
+            shape = RoundedCornerShape(22.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(22.dp))
+                .border(
+                    width = 1.2.dp,
+                    brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                        colors = listOf(
+                            heroAccent.copy(alpha = 0.7f),
+                            FreeCyan.copy(alpha = 0.45f),
+                            BorderHairline
+                        )
+                    ),
+                    shape = RoundedCornerShape(22.dp)
+                )
+        ) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Image(
+                    painter = painterResource(id = R.drawable.img_anime_shield_guardian_1794710545722),
+                    contentDescription = "Anime Barrier Shield Guardian",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background(
+                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                colors = listOf(
+                                    ObsidianBlack.copy(alpha = 0.65f),
+                                    ObsidianBlack.copy(alpha = 0.85f),
+                                    BunkerSurface.copy(alpha = 0.96f)
+                                )
+                            )
+                        )
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.img_anime_shield_guardian_1794710545722),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .border(1.2.dp, heroAccent.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "BARRIER SHIELD ENGINE",
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    color = FreeCyan,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 10.sp
+                                )
+                                Text(
+                                    text = "Shadow Guardian Shield",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = TerminalWhite,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Text(
+                                    text = when {
+                                        !isCurrentlyAtHome && homeWifiOnlyMode -> "Outside Home Wi-Fi • All Apps Unlocked"
+                                        lockPhase == LockPhase.OUTSIDE_STUDY_HOURS -> "Non-Study Free Time • All Apps Unlocked"
+                                        lockPhase == LockPhase.FREE_WINDOW_3M -> "3-Minute Recovery Break • Temporarily Open"
+                                        else -> "Home Study Seal Active • Distractions Blocked"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = SteelSlate,
+                                    fontSize = 11.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        Surface(
+                            color = ObsidianBlack.copy(alpha = 0.75f),
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.border(1.dp, heroAccent.copy(alpha = 0.6f), RoundedCornerShape(50))
+                        ) {
+                            Text(
+                                text = if (is30DayHardLockActive) hardLockRemainingLabel else if (strictPinLockActive) "STRICT ON" else "RANK S",
+                                fontFamily = JetBrainsMonoFontFamily,
+                                color = heroAccent,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 10.5.sp,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+
+                    // Live 3-Metric Commercial Bento Row
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            Triple("Intercepts", "$totalBlockedIntercepts", FreeCyan),
+                            Triple("Screen Time", "${totalPhoneScreenTimeMins / 60}h ${totalPhoneScreenTimeMins % 60}m", FreeGreen),
+                            Triple("Network Zone", if (isCurrentlyAtHome) "At Home" else "Outside", WarningAmber)
+                        ).forEach { (label, value, color) ->
+                            Surface(
+                                color = ObsidianBlack.copy(alpha = 0.78f),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .border(1.dp, color.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = value,
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.5.sp,
+                                        color = color,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontSize = 10.5.sp,
+                                        color = SteelSlate,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
         // 3-Tab Segmented Switcher (Block Apps | Schedules | Strict & Lock)
         Surface(
-            color = ObsidianBlack,
-            shape = RoundedCornerShape(14.dp),
+            color = BunkerSurface,
+            shape = RoundedCornerShape(16.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, BorderHairline, RoundedCornerShape(14.dp))
+                .border(1.dp, BorderHairline, RoundedCornerShape(16.dp))
         ) {
             Row(
                 modifier = Modifier

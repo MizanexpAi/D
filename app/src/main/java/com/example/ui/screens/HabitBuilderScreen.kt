@@ -51,16 +51,20 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.Image
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.data.HabitEntity
 import com.example.data.HabitPhaseSpec
 import com.example.ui.theme.BorderHairline
@@ -68,6 +72,7 @@ import com.example.ui.theme.BunkerSurface
 import com.example.ui.theme.ElevatedBunker
 import com.example.ui.theme.FreeCyan
 import com.example.ui.theme.FreeGreen
+import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LockdownRedBright
 import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.SteelSlate
@@ -113,73 +118,164 @@ fun HabitBuilderScreen(
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 1. Minimalist HabitKit Top Header + View Switcher (Grid vs 5-Day Table)
+        // 1. Flagship Anime Sanctuary 20-Day Habit Matrix Hero Card + View Switcher
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                com.example.ui.components.ProfessionalSectionHeader(
-                    title = "Habits",
-                    infoText = "20-Day Brutal Reset Tracker: Complete your habit every day for 20 days. Missing a single day resets the streak to Day 0. Tap any habit's 🔔 pill to set an automatic voice reminder.",
-                    accentColor = FreeGreen,
-                    badgeText = "$completedTodayCount/${habits.size} Today",
-                    badgeColor = if (completedTodayCount > 0) FreeGreen else SteelSlate,
-                    trailingContent = {
+                Surface(
+                    color = Color.Transparent,
+                    shape = RoundedCornerShape(22.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(22.dp))
+                        .border(
+                            width = 1.2.dp,
+                            brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                colors = listOf(
+                                    FreeGreen.copy(alpha = 0.7f),
+                                    FreeCyan.copy(alpha = 0.45f),
+                                    BorderHairline
+                                )
+                            ),
+                            shape = RoundedCornerShape(22.dp)
+                        )
+                ) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Image(
+                            painter = painterResource(id = R.drawable.img_anime_habit_sensei_1794710545868),
+                            contentDescription = "Anime Habit Sanctuary Banner",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.matchParentSize()
+                        )
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .background(
+                                    androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                        colors = listOf(
+                                            ObsidianBlack.copy(alpha = 0.88f),
+                                            ObsidianBlack.copy(alpha = 0.74f),
+                                            BunkerSurface.copy(alpha = 0.88f)
+                                        )
+                                    )
+                                )
+                        )
                         Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            IconButton(
-                                onClick = { showWidgetPinModal = !showWidgetPinModal },
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(BunkerSurface)
-                                    .border(1.dp, BorderHairline, RoundedCornerShape(10.dp))
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Widgets,
-                                    contentDescription = "Home Screen Widget",
-                                    tint = if (showWidgetPinModal) FreeCyan else SteelSlate,
-                                    modifier = Modifier.size(16.dp)
+                                Text(
+                                    text = "DAILY QUEST SANCTUARY",
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    color = FreeGreen,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 10.sp
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = "20-Day Habit Matrix",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = TerminalWhite,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                    Surface(
+                                        color = ObsidianBlack.copy(alpha = 0.75f),
+                                        shape = RoundedCornerShape(50),
+                                        modifier = Modifier.border(
+                                            1.dp,
+                                            if (completedTodayCount > 0) FreeGreen.copy(alpha = 0.6f) else FreeCyan.copy(alpha = 0.5f),
+                                            RoundedCornerShape(50)
+                                        )
+                                    ) {
+                                        Text(
+                                            text = "$completedTodayCount/${habits.size} TODAY",
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                            color = if (completedTodayCount > 0) FreeGreen else FreeCyan,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 10.sp,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = "Complete daily for 20 days • Missing 1 day resets to Day 0",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = SteelSlate,
+                                    fontSize = 11.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
 
-                            Button(
-                                onClick = { showCreateHabitDialog = true },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = FreeGreen,
-                                    contentColor = ObsidianBlack
-                                ),
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                modifier = Modifier
-                                    .height(34.dp)
-                                    .testTag("btn_open_create_habit")
+                            Spacer(modifier = Modifier.width(8.dp))
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Add,
-                                    contentDescription = "New Habit",
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "New",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    softWrap = false,
-                                    maxLines = 1
-                                )
+                                IconButton(
+                                    onClick = { showWidgetPinModal = !showWidgetPinModal },
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(ObsidianBlack.copy(alpha = 0.75f))
+                                        .border(1.dp, BorderHairline, RoundedCornerShape(10.dp))
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Widgets,
+                                        contentDescription = "Home Screen Widget",
+                                        tint = if (showWidgetPinModal) FreeCyan else SteelSlate,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+
+                                Button(
+                                    onClick = { showCreateHabitDialog = true },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = FreeGreen,
+                                        contentColor = ObsidianBlack
+                                    ),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier
+                                        .height(36.dp)
+                                        .testTag("btn_open_create_habit")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Add,
+                                        contentDescription = "New Habit",
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "New",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        softWrap = false,
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
                     }
-                )
+                }
 
                 // Clean Segmented Switcher: HabitKit Grid vs Loop 5-Day Table
                 Surface(
                     color = BunkerSurface,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.dp, BorderHairline, RoundedCornerShape(14.dp))
+                        .border(1.dp, BorderHairline, RoundedCornerShape(16.dp))
                 ) {
                     Row(
                         modifier = Modifier

@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Router
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -277,17 +278,18 @@ fun CoraminHardcoreOsApp(
             bottomBar = {
                 NavigationBar(
                     containerColor = BunkerSurface,
-                    tonalElevation = 8.dp,
+                    tonalElevation = 10.dp,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .border(0.8.dp, BorderHairline)
                         .testTag("bottom_navigation_bar")
                 ) {
                     val tabs = listOf(
-                        Triple(MainTab.PDF_READER, Icons.Default.MenuBook, "nav_tab_pdf"),
-                        Triple(MainTab.HABIT_BUILDER, Icons.Default.LocalFireDepartment, "nav_tab_habits"),
                         Triple(MainTab.ANALYTICS, Icons.Default.Analytics, "nav_tab_analytics"),
-                        Triple(MainTab.ACCOUNTABILITY_LOG, Icons.Default.FactCheck, "nav_tab_proof"),
-                        Triple(MainTab.ROUTER_CONFIG, Icons.Default.Router, "nav_tab_router")
+                        Triple(MainTab.ROUTER_CONFIG, androidx.compose.material.icons.Icons.Default.Shield, "nav_tab_router"),
+                        Triple(MainTab.HABIT_BUILDER, Icons.Default.LocalFireDepartment, "nav_tab_habits"),
+                        Triple(MainTab.PDF_READER, Icons.Default.MenuBook, "nav_tab_pdf"),
+                        Triple(MainTab.ACCOUNTABILITY_LOG, Icons.Default.FactCheck, "nav_tab_proof")
                     )
 
                     tabs.forEach { (tab, icon, tag) ->
@@ -307,14 +309,15 @@ fun CoraminHardcoreOsApp(
                             },
                             label = {
                                 Text(
-                                    text = if (isRestrictedBy57mLock) "🔒 ${tab.title}" else tab.title,
-                                    style = MaterialTheme.typography.labelSmall
+                                    text = tab.title,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (isSelected) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium
                                 )
                             },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = FreeCyan,
                                 selectedTextColor = FreeCyan,
-                                indicatorColor = FreeCyan.copy(alpha = 0.16f),
+                                indicatorColor = FreeCyan.copy(alpha = 0.18f),
                                 unselectedIconColor = if (isRestrictedBy57mLock) LockdownRed.copy(alpha = 0.55f) else SteelSlate,
                                 unselectedTextColor = if (isRestrictedBy57mLock) LockdownRed.copy(alpha = 0.55f) else SteelSlate
                             ),
@@ -381,6 +384,7 @@ fun CoraminHardcoreOsApp(
                                 viewModel.triggerImmediateAutoReLockSlam()
                                 viewModel.selectTab(MainTab.PDF_READER)
                             },
+                            onNavigateToBlocker = { viewModel.selectTab(MainTab.ROUTER_CONFIG) },
                             isForegroundServiceRunning = serviceSnapshot.isServiceRunning,
                             backgroundProtectedSeconds = serviceSnapshot.backgroundProtectedSeconds,
                             isFocusAmbiencePlaying = isFocusAmbiencePlaying,

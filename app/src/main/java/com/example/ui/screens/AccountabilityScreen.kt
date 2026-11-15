@@ -35,13 +35,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.Image
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.data.ProofLogEntity
 import com.example.data.ViolationEntity
 import com.example.ui.theme.BorderHairline
@@ -49,9 +54,11 @@ import com.example.ui.theme.BunkerSurface
 import com.example.ui.theme.ElevatedBunker
 import com.example.ui.theme.FreeCyan
 import com.example.ui.theme.FreeGreen
+import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LockdownRed
 import com.example.ui.theme.LockdownRedBright
 import com.example.ui.theme.ObsidianBlack
+import com.example.ui.theme.RoyalViolet
 import com.example.ui.theme.SteelSlate
 import com.example.ui.theme.TerminalWhite
 import com.example.ui.theme.WarningAmber
@@ -83,40 +90,85 @@ fun AccountabilityScreen(
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 1. Clean Minimalist Header + Today's Real Summary Strip
+        // 1. Flagship Anime Guild Quest Log Hero Card + Today's Real Summary Strip
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                com.example.ui.components.ProfessionalSectionHeader(
-                    title = "Study Journal",
-                    infoText = "Log your daily study chapters and review blocked app history. Completing at least 15 minutes of reading or 1 habit/task clears your No-Zero-Day goal.",
-                    accentColor = FreeGreen,
-                    badgeText = if (isNoZeroDayCleared) "✓ Goal Met" else "In Progress",
-                    badgeColor = if (isNoZeroDayCleared) FreeGreen else SteelSlate
-                )
+            Surface(
+                color = Color.Transparent,
+                shape = RoundedCornerShape(22.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .border(
+                        width = 1.2.dp,
+                        brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                            colors = listOf(
+                                RoyalViolet.copy(alpha = 0.75f),
+                                FreeCyan.copy(alpha = 0.65f),
+                                FreeGreen.copy(alpha = 0.55f)
+                            )
+                        ),
+                        shape = RoundedCornerShape(22.dp)
+                    )
+            ) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Image(
+                        painter = painterResource(id = R.drawable.anime_grimoire_banner_1794714264098),
+                        contentDescription = "Anime Guild Quest Log Banner",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.matchParentSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(
+                                androidx.compose.ui.graphics.Brush.verticalGradient(
+                                    colors = listOf(
+                                        ObsidianBlack.copy(alpha = 0.72f),
+                                        ObsidianBlack.copy(alpha = 0.88f),
+                                        BunkerSurface.copy(alpha = 0.96f)
+                                    )
+                                )
+                            )
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        com.example.ui.components.ProfessionalSectionHeader(
+                            title = "Hunter Quest Chronicle",
+                            infoText = "Log your daily study chapters and review blocked app history. Completing at least 15 minutes of reading or 1 habit/task clears your No-Zero-Day goal.",
+                            accentColor = FreeGreen,
+                            badgeText = if (isNoZeroDayCleared) "QUEST CLEARED" else "IN PROGRESS",
+                            badgeColor = if (isNoZeroDayCleared) FreeGreen else WarningAmber
+                        )
 
-                // 3-Pill Real Today Stats Row
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    JournalStatBox(
-                        label = "Read Today",
-                        value = "${todayMinutes}m",
-                        accent = FreeCyan,
-                        modifier = Modifier.weight(1f)
-                    )
-                    JournalStatBox(
-                        label = "Pages Turned",
-                        value = "$todayPagesTurned",
-                        accent = FreeGreen,
-                        modifier = Modifier.weight(1f)
-                    )
-                    JournalStatBox(
-                        label = "Tasks & Habits",
-                        value = "$completedHabitsAndTasksToday",
-                        accent = WarningAmber,
-                        modifier = Modifier.weight(1f)
-                    )
+                        // 3-Pill Real Today Stats Row
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            JournalStatBox(
+                                label = "Study EXP",
+                                value = "${todayMinutes}m",
+                                accent = FreeCyan,
+                                modifier = Modifier.weight(1f)
+                            )
+                            JournalStatBox(
+                                label = "Scrolls Read",
+                                value = "$todayPagesTurned",
+                                accent = FreeGreen,
+                                modifier = Modifier.weight(1f)
+                            )
+                            JournalStatBox(
+                                label = "Quests Done",
+                                value = "$completedHabitsAndTasksToday",
+                                accent = WarningAmber,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
                 }
             }
         }

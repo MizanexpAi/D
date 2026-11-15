@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,17 +44,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.Image
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.data.CycleMode
 import com.example.data.LockPhase
 import com.example.ui.theme.BorderHairline
@@ -61,7 +67,10 @@ import com.example.ui.theme.BunkerSurface
 import com.example.ui.theme.ElevatedBunker
 import com.example.ui.theme.FreeCyan
 import com.example.ui.theme.FreeGreen
+import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.LockdownRed
 import com.example.ui.theme.ObsidianBlack
+import com.example.ui.theme.RoyalViolet
 import com.example.ui.theme.SteelSlate
 import com.example.ui.theme.TerminalWhite
 import com.example.ui.theme.WarningAmber
@@ -107,186 +116,245 @@ fun TopPressureCommandBar(
     val minutesLeft = uiState.phaseRemainingSeconds / 60
     val secondsLeft = uiState.phaseRemainingSeconds % 60
     val timerFormatted = String.format(Locale.US, "%02d:%02d", minutesLeft, secondsLeft)
+    val studyMinsToday = (uiState.config.todayActiveReadingSeconds / 60L).toInt()
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .background(ObsidianBlack)
-            .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 8.dp)
+            .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)
             .testTag("sticky_top_pressure_bar")
     ) {
-        // Single-Line Top Bar positioned comfortably below the system status bar
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+        // Anime RPG Hunter Status HUD Card
+        Surface(
+            color = Color.Transparent,
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            BunkerSurface,
+                            ElevatedBunker,
+                            BunkerSurface
+                        )
+                    )
+                )
+                .border(
+                    width = 1.2.dp,
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(
+                            primaryAccent.copy(alpha = 0.75f),
+                            RoyalViolet.copy(alpha = 0.65f),
+                            FreeGreen.copy(alpha = 0.55f)
+                        )
+                    ),
+                    shape = RoundedCornerShape(20.dp)
+                )
         ) {
-            // Left: Sleek Focus Guard & Study Status Pill
-            val studyMinsToday = (uiState.config.todayActiveReadingSeconds / 60L).toInt()
-            Surface(
-                color = BunkerSurface,
-                shape = RoundedCornerShape(50),
+            Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .clickable { showEditFocusDialog = true }
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
+                // Left: Anime Crest Emblem + Hunter Status & Live Countdown
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { showEditFocusDialog = true }
                 ) {
                     Box(
                         contentAlignment = Alignment.Center,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(42.dp)
                     ) {
-                        Canvas(modifier = Modifier.size(22.dp)) {
-                            drawArc(
-                                color = ElevatedBunker,
-                                startAngle = -90f,
-                                sweepAngle = 360f,
-                                useCenter = false,
-                                style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
+                        Image(
+                            painter = painterResource(id = R.drawable.anime_launcher_icon_1794714262272),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .border(1.5.dp, primaryAccent, CircleShape)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(10.dp))
+
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = when (uiState.lockPhase) {
+                                    LockPhase.HARD_LOCK_57M -> "HOME STUDY SEAL"
+                                    LockPhase.FREE_WINDOW_3M -> "3M RECOVERY BREAK"
+                                    LockPhase.OUTSIDE_STUDY_HOURS -> if (!uiState.liveNetworkDetectedWifi) "OUTSIDE • UNLOCKED" else "FREE ROAM MODE"
+                                },
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontSize = 12.sp,
+                                color = TerminalWhite,
+                                fontWeight = FontWeight.ExtraBold,
+                                softWrap = false,
+                                maxLines = 1
                             )
-                            drawArc(
-                                color = primaryAccent,
-                                startAngle = -90f,
-                                sweepAngle = 360f * uiState.cycleProgressFraction.coerceIn(0.06f, 1f),
-                                useCenter = false,
-                                style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
+
+                            Surface(
+                                color = primaryAccent.copy(alpha = 0.18f),
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.border(1.dp, primaryAccent.copy(alpha = 0.55f), RoundedCornerShape(50))
+                            ) {
+                                Text(
+                                    text = if (uiState.lockPhase == LockPhase.OUTSIDE_STUDY_HOURS) {
+                                        "${studyMinsToday}M EXP"
+                                    } else {
+                                        timerFormatted
+                                    },
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    color = primaryAccent,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 10.5.sp,
+                                    softWrap = false,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = if (uiState.lockPhase == LockPhase.OUTSIDE_STUDY_HOURS) {
+                                "All Apps Unlocked • Tap to set focus objective"
+                            } else {
+                                "Objective: ${uiState.config.mainFocus} • +${studyMinsToday * 10} EXP"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            fontSize = 11.sp,
+                            color = SteelSlate,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                // Right: Sleek Action Pills & Glass Icon Buttons
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Surface(
+                        color = if (isNoZeroDayCleared) FreeGreen.copy(alpha = 0.16f) else ElevatedBunker,
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .border(
+                                1.dp,
+                                if (isNoZeroDayCleared) FreeGreen.copy(alpha = 0.4f) else BorderHairline,
+                                RoundedCornerShape(50)
+                            )
+                            .clickable(onClick = onToggleForegroundService)
+                            .testTag("no_zero_day_badge")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isNoZeroDayCleared) Icons.Default.CheckCircle else Icons.Default.Shield,
+                                contentDescription = "Guard Status",
+                                tint = if (isNoZeroDayCleared) FreeGreen else FreeCyan,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = if (isNoZeroDayCleared) "Done" else "Pro",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isNoZeroDayCleared) FreeGreen else TerminalWhite,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.5.sp,
+                                softWrap = false,
+                                maxLines = 1
                             )
                         }
-                        Icon(
-                            imageVector = if (uiState.lockPhase == LockPhase.OUTSIDE_STUDY_HOURS) Icons.Default.LockOpen else Icons.Default.Lock,
-                            contentDescription = null,
-                            tint = primaryAccent,
-                            modifier = Modifier.size(10.dp)
-                        )
                     }
 
-                    Spacer(modifier = Modifier.width(8.dp))
-
-                    Text(
-                        text = when (uiState.lockPhase) {
-                            LockPhase.HARD_LOCK_57M -> "🏠 Home Locked"
-                            LockPhase.FREE_WINDOW_3M -> "☕ 3m Break"
-                            LockPhase.OUTSIDE_STUDY_HOURS -> if (!uiState.liveNetworkDetectedWifi) "🚶 Outside Free" else "🔓 Free Time"
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontSize = 14.5.sp,
-                        color = TerminalWhite,
-                        fontWeight = FontWeight.ExtraBold,
-                        softWrap = false,
-                        maxLines = 1
-                    )
-
-                    Spacer(modifier = Modifier.width(6.dp))
-
-                    Text(
-                        text = "• ${studyMinsToday}m",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = primaryAccent,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.5.sp,
-                        softWrap = false,
-                        maxLines = 1
-                    )
-                }
-            }
-
-            // Right: Status & Action Icons with 38dp+ comfortable touch targets
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Surface(
-                    color = if (isNoZeroDayCleared) FreeGreen.copy(alpha = 0.14f) else BunkerSurface,
-                    shape = RoundedCornerShape(50),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .clickable(onClick = onToggleForegroundService)
-                        .testTag("no_zero_day_badge")
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp)
+                    IconButton(
+                        onClick = { showDeepFocusDialog = true },
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(if (isFocusAmbiencePlaying) FreeCyan.copy(alpha = 0.2f) else ElevatedBunker)
+                            .border(
+                                1.dp,
+                                if (isFocusAmbiencePlaying) FreeCyan.copy(alpha = 0.5f) else BorderHairline,
+                                CircleShape
+                            )
+                            .testTag("pill_focus_ambience")
                     ) {
                         Icon(
-                            imageVector = if (isNoZeroDayCleared) Icons.Default.CheckCircle else Icons.Default.Shield,
-                            contentDescription = "Guard Status",
-                            tint = if (isNoZeroDayCleared) FreeGreen else FreeCyan,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = if (isNoZeroDayCleared) "Done" else "Guard",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (isNoZeroDayCleared) FreeGreen else SteelSlate,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.5.sp,
-                            softWrap = false,
-                            maxLines = 1
+                            imageVector = Icons.Default.Headphones,
+                            contentDescription = "Focus Audio",
+                            tint = if (isFocusAmbiencePlaying) FreeCyan else SteelSlate,
+                            modifier = Modifier.size(16.dp)
                         )
                     }
-                }
 
-                IconButton(
-                    onClick = { showDeepFocusDialog = true },
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(if (isFocusAmbiencePlaying) FreeCyan.copy(alpha = 0.18f) else BunkerSurface)
-                        .testTag("pill_focus_ambience")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Headphones,
-                        contentDescription = "Focus Audio",
-                        tint = if (isFocusAmbiencePlaying) FreeCyan else SteelSlate,
-                        modifier = Modifier.size(17.dp)
-                    )
-                }
+                    IconButton(
+                        onClick = { showCycleEngineDialog = true },
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(ElevatedBunker)
+                            .border(1.dp, BorderHairline, CircleShape)
+                            .testTag("btn_open_57_3_cycle_settings")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Tune,
+                            contentDescription = "Timer Settings",
+                            tint = FreeCyan,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
 
-                IconButton(
-                    onClick = { showCycleEngineDialog = true },
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(BunkerSurface)
-                        .testTag("btn_open_57_3_cycle_settings")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Tune,
-                        contentDescription = "Timer Settings",
-                        tint = SteelSlate,
-                        modifier = Modifier.size(17.dp)
-                    )
-                }
-
-                IconButton(
-                    onClick = { showQuickLabDrawer = !showQuickLabDrawer },
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(if (showQuickLabDrawer) FreeCyan.copy(alpha = 0.18f) else BunkerSurface)
-                        .testTag("btn_toggle_quick_controls")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.MoreHoriz,
-                        contentDescription = "More Actions",
-                        tint = if (showQuickLabDrawer) FreeCyan else SteelSlate,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    IconButton(
+                        onClick = { showQuickLabDrawer = !showQuickLabDrawer },
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(if (showQuickLabDrawer) FreeCyan.copy(alpha = 0.2f) else ElevatedBunker)
+                            .border(
+                                1.dp,
+                                if (showQuickLabDrawer) FreeCyan.copy(alpha = 0.5f) else BorderHairline,
+                                CircleShape
+                            )
+                            .testTag("btn_toggle_quick_controls")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.MoreHoriz,
+                            contentDescription = "More Actions",
+                            tint = if (showQuickLabDrawer) FreeCyan else SteelSlate,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
                 }
             }
         }
 
-        // Hidden Quick Actions Drawer (Only shown when tapping `⋯`)
+        // Expandable Quick Studio Drawer (Only shown when tapping `⋯`)
         AnimatedVisibility(visible = showQuickLabDrawer) {
             Surface(
                 color = BunkerSurface,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 8.dp)
-                    .border(1.dp, BorderHairline, RoundedCornerShape(14.dp))
+                    .border(1.dp, BorderHairline, RoundedCornerShape(16.dp))
             ) {
                 Column(
                     modifier = Modifier.padding(10.dp),
@@ -296,7 +364,7 @@ fun TopPressureCommandBar(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .background(ElevatedBunker.copy(alpha = 0.6f))
+                            .background(ElevatedBunker.copy(alpha = 0.7f))
                             .clickable { showEditFocusDialog = true }
                             .padding(horizontal = 10.dp, vertical = 7.dp)
                             .testTag("main_focus_row"),
@@ -440,6 +508,7 @@ private fun SoftActionPill(
         shape = RoundedCornerShape(50),
         modifier = Modifier
             .clip(RoundedCornerShape(50))
+            .border(1.dp, BorderHairline, RoundedCornerShape(50))
             .clickable(onClick = onClick)
             .testTag(tag)
     ) {

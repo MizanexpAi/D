@@ -25,7 +25,7 @@ enum class MainTab(val title: String, val lockedDuring57m: Boolean) {
     HABIT_BUILDER("Habits", lockedDuring57m = false),
     ANALYTICS("Insights", lockedDuring57m = false),
     ACCOUNTABILITY_LOG("Journal", lockedDuring57m = true),
-    ROUTER_CONFIG("Settings", lockedDuring57m = true)
+    ROUTER_CONFIG("Blocker", lockedDuring57m = true)
 }
 
 data class HabitPhaseSpec(

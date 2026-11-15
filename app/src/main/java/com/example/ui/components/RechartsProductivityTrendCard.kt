@@ -245,7 +245,7 @@ fun RechartsProductivityTrendCard(
         ) {
             // 1. Clean Header with `ⓘ` button + "+57m" Action Pill
             ProfessionalSectionHeader(
-                title = "7-Day Study Trend",
+                title = "7-Day Study EXP Velocity",
                 infoText = "Blue bars show your daily study duration (minutes), green curve shows your Focus Score %, and amber line shows the 180m daily goal.",
                 leadingIcon = Icons.Default.AutoGraph,
                 accentColor = FreeCyan,

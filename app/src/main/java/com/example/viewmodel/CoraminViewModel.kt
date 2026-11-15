@@ -242,8 +242,14 @@ class CoraminViewModel(
 
         val isFreeBreakNow = (nextPhase == LockPhase.FREE_WINDOW_3M)
         if (prefs.getBoolean(com.example.service.CoraminFocusAccessibilityService.KEY_IS_IN_FREE_BREAK_WINDOW, false) != isFreeBreakNow) {
+            val untilMs = if (isFreeBreakNow) {
+                System.currentTimeMillis() + (nextRemainingSec.coerceIn(1, 900) * 1000L) + 2000L
+            } else {
+                0L
+            }
             prefs.edit()
                 .putBoolean(com.example.service.CoraminFocusAccessibilityService.KEY_IS_IN_FREE_BREAK_WINDOW, isFreeBreakNow)
+                .putLong(com.example.service.CoraminFocusAccessibilityService.KEY_FREE_BREAK_UNTIL_EPOCH_MS, untilMs)
                 .apply()
         }
 
@@ -352,17 +358,22 @@ class CoraminViewModel(
     // --- 57/3 CYCLE SIMULATION & TESTING CONTROLS ---
     fun triggerTest3MinFreeWindow(seconds: Int = 180) {
         SoundEngine.playBreakUnlockedChime()
+        val safeSec = seconds.coerceIn(5, 900)
         appContext.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
             .edit()
             .putBoolean(com.example.service.CoraminFocusAccessibilityService.KEY_IS_IN_FREE_BREAK_WINDOW, true)
+            .putLong(
+                com.example.service.CoraminFocusAccessibilityService.KEY_FREE_BREAK_UNTIL_EPOCH_MS,
+                System.currentTimeMillis() + (safeSec * 1000L)
+            )
             .apply()
         _uiState.update {
             it.copy(
                 lockPhase = LockPhase.FREE_WINDOW_3M,
-                phaseRemainingSeconds = seconds,
+                phaseRemainingSeconds = safeSec,
                 phaseTotalSeconds = 180,
                 manualOverridePhase = LockPhase.FREE_WINDOW_3M,
-                manualOverrideSecondsLeft = seconds,
+                manualOverrideSecondsLeft = safeSec,
                 secondsSinceLastInteraction = 0,
                 isGuiltOverlayActive = false,
                 blockedNavigationWarning = null,
@@ -376,6 +387,7 @@ class CoraminViewModel(
         appContext.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
             .edit()
             .putBoolean(com.example.service.CoraminFocusAccessibilityService.KEY_IS_IN_FREE_BREAK_WINDOW, false)
+            .putLong(com.example.service.CoraminFocusAccessibilityService.KEY_FREE_BREAK_UNTIL_EPOCH_MS, 0L)
             .apply()
         _uiState.update {
             it.copy(

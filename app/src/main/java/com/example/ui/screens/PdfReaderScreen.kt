@@ -60,9 +60,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
@@ -70,6 +72,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.audio.SoundEngine
 import com.example.data.MicroTaskEntity
 import com.example.data.PdfBookEntity
@@ -78,6 +81,7 @@ import com.example.ui.theme.BunkerSurface
 import com.example.ui.theme.ElevatedBunker
 import com.example.ui.theme.FreeCyan
 import com.example.ui.theme.FreeGreen
+import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.RoyalViolet
 import com.example.ui.theme.SteelSlate
@@ -134,6 +138,78 @@ fun PdfReaderScreen(
             .testTag("pdf_reader_screen"),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
+        // 0. Compact Anime Grimoire Sanctuary Header Banner
+        Surface(
+            color = Color.Transparent,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(58.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .border(1.dp, RoyalViolet.copy(alpha = 0.65f), RoundedCornerShape(16.dp))
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Image(
+                    painter = painterResource(id = R.drawable.anime_grimoire_banner_1794714264098),
+                    contentDescription = "Anime Grimoire Archive Banner",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                colors = listOf(
+                                    ObsidianBlack.copy(alpha = 0.90f),
+                                    ObsidianBlack.copy(alpha = 0.65f),
+                                    BunkerSurface.copy(alpha = 0.85f)
+                                )
+                            )
+                        )
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column {
+                        Text(
+                            text = "ARCANE GRIMOIRE ARCHIVE",
+                            fontFamily = JetBrainsMonoFontFamily,
+                            color = FreeCyan,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.sp
+                        )
+                        Text(
+                            text = selectedBook?.title ?: "Astral Study Sanctuary",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = TerminalWhite,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Surface(
+                        color = ObsidianBlack.copy(alpha = 0.78f),
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.border(1.dp, FreeGreen.copy(alpha = 0.6f), RoundedCornerShape(50))
+                    ) {
+                        Text(
+                            text = "${(todayActiveReadingSeconds / 60L)}M EXP",
+                            fontFamily = JetBrainsMonoFontFamily,
+                            color = FreeGreen,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.sp,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            }
+        }
+
         // 1. Ultra-Compact Top Toolbar: + PDF | Book Chips | Focus Audio | Tasks
         Row(
             modifier = Modifier.fillMaxWidth(),
