@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -89,6 +90,9 @@ import com.example.data.SystemConfigState
 import com.example.scripts.HardBlockScriptGenerator
 import com.example.service.CoraminFocusAccessibilityService
 import com.example.service.InstalledAppItem
+import com.example.ui.components.AnimeArtActionButton
+import com.example.ui.components.AnimeEmblemType
+import com.example.ui.components.AnimeVectorSigil
 import com.example.ui.components.CycleEngineSettingsModule
 import com.example.ui.components.ProfessionalSectionHeader
 import com.example.ui.theme.BorderHairline
@@ -406,7 +410,7 @@ fun RouterConfigScreen(
         CoraminFocusAccessibilityService.isCurrentlyAtHomeOnWifi(context, prefs)
     }
     var blockBrowserWebsites by remember {
-        mutableStateOf(prefs.getBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_BROWSER_WEBSITES, true))
+        mutableStateOf(prefs.getBoolean(CoraminFocusAccessibilityService.KEY_BLOCK_BROWSER_WEBSITES, false))
     }
     val wellbeingSnapshot = remember(installedAppsRefreshTick, isUsageAccessGranted) {
         CoraminFocusAccessibilityService.collectTodayWellbeingTelemetry(context)
@@ -421,29 +425,30 @@ fun RouterConfigScreen(
             .testTag("router_config_screen"),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 1. Flagship Anime Barrier Shield Guardian Hero Card + Live 3-Metric Bento Row
+        // 1. Flagship Shadow Guardian Shield Hero Card matching Video 1 (00:01 & 00:35)
         val heroAccent = when {
             is30DayHardLockActive -> LockdownRed
             lockPhase == LockPhase.HARD_LOCK_57M -> FreeCyan
             lockPhase == LockPhase.FREE_WINDOW_3M -> FreeGreen
             else -> WarningAmber
         }
+        val heroShape = RoundedCornerShape(20.dp)
         Surface(
             color = Color.Transparent,
-            shape = RoundedCornerShape(22.dp),
+            shape = heroShape,
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
+                .clip(heroShape)
                 .border(
-                    width = 1.2.dp,
+                    width = 1.4.dp,
                     brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
                         colors = listOf(
-                            heroAccent.copy(alpha = 0.7f),
-                            FreeCyan.copy(alpha = 0.45f),
-                            BorderHairline
+                            heroAccent,
+                            FreeCyan.copy(alpha = 0.65f),
+                            WarningAmber.copy(alpha = 0.65f)
                         )
                     ),
-                    shape = RoundedCornerShape(22.dp)
+                    shape = heroShape
                 )
         ) {
             Box(modifier = Modifier.fillMaxWidth()) {
@@ -459,9 +464,9 @@ fun RouterConfigScreen(
                         .background(
                             androidx.compose.ui.graphics.Brush.verticalGradient(
                                 colors = listOf(
-                                    ObsidianBlack.copy(alpha = 0.65f),
-                                    ObsidianBlack.copy(alpha = 0.85f),
-                                    BunkerSurface.copy(alpha = 0.96f)
+                                    ObsidianBlack.copy(alpha = 0.45f),
+                                    ObsidianBlack.copy(alpha = 0.80f),
+                                    BunkerSurface.copy(alpha = 0.95f)
                                 )
                             )
                         )
@@ -487,15 +492,15 @@ fun RouterConfigScreen(
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
-                                    .size(48.dp)
+                                    .size(52.dp)
                                     .clip(RoundedCornerShape(14.dp))
-                                    .border(1.2.dp, heroAccent.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
+                                    .border(1.2.dp, heroAccent, RoundedCornerShape(14.dp))
                             )
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
                                     text = "BARRIER SHIELD ENGINE",
                                     fontFamily = JetBrainsMonoFontFamily,
-                                    color = FreeCyan,
+                                    color = WarningAmber,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 10.sp
                                 )
@@ -507,14 +512,13 @@ fun RouterConfigScreen(
                                 )
                                 Text(
                                     text = when {
-                                        !isCurrentlyAtHome && homeWifiOnlyMode -> "Outside Home Wi-Fi • All Apps Unlocked"
-                                        lockPhase == LockPhase.OUTSIDE_STUDY_HOURS -> "Non-Study Free Time • All Apps Unlocked"
-                                        lockPhase == LockPhase.FREE_WINDOW_3M -> "3-Minute Recovery Break • Temporarily Open"
-                                        else -> "Home Study Seal Active • Distractions Blocked"
+                                        !isCurrentlyAtHome && homeWifiOnlyMode -> "Outside Home • Apps Unlocked"
+                                        lockPhase == LockPhase.OUTSIDE_STUDY_HOURS -> "Outside Study Hours • Free Roam"
+                                        lockPhase == LockPhase.FREE_WINDOW_3M -> "3-Minute Recovery Break Active"
+                                        else -> "Home Wi-Fi • Apps Locked"
                                     },
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = SteelSlate,
-                                    fontSize = 11.5.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -522,12 +526,12 @@ fun RouterConfigScreen(
                         }
 
                         Surface(
-                            color = ObsidianBlack.copy(alpha = 0.75f),
+                            color = ObsidianBlack.copy(alpha = 0.82f),
                             shape = RoundedCornerShape(50),
-                            modifier = Modifier.border(1.dp, heroAccent.copy(alpha = 0.6f), RoundedCornerShape(50))
+                            modifier = Modifier.border(1.dp, heroAccent, RoundedCornerShape(50))
                         ) {
                             Text(
-                                text = if (is30DayHardLockActive) hardLockRemainingLabel else if (strictPinLockActive) "STRICT ON" else "RANK S",
+                                text = if (is30DayHardLockActive) hardLockRemainingLabel else if (strictPinLockActive) "PIN LOCKED" else "ACTIVE",
                                 fontFamily = JetBrainsMonoFontFamily,
                                 color = heroAccent,
                                 fontWeight = FontWeight.Bold,
@@ -537,7 +541,6 @@ fun RouterConfigScreen(
                         }
                     }
 
-                    // Live 3-Metric Commercial Bento Row
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -547,12 +550,13 @@ fun RouterConfigScreen(
                             Triple("Screen Time", "${totalPhoneScreenTimeMins / 60}h ${totalPhoneScreenTimeMins % 60}m", FreeGreen),
                             Triple("Network Zone", if (isCurrentlyAtHome) "At Home" else "Outside", WarningAmber)
                         ).forEach { (label, value, color) ->
+                            val tileShape = RoundedCornerShape(12.dp)
                             Surface(
-                                color = ObsidianBlack.copy(alpha = 0.78f),
-                                shape = RoundedCornerShape(14.dp),
+                                color = ObsidianBlack.copy(alpha = 0.80f),
+                                shape = tileShape,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .border(1.dp, color.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                                    .border(1.dp, color.copy(alpha = 0.45f), tileShape)
                             ) {
                                 Column(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -570,7 +574,7 @@ fun RouterConfigScreen(
                                     Text(
                                         text = label,
                                         style = MaterialTheme.typography.labelSmall,
-                                        fontSize = 10.5.sp,
+                                        fontSize = 10.sp,
                                         color = SteelSlate,
                                         maxLines = 1
                                     )
@@ -582,13 +586,14 @@ fun RouterConfigScreen(
             }
         }
 
-        // 3-Tab Segmented Switcher (Block Apps | Schedules | Strict & Lock)
+        // 3-Tab Segmented Switcher (Block Apps | Schedules | Strict & Lock) matching Video 1
+        val tabBarShape = RoundedCornerShape(14.dp)
         Surface(
             color = BunkerSurface,
-            shape = RoundedCornerShape(16.dp),
+            shape = tabBarShape,
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, BorderHairline, RoundedCornerShape(16.dp))
+                .border(1.dp, BorderHairline, tabBarShape)
         ) {
             Row(
                 modifier = Modifier
@@ -683,14 +688,24 @@ fun RouterConfigScreen(
                                     color = if (allPermissionsReady) FreeGreen.copy(alpha = 0.16f) else FreeCyan.copy(alpha = 0.16f),
                                     shape = RoundedCornerShape(50)
                                 ) {
-                                    Text(
-                                        text = if (allPermissionsReady) "⚡ Ready • 0% Battery" else "⚡ 0% Battery Setup",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (allPermissionsReady) FreeGreen else FreeCyan,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 10.sp,
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                    )
+                                    ) {
+                                        AnimeVectorSigil(
+                                            emblem = if (allPermissionsReady) AnimeEmblemType.KATANA_RAID else AnimeEmblemType.AEGIS_SHIELD,
+                                            tint = if (allPermissionsReady) FreeGreen else FreeCyan,
+                                            modifier = Modifier.size(11.dp)
+                                        )
+                                        Text(
+                                            text = if (allPermissionsReady) "Ready • 0% Battery" else "Setup ($grantedPermCount/4)",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (allPermissionsReady) FreeGreen else FreeCyan,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 10.sp
+                                        )
+                                    }
                                 }
                                 Icon(
                                     imageVector = if (showPermissionsExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
@@ -704,28 +719,28 @@ fun RouterConfigScreen(
                         AnimatedVisibility(visible = showPermissionsExpanded) {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 PermissionStepRow(
-                                    stepTitle = "1. Usage Access (Wellbeing + App Detect)",
+                                    stepTitle = "1. Usage Access",
                                     infoDetail = "Enables read-only Digital Wellbeing telemetry (Screen Time, Unlocks) and standard foreground app blocking.",
                                     isGranted = isUsageAccessGranted,
                                     buttonText = if (isUsageAccessGranted) "Done" else "Allow",
                                     onClick = { CoraminFocusAccessibilityService.openUsageAccessSettings(context) }
                                 )
                                 PermissionStepRow(
-                                    stepTitle = "2. Display Over Apps (Video & Lock Shield)",
+                                    stepTitle = "2. Display Over Apps",
                                     infoDetail = "Required to display the full-screen motivational video and focus lock shield over blocked apps.",
                                     isGranted = isOverlayGranted,
                                     buttonText = if (isOverlayGranted) "Done" else "Allow",
                                     onClick = { CoraminFocusAccessibilityService.openOverlaySettings(context) }
                                 )
                                 PermissionStepRow(
-                                    stepTitle = "3. Accessibility (0% Battery Event Engine)",
+                                    stepTitle = "3. Accessibility Shield",
                                     infoDetail = "Event-driven OS hook (0% CPU when idle). Catches Free Fire, Shorts, Reels, and Settings tamper attempts.",
                                     isGranted = isOsAccessibilityEnabled,
                                     buttonText = if (isOsAccessibilityEnabled) "Done" else "Enable",
                                     onClick = { CoraminFocusAccessibilityService.openAccessibilitySettings(context) }
                                 )
                                 PermissionStepRow(
-                                    stepTitle = "4. Real OS Device Admin (Anti-Uninstall Lock)",
+                                    stepTitle = "4. Anti-Uninstall Admin",
                                     infoDetail = "System-level DevicePolicyManager lock: Android OS itself blocks Home Screen uninstall with 0% battery drain.",
                                     isGranted = isAntiUninstallAdminActive,
                                     buttonText = if (isAntiUninstallAdminActive) "Active" else "Activate",
@@ -759,11 +774,11 @@ fun RouterConfigScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         ProfessionalSectionHeader(
-                            title = "App Lock Timer (One-Way Lock)",
+                            title = "App Lock Timer (7 / 15 / 30 Days)",
                             infoText = "Lock apps for 7, 15, or 30 days. While the timer is running, locked apps show the remaining time when opened and cannot be unlocked or uninstalled until the timer finishes.",
                             leadingIcon = Icons.Default.Lock,
                             accentColor = if (is30DayHardLockActive) LockdownRed else WarningAmber,
-                            badgeText = if (is30DayHardLockActive) "⏳ $hardLockRemainingLabel" else "Unlocked",
+                            badgeText = if (is30DayHardLockActive) "SEALED • $hardLockRemainingLabel" else "Ready",
                             badgeColor = if (is30DayHardLockActive) LockdownRed else FreeGreen
                         )
 
@@ -772,13 +787,21 @@ fun RouterConfigScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             listOf(
-                                "🔒 7 Days" to 7,
-                                "🔒 15 Days" to 15,
-                                "🔒 30 Days" to 30
-                            ).forEach { (label, days) ->
-                                Button(
+                                Triple("7 Days", "Iron Seal", 7),
+                                Triple("15 Days", "Blood Seal", 15),
+                                Triple("30 Days", "Abyss Seal", 30)
+                            ).forEach { (label, subLabel, days) ->
+                                AnimeArtActionButton(
+                                    title = label,
+                                    subtitle = subLabel,
+                                    artRes = R.drawable.img_btn_crimson_seal_1794758716734,
+                                    accentColor = if (days == 30) LockdownRed else WarningAmber,
+                                    emblem = AnimeEmblemType.CRIMSON_SEAL,
+                                    height = 46.dp,
+                                    playSealSound = true,
                                     onClick = {
                                         CoraminFocusAccessibilityService.activateMultiDayHardLock(context, days)
+                                        onSlam57mLockNow()
                                         strictPinLockActive = true
                                         is30DayHardLockActive = true
                                         hardLockRemainingLabel = CoraminFocusAccessibilityService.getRemainingHardLockLabel(prefs)
@@ -788,26 +811,12 @@ fun RouterConfigScreen(
                                         }
                                         Toast.makeText(
                                             context,
-                                            "🔒 $days-Day Timer Lock Active! Apps locked for $days days.",
+                                            "$days-Day Arcane Lock Active!",
                                             Toast.LENGTH_LONG
                                         ).show()
                                     },
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (days == 30) LockdownRed else ElevatedBunker,
-                                        contentColor = TerminalWhite
-                                    ),
-                                    shape = RoundedCornerShape(12.dp),
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 9.dp),
                                     modifier = Modifier.weight(1f)
-                                ) {
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+                                )
                             }
                         }
 
@@ -871,7 +880,7 @@ fun RouterConfigScreen(
                         )
 
                         FullWidthBlockerToggleRow(
-                            title = "Free Fire & Mobile Games (FF / MAX / PUBG)",
+                            title = "Free Fire & Mobile Games (FF / PUBG)",
                             infoDetail = "Blocks Free Fire, Free Fire MAX, PUBG Mobile, Mobile Legends, Clash of Clans, Call of Duty, and Roblox.",
                             enabled = blockFreeFireGames,
                             isPermissionReady = isBlockerPermissionReady,
@@ -901,7 +910,7 @@ fun RouterConfigScreen(
                         )
 
                         FullWidthBlockerToggleRow(
-                            title = "YouTube (Full App)",
+                            title = "YouTube App",
                             infoDetail = "Blocks opening the entire YouTube app during study sessions.",
                             enabled = blockYoutubeFullApp,
                             isPermissionReady = isBlockerPermissionReady,
@@ -931,7 +940,7 @@ fun RouterConfigScreen(
                         )
 
                         FullWidthBlockerToggleRow(
-                            title = "YouTube Shorts Only",
+                            title = "YouTube Shorts",
                             infoDetail = "Allows educational YouTube videos while blocking the Shorts player.",
                             enabled = blockYoutubeShorts,
                             isPermissionReady = isBlockerPermissionReady,
@@ -1400,8 +1409,19 @@ fun RouterConfigScreen(
                             }
                         }
 
-                        Button(
+                        AnimeArtActionButton(
+                            title = "Save Master Study Time",
+                            subtitle = "Auto-Unlock After End Time",
+                            artRes = R.drawable.img_btn_azure_raid_1794758718052,
+                            accentColor = FreeGreen,
+                            emblem = AnimeEmblemType.KATANA_RAID,
+                            height = 46.dp,
                             onClick = {
+                                alwaysEnforceBlocker = false
+                                prefs.edit()
+                                    .putBoolean(CoraminFocusAccessibilityService.KEY_USE_MASTER_STUDY_WINDOW, true)
+                                    .putBoolean(CoraminFocusAccessibilityService.KEY_ALWAYS_ENFORCE_BLOCKER, false)
+                                    .commit()
                                 onSaveConfig(
                                     startHour.toIntOrNull()?.coerceIn(0, 23) ?: 6,
                                     startMin.toIntOrNull()?.coerceIn(0, 59) ?: 0,
@@ -1414,19 +1434,11 @@ fun RouterConfigScreen(
                                     blacklistedApps,
                                     blacklistedSites
                                 )
-                                Toast.makeText(context, "✅ Study Time Saved!", Toast.LENGTH_SHORT).show()
+                                com.example.service.CoraminDeviceAdminReceiver.syncOsLevelProtection(context)
+                                Toast.makeText(context, "Study Time Saved! Apps auto-unlock outside this window.", Toast.LENGTH_SHORT).show()
                             },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = FreeGreen,
-                                contentColor = ObsidianBlack
-                            ),
-                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(imageVector = Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(text = "Save Master Study Time", fontWeight = FontWeight.Bold)
-                        }
+                        )
                     }
                 }
 
@@ -1601,11 +1613,18 @@ fun RouterConfigScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             listOf(
-                                "7 Days" to 7,
-                                "15 Days" to 15,
-                                "30 Days (1M)" to 30
-                            ).forEach { (label, days) ->
-                                Button(
+                                Triple("7 Days", "Iron Seal", 7),
+                                Triple("15 Days", "Blood Seal", 15),
+                                Triple("30 Days", "Abyss Seal", 30)
+                            ).forEach { (label, subLabel, days) ->
+                                AnimeArtActionButton(
+                                    title = label,
+                                    subtitle = subLabel,
+                                    artRes = R.drawable.img_btn_crimson_seal_1794758716734,
+                                    accentColor = if (days == 30) LockdownRed else WarningAmber,
+                                    emblem = AnimeEmblemType.CRIMSON_SEAL,
+                                    height = 44.dp,
+                                    playSealSound = true,
                                     onClick = {
                                         CoraminFocusAccessibilityService.activateMultiDayHardLock(context, days)
                                         strictPinLockActive = true
@@ -1616,26 +1635,12 @@ fun RouterConfigScreen(
                                         }
                                         Toast.makeText(
                                             context,
-                                            "🔒 $days-Day Hard Lock activated!",
+                                            "$days-Day Hard Lock activated!",
                                             Toast.LENGTH_LONG
                                         ).show()
                                     },
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (days == 30) LockdownRed else ElevatedBunker,
-                                        contentColor = TerminalWhite
-                                    ),
-                                    shape = RoundedCornerShape(12.dp),
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                                     modifier = Modifier.weight(1f)
-                                ) {
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+                                )
                             }
                         }
 
@@ -1755,11 +1760,21 @@ fun RouterConfigScreen(
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text(
-                                    text = if (isAnyLockPeriodRunning) "🔒 Locked (Active Period)" else "🔓 Uninstall (Free Time)",
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    AnimeVectorSigil(
+                                        emblem = if (isAnyLockPeriodRunning) AnimeEmblemType.CRIMSON_SEAL else AnimeEmblemType.AEGIS_SHIELD,
+                                        tint = if (isAnyLockPeriodRunning) SteelSlate else LockdownRed,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = if (isAnyLockPeriodRunning) "Locked (Active Period)" else "Uninstall (Free Time)",
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
                     }
@@ -1832,28 +1847,28 @@ fun RouterConfigScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Button(
+                            AnimeArtActionButton(
+                                title = if (motivationVideoConfig.hasCustomVideoFile) "Change Video" else "Select Video",
+                                subtitle = "Pick Guardian Clip",
+                                artRes = R.drawable.img_btn_azure_raid_1794758718052,
+                                accentColor = FreeCyan,
+                                emblem = AnimeEmblemType.KATANA_RAID,
+                                height = 44.dp,
                                 onClick = {
                                     pickMotivationVideoLauncher.launch(arrayOf("video/*"))
                                 },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = FreeCyan,
-                                    contentColor = ObsidianBlack
-                                ),
-                                shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("btn_pick_motivation_video")
-                            ) {
-                                Text(
-                                    text = if (motivationVideoConfig.hasCustomVideoFile) "Change Video" else "Select Video",
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                            )
 
-                            Button(
+                            AnimeArtActionButton(
+                                title = "Preview",
+                                subtitle = "Test Voice & Clip",
+                                artRes = R.drawable.img_btn_sound_sanctuary_1794758718074,
+                                accentColor = WarningAmber,
+                                emblem = AnimeEmblemType.SOUND_WAVE,
+                                height = 44.dp,
                                 onClick = {
                                     com.example.audio.VoiceReminderEngine.speakMotivationWarningNow(
                                         context,
@@ -1861,21 +1876,10 @@ fun RouterConfigScreen(
                                     )
                                     showVideoPreviewDialog = true
                                 },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = ElevatedBunker,
-                                    contentColor = WarningAmber
-                                ),
-                                shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("btn_preview_motivation_video")
-                            ) {
-                                Text(
-                                    text = "Preview",
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1
-                                )
-                            }
+                            )
                         }
 
                         TextButton(
@@ -1929,11 +1933,11 @@ fun RouterConfigScreen(
                             leadingIcon = Icons.Default.Terminal,
                             accentColor = FreeCyan,
                             badgeText = if (isCurrentlyAtHome) {
-                                "🏠 Home (${savedHomeWifiSsid.ifBlank { "Wi-Fi" }})"
+                                "HOME (${savedHomeWifiSsid.ifBlank { "Wi-Fi" }})"
                             } else if (homeWifiOnlyMode) {
-                                "🚶 Outside (Unlocked)"
+                                "OUTSIDE (Unlocked)"
                             } else {
-                                "🔒 24/7 Block"
+                                "24/7 SHIELD"
                             },
                             badgeColor = if (isCurrentlyAtHome) FreeGreen else WarningAmber
                         )
@@ -1964,11 +1968,11 @@ fun RouterConfigScreen(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = if (isCurrentlyAtHome) {
-                                                "🏠 Connected to Home Wi-Fi • Apps Locked"
+                                                "Connected to Home Wi-Fi • Apps Locked"
                                             } else if (homeWifiOnlyMode) {
-                                                "🚶 Outside Home Wi-Fi • Apps Unlocked Outside"
+                                                "Outside Home Wi-Fi • Apps Unlocked Outside"
                                             } else {
-                                                "🔒 Everywhere Mode • Blocked Inside & Outside"
+                                                "Everywhere Mode • Blocked Inside & Outside"
                                             },
                                             style = MaterialTheme.typography.labelMedium,
                                             color = if (isCurrentlyAtHome) FreeGreen else WarningAmber,
@@ -2434,7 +2438,7 @@ fun RouterConfigScreen(
             shape = RoundedCornerShape(22.dp),
             title = {
                 Text(
-                    text = "⚠️ Focus Distraction Alert",
+                    text = "Focus Distraction Alert",
                     style = MaterialTheme.typography.titleMedium,
                     color = LockdownRed,
                     fontWeight = FontWeight.ExtraBold
@@ -2479,7 +2483,7 @@ fun RouterConfigScreen(
                                 .border(1.dp, WarningAmber, RoundedCornerShape(14.dp))
                         ) {
                             Text(
-                                text = "🎬 No custom video selected yet. Tap 'Select Video' to pick a motivational video from your phone.",
+                                text = "No custom video selected yet. Tap 'Select Video' to pick a motivational video from your phone.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = WarningAmber,
                                 modifier = Modifier.padding(14.dp)
@@ -2627,7 +2631,7 @@ private fun InstalledAppBlockerRow(
                             )
                         } else if (app.isBlocked) {
                             Text(
-                                text = "🌫️ Paused & Blocked (Tap 7d/15d/30d below for One-Way Lock)",
+                                text = "Paused & Blocked (Tap 7d/15d/30d below for One-Way Seal)",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = SteelSlate
                             )
@@ -2661,7 +2665,7 @@ private fun InstalledAppBlockerRow(
                 )
             }
 
-            // One-Way Lock 7d / 15d / 30d quick chips whenever an app is blocked
+            // One-Way Lock 7d / 15d / 30d Anime Art Seal chips whenever an app is blocked
             if (app.isBlocked && !app.isOneWayLocked) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -2669,27 +2673,21 @@ private fun InstalledAppBlockerRow(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "One-Way Lock:",
+                        text = "One-Way Seal:",
                         style = MaterialTheme.typography.labelSmall,
                         color = SteelSlate
                     )
                     listOf(7, 15, 30).forEach { days ->
-                        Surface(
-                            color = ElevatedBunker,
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { onLockOneWayDays(days) }
-                                .border(1.dp, LockdownRed.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
-                        ) {
-                            Text(
-                                text = "🔒 ${days}d",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TerminalWhite,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
+                        AnimeArtActionButton(
+                            title = "${days}D SEAL",
+                            artRes = R.drawable.img_btn_crimson_seal_1794758716734,
+                            accentColor = LockdownRed,
+                            emblem = AnimeEmblemType.CRIMSON_SEAL,
+                            height = 28.dp,
+                            playSealSound = true,
+                            onClick = { onLockOneWayDays(days) },
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }
@@ -2745,7 +2743,10 @@ private fun PermissionStepRow(
                     )
                 }
                 Button(
-                    onClick = onClick,
+                    onClick = {
+                        com.example.audio.SoundEngine.playAnimeTap()
+                        onClick()
+                    },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (isGranted) ElevatedBunker else WarningAmber,
                         contentColor = if (isGranted) FreeGreen else ObsidianBlack
@@ -2828,7 +2829,10 @@ private fun FullWidthBlockerToggleRow(
                         modifier = Modifier
                             .size(18.dp)
                             .clip(CircleShape)
-                            .clickable { showDetail = !showDetail },
+                            .clickable {
+                                com.example.audio.SoundEngine.playAnimeTap()
+                                showDetail = !showDetail
+                            },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -2841,7 +2845,10 @@ private fun FullWidthBlockerToggleRow(
                 }
                 Switch(
                     checked = enabled,
-                    onCheckedChange = onToggle,
+                    onCheckedChange = {
+                        com.example.audio.SoundEngine.playAnimeTap()
+                        onToggle(it)
+                    },
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = ObsidianBlack,
                         checkedTrackColor = activeColor
@@ -3030,14 +3037,24 @@ private fun CustomizableScheduleSlotRow(
                             color = ElevatedBunker,
                             shape = RoundedCornerShape(50)
                         ) {
-                            Text(
-                                text = "⏰ $formattedWindow (Edit)",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (enabled) FreeCyan else SteelSlate,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 10.sp,
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
+                            ) {
+                                AnimeVectorSigil(
+                                    emblem = AnimeEmblemType.GRIMOIRE_RUNE,
+                                    tint = if (enabled) FreeCyan else SteelSlate,
+                                    modifier = Modifier.size(11.dp)
+                                )
+                                Text(
+                                    text = "$formattedWindow (Edit)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (enabled) FreeCyan else SteelSlate,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 10.sp
+                                )
+                            }
                         }
                     }
                 }

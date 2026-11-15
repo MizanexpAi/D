@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -62,6 +63,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import com.example.ui.components.AnimeArtActionButton
+import com.example.ui.components.AnimeEmblemType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -86,6 +89,7 @@ import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.RoyalViolet
 import com.example.ui.theme.SteelSlate
 import com.example.ui.theme.TerminalWhite
+import com.example.ui.theme.WarningAmber
 
 @Composable
 fun PdfReaderScreen(
@@ -138,15 +142,16 @@ fun PdfReaderScreen(
             .testTag("pdf_reader_screen"),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        // 0. Compact Anime Grimoire Sanctuary Header Banner
+        // 0. Clean Rounded Grimoire Archive Header Banner
+        val bannerShape = RoundedCornerShape(14.dp)
         Surface(
             color = Color.Transparent,
-            shape = RoundedCornerShape(16.dp),
+            shape = bannerShape,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(58.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .border(1.dp, RoyalViolet.copy(alpha = 0.65f), RoundedCornerShape(16.dp))
+                .clip(bannerShape)
+                .border(1.2.dp, RoyalViolet, bannerShape)
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 Image(
@@ -161,8 +166,8 @@ fun PdfReaderScreen(
                         .background(
                             androidx.compose.ui.graphics.Brush.horizontalGradient(
                                 colors = listOf(
-                                    ObsidianBlack.copy(alpha = 0.90f),
-                                    ObsidianBlack.copy(alpha = 0.65f),
+                                    ObsidianBlack.copy(alpha = 0.86f),
+                                    ObsidianBlack.copy(alpha = 0.55f),
                                     BunkerSurface.copy(alpha = 0.85f)
                                 )
                             )
@@ -175,16 +180,16 @@ fun PdfReaderScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "ARCANE GRIMOIRE ARCHIVE",
                             fontFamily = JetBrainsMonoFontFamily,
-                            color = FreeCyan,
+                            color = WarningAmber,
                             fontWeight = FontWeight.Bold,
                             fontSize = 10.sp
                         )
                         Text(
-                            text = selectedBook?.title ?: "Astral Study Sanctuary",
+                            text = selectedBook?.title ?: "Select a Study PDF",
                             style = MaterialTheme.typography.titleSmall,
                             color = TerminalWhite,
                             fontWeight = FontWeight.ExtraBold,
@@ -193,12 +198,12 @@ fun PdfReaderScreen(
                         )
                     }
                     Surface(
-                        color = ObsidianBlack.copy(alpha = 0.78f),
+                        color = ObsidianBlack.copy(alpha = 0.82f),
                         shape = RoundedCornerShape(50),
-                        modifier = Modifier.border(1.dp, FreeGreen.copy(alpha = 0.6f), RoundedCornerShape(50))
+                        modifier = Modifier.border(1.dp, FreeGreen, RoundedCornerShape(50))
                     ) {
                         Text(
-                            text = "${(todayActiveReadingSeconds / 60L)}M EXP",
+                            text = "${(todayActiveReadingSeconds / 60L)}m Read Today",
                             fontFamily = JetBrainsMonoFontFamily,
                             color = FreeGreen,
                             fontWeight = FontWeight.Bold,
@@ -216,32 +221,19 @@ fun PdfReaderScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Button(
-                onClick = { pdfPickerLauncher.launch(arrayOf("application/pdf")) },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = RoyalViolet,
-                    contentColor = TerminalWhite
-                ),
-                shape = RoundedCornerShape(10.dp),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+            AnimeArtActionButton(
+                title = "+ PDF",
+                artRes = com.example.R.drawable.anime_grimoire_banner_1794714264098,
+                accentColor = RoyalViolet,
+                emblem = AnimeEmblemType.GRIMOIRE_RUNE,
+                height = 34.dp,
+                onClick = {
+                    pdfPickerLauncher.launch(arrayOf("application/pdf"))
+                },
                 modifier = Modifier
-                    .height(34.dp)
+                    .width(92.dp)
                     .testTag("btn_upload_pdf")
-            ) {
-                Icon(
-                    imageVector = Icons.Default.FileUpload,
-                    contentDescription = "Import PDF",
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = "+ PDF",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    softWrap = false,
-                    maxLines = 1
-                )
-            }
+            )
 
             LazyRow(
                 modifier = Modifier.weight(1f),
@@ -253,7 +245,10 @@ fun PdfReaderScreen(
                         modifier = Modifier
                             .height(34.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .clickable { onSelectBook(book) }
+                            .clickable {
+                                SoundEngine.playAnimeTap()
+                                onSelectBook(book)
+                            }
                             .testTag("book_chip_${book.id}"),
                         color = if (isSelected) FreeCyan.copy(alpha = 0.18f) else BunkerSurface,
                         shape = RoundedCornerShape(10.dp)

@@ -199,8 +199,7 @@ class CoraminDeviceAdminReceiver : DeviceAdminReceiver() {
                 if (!dpm.isDeviceOwnerApp(context.packageName)) return
 
                 val prefs = context.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
-                val shouldLockSelf = CoraminFocusAccessibilityService.isMultiDayHardLockActive(prefs) ||
-                    prefs.getBoolean(CoraminFocusAccessibilityService.KEY_STRICT_MODE, true)
+                val shouldLockSelf = CoraminFocusAccessibilityService.isAnyLockPeriodActive(prefs, context)
                 dpm.setUninstallBlocked(admin, context.packageName, shouldLockSelf)
 
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {

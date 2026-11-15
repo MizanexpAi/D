@@ -94,7 +94,10 @@ fun FreeWindowCountdownBanner(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
                     Icon(
                         imageVector = Icons.Default.LockOpen,
                         contentDescription = "Free Window Unlocked",
@@ -117,11 +120,13 @@ fun FreeWindowCountdownBanner(
                     }
                 }
 
+                Spacer(modifier = Modifier.width(8.dp))
+
                 Text(
                     text = "${remainingSeconds}s",
                     fontFamily = JetBrainsMonoFontFamily,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 30.sp,
+                    fontSize = 24.sp,
                     color = FreeGreen,
                     modifier = Modifier.testTag("free_window_180s_timer")
                 )

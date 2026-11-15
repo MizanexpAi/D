@@ -2,31 +2,31 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Flagship Anime Studio Tactical UI Palette (Solo Leveling System / Arknights Endfield / Persona Royal)
-val ObsidianBlack = Color(0xFF090B10)
-val BunkerSurface = Color(0xFF11151F)
-val ElevatedBunker = Color(0xFF181E2C)
-val PanelSurface = Color(0xFF20283A)
-val BorderHairline = Color(0xFF263044)
-val GlassBorderLight = Color(0xFF364461)
+// Flagship Anime RPG System Palette (Solo Leveling: Arise / Honkai: Star Rail / Zenless Zone Zero)
+val ObsidianBlack = Color(0xFF070612)
+val BunkerSurface = Color(0xFF110E24)
+val ElevatedBunker = Color(0xFF1B1638)
+val PanelSurface = Color(0xFF241E4A)
+val BorderHairline = Color(0xFF352C66)
+val GlassBorderLight = Color(0xFF524499)
 
-// Crimson Penalty & Active Seal Accent
-val LockdownRed = Color(0xFFF43F5E)
-val LockdownRedBright = Color(0xFFFB7185)
-val LockdownRedDim = Color(0xFF2B121B)
+// Crimson Sakura Burst for Active Seal & Boss HP
+val LockdownRed = Color(0xFFFF2E93)
+val LockdownRedBright = Color(0xFFFF66B2)
+val LockdownRedDim = Color(0xFF330A22)
 
-// Astral Ice Cyan & Emerald Awakening Accents
-val FreeCyan = Color(0xFF38BDF8)
-val FreeCyanDim = Color(0xFF0C263B)
-val FreeGreen = Color(0xFF10B981)
-val FreeGreenDim = Color(0xFF092920)
+// Sovereign Mana Cyan & Awakening Jade Accents
+val FreeCyan = Color(0xFF00E5FF)
+val FreeCyanDim = Color(0xFF062C3D)
+val FreeGreen = Color(0xFF00F59B)
+val FreeGreenDim = Color(0xFF053324)
 
-// Sovereign Gold & Royal Indigo Accents
-val WarningAmber = Color(0xFFF59E0B)
-val WarningAmberDim = Color(0xFF2D200B)
-val RoyalViolet = Color(0xFF6366F1)
-val RoyalVioletDim = Color(0xFF1B1A47)
+// Imperial S-Rank Gold & Shadow Monarch Violet
+val WarningAmber = Color(0xFFFFC700)
+val WarningAmberDim = Color(0xFF332600)
+val RoyalViolet = Color(0xFF9D4EDD)
+val RoyalVioletDim = Color(0xFF240E42)
 
-val TerminalWhite = Color(0xFFF8FAFC)
-val SteelSlate = Color(0xFF94A3B8)
-val MutedSlate = Color(0xFF64748B)
+val TerminalWhite = Color(0xFFFDFBFF)
+val SteelSlate = Color(0xFFB5A8D9)
+val MutedSlate = Color(0xFF7A6BA3)

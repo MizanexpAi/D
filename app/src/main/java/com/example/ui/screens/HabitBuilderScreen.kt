@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -62,6 +63,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import com.example.ui.components.AnimeArtActionButton
+import com.example.ui.components.AnimeEmblemType
+import com.example.ui.components.AnimeVectorSigil
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -118,25 +122,26 @@ fun HabitBuilderScreen(
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 1. Flagship Anime Sanctuary 20-Day Habit Matrix Hero Card + View Switcher
+        // 1. Flagship Habit Sanctuary 20-Day Habit Matrix Card
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val heroShape = RoundedCornerShape(20.dp)
                 Surface(
                     color = Color.Transparent,
-                    shape = RoundedCornerShape(22.dp),
+                    shape = heroShape,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(22.dp))
+                        .clip(heroShape)
                         .border(
-                            width = 1.2.dp,
+                            width = 1.4.dp,
                             brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
                                 colors = listOf(
-                                    FreeGreen.copy(alpha = 0.7f),
-                                    FreeCyan.copy(alpha = 0.45f),
-                                    BorderHairline
+                                    FreeGreen,
+                                    FreeCyan.copy(alpha = 0.7f),
+                                    WarningAmber.copy(alpha = 0.7f)
                                 )
                             ),
-                            shape = RoundedCornerShape(22.dp)
+                            shape = heroShape
                         )
                 ) {
                     Box(modifier = Modifier.fillMaxWidth()) {
@@ -152,13 +157,14 @@ fun HabitBuilderScreen(
                                 .background(
                                     androidx.compose.ui.graphics.Brush.horizontalGradient(
                                         colors = listOf(
-                                            ObsidianBlack.copy(alpha = 0.88f),
-                                            ObsidianBlack.copy(alpha = 0.74f),
+                                            ObsidianBlack.copy(alpha = 0.85f),
+                                            ObsidianBlack.copy(alpha = 0.62f),
                                             BunkerSurface.copy(alpha = 0.88f)
                                         )
                                     )
                                 )
                         )
+
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -171,9 +177,9 @@ fun HabitBuilderScreen(
                                 verticalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
                                 Text(
-                                    text = "DAILY QUEST SANCTUARY",
+                                    text = "HABIT SANCTUARY",
                                     fontFamily = JetBrainsMonoFontFamily,
-                                    color = FreeGreen,
+                                    color = WarningAmber,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 10.sp
                                 )
@@ -188,16 +194,16 @@ fun HabitBuilderScreen(
                                         fontWeight = FontWeight.ExtraBold
                                     )
                                     Surface(
-                                        color = ObsidianBlack.copy(alpha = 0.75f),
+                                        color = ObsidianBlack.copy(alpha = 0.82f),
                                         shape = RoundedCornerShape(50),
                                         modifier = Modifier.border(
                                             1.dp,
-                                            if (completedTodayCount > 0) FreeGreen.copy(alpha = 0.6f) else FreeCyan.copy(alpha = 0.5f),
+                                            if (completedTodayCount > 0) FreeGreen else FreeCyan,
                                             RoundedCornerShape(50)
                                         )
                                     ) {
                                         Text(
-                                            text = "$completedTodayCount/${habits.size} TODAY",
+                                            text = "$completedTodayCount/${habits.size} Today",
                                             fontFamily = JetBrainsMonoFontFamily,
                                             color = if (completedTodayCount > 0) FreeGreen else FreeCyan,
                                             fontWeight = FontWeight.Bold,
@@ -207,10 +213,9 @@ fun HabitBuilderScreen(
                                     }
                                 }
                                 Text(
-                                    text = "Complete daily for 20 days • Missing 1 day resets to Day 0",
-                                    style = MaterialTheme.typography.bodySmall,
+                                    text = "Complete all 20 days to forge permanent neural pathways",
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = SteelSlate,
-                                    fontSize = 11.5.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -227,7 +232,7 @@ fun HabitBuilderScreen(
                                     modifier = Modifier
                                         .size(36.dp)
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(ObsidianBlack.copy(alpha = 0.75f))
+                                        .background(ObsidianBlack.copy(alpha = 0.80f))
                                         .border(1.dp, BorderHairline, RoundedCornerShape(10.dp))
                                 ) {
                                     Icon(
@@ -238,44 +243,30 @@ fun HabitBuilderScreen(
                                     )
                                 }
 
-                                Button(
+                                AnimeArtActionButton(
+                                    title = "New Habit",
+                                    artRes = com.example.R.drawable.img_anime_habit_sensei_1794710545868,
+                                    accentColor = FreeGreen,
+                                    emblem = AnimeEmblemType.SPIRIT_FLAME,
+                                    height = 36.dp,
                                     onClick = { showCreateHabitDialog = true },
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = FreeGreen,
-                                        contentColor = ObsidianBlack
-                                    ),
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                     modifier = Modifier
-                                        .height(36.dp)
+                                        .width(124.dp)
                                         .testTag("btn_open_create_habit")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Add,
-                                        contentDescription = "New Habit",
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = "New",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        softWrap = false,
-                                        maxLines = 1
-                                    )
-                                }
+                                )
                             }
                         }
                     }
                 }
 
                 // Clean Segmented Switcher: HabitKit Grid vs Loop 5-Day Table
+                val segShape = RoundedCornerShape(14.dp)
                 Surface(
                     color = BunkerSurface,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = segShape,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.dp, BorderHairline, RoundedCornerShape(16.dp))
+                        .border(1.dp, BorderHairline, segShape)
                 ) {
                     Row(
                         modifier = Modifier
@@ -284,14 +275,14 @@ fun HabitBuilderScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         HabitViewSegmentTab(
-                            title = "20-Day Grid",
+                            title = "20-Day Grid Cards",
                             icon = Icons.Default.GridView,
                             selected = selectedViewMode == 0,
                             onClick = { selectedViewMode = 0 },
                             modifier = Modifier.weight(1f)
                         )
                         HabitViewSegmentTab(
-                            title = "5-Day Check",
+                            title = "5-Day Checkmark Table",
                             icon = Icons.Default.TableRows,
                             selected = selectedViewMode == 1,
                             onClick = { selectedViewMode = 1 },
@@ -427,7 +418,10 @@ fun HabitBuilderScreen(
                                         color = if (isCompletedToday) FreeGreen else BorderHairline,
                                         shape = RoundedCornerShape(11.dp)
                                     )
-                                    .clickable { onCheckInHabitToday(habit) }
+                                    .clickable {
+                                        com.example.audio.SoundEngine.playAnimeQuestClear()
+                                        onCheckInHabitToday(habit)
+                                    }
                                     .testTag("btn_checkin_habit_${habit.id}"),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -476,6 +470,7 @@ fun HabitBuilderScreen(
                                                 .background(cellBg)
                                                 .border(1.dp, cellBorder, RoundedCornerShape(7.dp))
                                                 .clickable {
+                                                    com.example.audio.SoundEngine.playAnimeTap()
                                                     inspectedDayByHabit = inspectedDayByHabit + (habit.id to dayNum)
                                                     onToggleHabitDay(habit, dayNum)
                                                 },
@@ -542,22 +537,43 @@ fun HabitBuilderScreen(
                                         }
                                         .testTag("btn_test_voice_${habit.id}")
                                 ) {
-                                    Text(
-                                        text = "🔊",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = FreeGreen,
-                                        fontSize = 10.sp,
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
+                                    ) {
+                                        AnimeVectorSigil(
+                                            emblem = AnimeEmblemType.SOUND_WAVE,
+                                            tint = FreeGreen,
+                                            modifier = Modifier.size(11.dp)
+                                        )
+                                        Text(
+                                            text = "VOICE",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = FreeGreen,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontSize = 9.sp
+                                        )
+                                    }
                                 }
                             }
 
-                            Text(
-                                text = "🔥 ${habit.currentStreakDay}/20d • $scorePct%",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (habit.currentStreakDay > 0) FreeGreen else SteelSlate,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                AnimeVectorSigil(
+                                    emblem = AnimeEmblemType.SPIRIT_FLAME,
+                                    tint = if (habit.currentStreakDay > 0) FreeGreen else SteelSlate,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Text(
+                                    text = "${habit.currentStreakDay}/20d • $scorePct%",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (habit.currentStreakDay > 0) FreeGreen else SteelSlate,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
 
                         // Hidden Details Drawer (Revealed ONLY when tapping `i`)
@@ -759,12 +775,19 @@ fun HabitBuilderScreen(
                                     enabled = true
                                 }
                         ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
                                 modifier = Modifier.padding(vertical = 6.dp)
                             ) {
+                                AnimeVectorSigil(
+                                    emblem = AnimeEmblemType.KATANA_RAID,
+                                    tint = FreeGreen,
+                                    modifier = Modifier.size(11.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = "⚡ +1 Min",
+                                    text = "+1 Min",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = FreeGreen,
                                     fontWeight = FontWeight.ExtraBold

@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +50,8 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.ProofLogEntity
 import com.example.data.ViolationEntity
+import com.example.ui.components.AnimeArtActionButton
+import com.example.ui.components.AnimeEmblemType
 import com.example.ui.theme.BorderHairline
 import com.example.ui.theme.BunkerSurface
 import com.example.ui.theme.ElevatedBunker
@@ -90,24 +93,25 @@ fun AccountabilityScreen(
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 1. Flagship Anime Guild Quest Log Hero Card + Today's Real Summary Strip
+        // 1. Clean Rounded Study & Focus Journal Hero Card
         item {
+            val heroShape = RoundedCornerShape(18.dp)
             Surface(
                 color = Color.Transparent,
-                shape = RoundedCornerShape(22.dp),
+                shape = heroShape,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
+                    .clip(heroShape)
                     .border(
-                        width = 1.2.dp,
+                        width = 1.4.dp,
                         brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
                             colors = listOf(
-                                RoyalViolet.copy(alpha = 0.75f),
-                                FreeCyan.copy(alpha = 0.65f),
-                                FreeGreen.copy(alpha = 0.55f)
+                                RoyalViolet,
+                                FreeCyan,
+                                WarningAmber.copy(alpha = 0.75f)
                             )
                         ),
-                        shape = RoundedCornerShape(22.dp)
+                        shape = heroShape
                     )
             ) {
                 Box(modifier = Modifier.fillMaxWidth()) {
@@ -123,8 +127,8 @@ fun AccountabilityScreen(
                             .background(
                                 androidx.compose.ui.graphics.Brush.verticalGradient(
                                     colors = listOf(
-                                        ObsidianBlack.copy(alpha = 0.72f),
-                                        ObsidianBlack.copy(alpha = 0.88f),
+                                        ObsidianBlack.copy(alpha = 0.55f),
+                                        ObsidianBlack.copy(alpha = 0.84f),
                                         BunkerSurface.copy(alpha = 0.96f)
                                     )
                                 )
@@ -137,32 +141,31 @@ fun AccountabilityScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         com.example.ui.components.ProfessionalSectionHeader(
-                            title = "Hunter Quest Chronicle",
-                            infoText = "Log your daily study chapters and review blocked app history. Completing at least 15 minutes of reading or 1 habit/task clears your No-Zero-Day goal.",
+                            title = "Daily Study & Focus Journal",
+                            infoText = "Log your daily study chapters and review blocked app history. Completing at least 15 minutes of reading or 1 habit/task clears your daily goal.",
                             accentColor = FreeGreen,
-                            badgeText = if (isNoZeroDayCleared) "QUEST CLEARED" else "IN PROGRESS",
+                            badgeText = if (isNoZeroDayCleared) "Goal Cleared" else "In Progress",
                             badgeColor = if (isNoZeroDayCleared) FreeGreen else WarningAmber
                         )
 
-                        // 3-Pill Real Today Stats Row
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             JournalStatBox(
-                                label = "Study EXP",
+                                label = "Reading",
                                 value = "${todayMinutes}m",
                                 accent = FreeCyan,
                                 modifier = Modifier.weight(1f)
                             )
                             JournalStatBox(
-                                label = "Scrolls Read",
+                                label = "Pages",
                                 value = "$todayPagesTurned",
                                 accent = FreeGreen,
                                 modifier = Modifier.weight(1f)
                             )
                             JournalStatBox(
-                                label = "Quests Done",
+                                label = "Habits/Tasks",
                                 value = "$completedHabitsAndTasksToday",
                                 accent = WarningAmber,
                                 modifier = Modifier.weight(1f)
@@ -173,14 +176,11 @@ fun AccountabilityScreen(
             }
         }
 
-        // 2. Clean Daily Study Log Input Card
+        // 2. Clean Study Log Input Card
         item {
-            Surface(
-                color = BunkerSurface,
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, BorderHairline, RoundedCornerShape(20.dp))
+            com.example.ui.components.AnimeSystemWindowCard(
+                accentColor = FreeCyan,
+                secondaryColor = RoyalViolet
             ) {
                 Column(
                     modifier = Modifier
@@ -189,7 +189,7 @@ fun AccountabilityScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     com.example.ui.components.ProfessionalSectionHeader(
-                        title = "New Study Entry",
+                        title = "Log Today's Study Progress",
                         infoText = "Write down chapters, formulas, or exercises completed today to build your permanent study log.",
                         leadingIcon = Icons.Default.FactCheck,
                         accentColor = FreeCyan
@@ -198,41 +198,30 @@ fun AccountabilityScreen(
                     OutlinedTextField(
                         value = proofDraft,
                         onValueChange = { proofDraft = it },
-                        placeholder = { Text("What did you study or accomplish today?") },
+                        placeholder = { Text("Example: Read Chapter 4 & solved 15 problems...") },
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("input_daily_proof")
                     )
 
-                    Button(
+                    AnimeArtActionButton(
+                        title = "Save Study Log Entry",
+                        subtitle = "Seal Daily Quest Proof",
+                        artRes = R.drawable.img_btn_azure_raid_1794758718052,
+                        accentColor = FreeGreen,
+                        emblem = AnimeEmblemType.KATANA_RAID,
+                        height = 46.dp,
                         onClick = {
                             if (proofDraft.isNotBlank()) {
                                 onCommitProofLog(proofDraft)
                                 proofDraft = ""
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = FreeGreen,
-                            contentColor = ObsidianBlack
-                        ),
-                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("btn_submit_daily_proof")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Send,
-                            contentDescription = null,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Save Study Entry",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    )
                 }
             }
         }
@@ -251,16 +240,16 @@ fun AccountabilityScreen(
             item {
                 Surface(
                     color = BunkerSurface,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.dp, BorderHairline, RoundedCornerShape(16.dp))
+                        .border(1.dp, BorderHairline, RoundedCornerShape(14.dp))
                 ) {
                     Text(
-                        text = "No study entries saved yet. Log your first study session above!",
+                        text = "No quest logs yet.",
                         style = MaterialTheme.typography.bodySmall,
                         color = SteelSlate,
-                        modifier = Modifier.padding(16.dp)
+                        modifier = Modifier.padding(14.dp)
                     )
                 }
             }

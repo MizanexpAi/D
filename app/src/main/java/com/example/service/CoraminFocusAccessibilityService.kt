@@ -209,8 +209,8 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         }
 
         // Browser Website Blocker check
-        val blockBrowserWebsites = prefs.getBoolean(KEY_BLOCK_BROWSER_WEBSITES, true)
-        if (blockBrowserWebsites && isBrowserPackage(pkg)) {
+        val blockBrowserWebsites = prefs.getBoolean(KEY_BLOCK_BROWSER_WEBSITES, false)
+        if (blockBrowserWebsites && isBrowserPackage(pkg) && !isEssentialUnblockableBrowser(pkg)) {
             val matchedSite = detectBlockedWebsiteInBrowser(root, prefs)
             if (matchedSite != null) {
                 executeImmediateAppBlock(prefs, "Website: $matchedSite")
@@ -314,8 +314,8 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         }
 
         // 4. Real Browser Website Blocker over Wi-Fi / Mobile Data
-        val blockBrowserWebsites = prefs.getBoolean(KEY_BLOCK_BROWSER_WEBSITES, true)
-        if (blockBrowserWebsites && isBrowserPackage(pkg)) {
+        val blockBrowserWebsites = prefs.getBoolean(KEY_BLOCK_BROWSER_WEBSITES, false)
+        if (blockBrowserWebsites && isBrowserPackage(pkg) && !isEssentialUnblockableBrowser(pkg)) {
             val root = rootInActiveWindow
             val matchedSite = detectBlockedWebsiteInBrowser(root, prefs)
             if (matchedSite != null) {
@@ -791,6 +791,7 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         const val KEY_NIGHT_END_MIN = "schedule_night_end_min"
         const val KEY_TOTAL_BLOCKED_INTERCEPTS = "total_blocked_intercepts"
         const val KEY_LAST_BLOCKED_APP_NAME = "last_blocked_app_name"
+        const val KEY_USE_MASTER_STUDY_WINDOW = "use_master_study_window_priority"
         const val EXTRA_INTERCEPTED_PACKAGE = "extra_intercepted_package"
         const val EXTRA_INTERCEPTED_LABEL = "extra_intercepted_label"
 
@@ -946,25 +947,14 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             context: Context,
             prefs: android.content.SharedPreferences
         ): Boolean {
-            // 1. If ANY Lock Period is active (Multi-Day Hard Lock, Per-App Lock, or Active Study Period),
-            // NEVER allow uninstalling under any circumstances!
-            if (isAnyLockPeriodActive(prefs, context)) {
-                return true
-            }
-            // 2. Only when NO Lock Period is active (Free Time), if user clicked "🔓 Uninstall (Free Time)"
-            // inside the app, allow a 60-second grace window for the OS uninstall dialog to complete
+            // 1. If user clicked "Uninstall (Free Time)" inside the app, allow a 60-second grace window
             val allowedUntil = prefs.getLong(KEY_UNINSTALL_ALLOWED_UNTIL_MS, 0L)
             if (allowedUntil > 0L && System.currentTimeMillis() < allowedUntil) {
                 return false
             }
-            // 3. Whenever Device Admin or Anti-Uninstall Shield is active, ALWAYS block outside uninstall!
-            if (CoraminDeviceAdminReceiver.isAntiUninstallActive(context)) {
-                return true
-            }
-            if (prefs.getBoolean(KEY_ANTI_UNINSTALL_SHIELD, true)) {
-                return true
-            }
-            return false
+            // 2. Block uninstall/tamper ONLY while an active Lock Period (Multi-Day Lock OR Active Study Schedule Window) is running.
+            // Once the scheduled Study Time (e.g. 12:00) has finished and no Multi-Day Lock is active, automatically unlock!
+            return isAnyLockPeriodActive(prefs, context)
         }
 
         /**
@@ -1090,11 +1080,12 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 return lastWifiAtHomeCached
             }
             val result = try {
-                val (isWifiConnected, detectedGw) = queryRawWifiConnectionAndGateway(context)
+                val (isWifiConnected, _) = queryRawWifiConnectionAndGateway(context)
                 if (!isWifiConnected) {
                     false
                 } else {
-                    // 1. Check Wi-Fi Name (SSID) only if user saved a custom SSID (ignore default placeholders)
+                    // Check Wi-Fi Name (SSID) only if Android provides a non-blank SSID AND user saved a custom SSID.
+                    // When Android 10+ masks SSID as "<unknown ssid>" (liveSsid == ""), treat any active Wi-Fi connection as Home Wi-Fi!
                     val savedHomeSsid = prefs.getString(KEY_SAVED_HOME_WIFI_SSID, "")?.trim().orEmpty()
                     val isPlaceholderSsid = savedHomeSsid.isBlank() ||
                         savedHomeSsid.equals("Home_WiFi", ignoreCase = true) ||
@@ -1103,15 +1094,7 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                     if (!isPlaceholderSsid && liveSsid.isNotBlank()) {
                         liveSsid.equals(savedHomeSsid, ignoreCase = true)
                     } else {
-                        // 2. If OS masks live SSID (<unknown ssid>), verify subnet prefix only when both are non-blank
-                        val savedHomeGateway = prefs.getString(KEY_SAVED_HOME_GATEWAY_IP, "")?.trim().orEmpty()
-                        if (!isPlaceholderSsid && savedHomeGateway.isNotBlank() && detectedGw.isNotBlank()) {
-                            val savedPrefix = savedHomeGateway.substringBeforeLast('.', savedHomeGateway)
-                            val livePrefix = detectedGw.substringBeforeLast('.', detectedGw)
-                            detectedGw == savedHomeGateway || livePrefix == savedPrefix
-                        } else {
-                            true
-                        }
+                        true
                     }
                 }
             } catch (_: Throwable) {
@@ -1124,15 +1107,13 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
 
         /**
          * Activates a One-Way Multi-Day (7 / 15 / 30 Days) unbreakable Hard Lock timer.
-         * One-Way Rule: Users CAN always add new apps to the blocklist, but CANNOT unblock any
-         * blocked app or disable Strict Mode until the countdown finishes.
+         * Immediately cancels any active 3-minute free break so blocking takes effect right away!
          */
         fun activateMultiDayHardLock(context: Context, days: Int) {
             val safeDays = days.coerceIn(1, 365)
             val prefs = context.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
             val requestedUntilMs = System.currentTimeMillis() + (safeDays.toLong() * 24L * 60L * 60L * 1000L)
             val existingUntilMs = prefs.getLong(KEY_HARD_LOCK_UNTIL_EPOCH_MS, 0L)
-            // One-Way: only allow extending the lock duration, never shortening an active lock!
             val finalUntilMs = maxOf(existingUntilMs, requestedUntilMs)
 
             val editor = prefs.edit()
@@ -1142,6 +1123,8 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 .putLong(KEY_LAST_VERIFIED_ELAPSED_MS, android.os.SystemClock.elapsedRealtime())
                 .putBoolean(KEY_STRICT_MODE, true)
                 .putBoolean(KEY_ANTI_UNINSTALL_SHIELD, true)
+                .putBoolean(KEY_IS_IN_FREE_BREAK_WINDOW, false)
+                .putLong(KEY_FREE_BREAK_UNTIL_EPOCH_MS, 0L)
                 .putLong(KEY_UNINSTALL_ALLOWED_UNTIL_MS, 0L)
             editor.commit()
             CoraminDeviceAdminReceiver.syncOsLevelProtection(context)
@@ -1151,6 +1134,7 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
          * Locks a specific app package One-Way for 7, 15, or 30 days so it cannot be unblocked.
          */
         fun lockSinglePackageForDays(context: Context, packageName: String, days: Int) {
+            if (isEssentialUnblockableBrowser(packageName)) return
             val safeDays = days.coerceIn(1, 365)
             setPackageBlocked(context, packageName, true)
             val prefs = context.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
@@ -1162,12 +1146,15 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 .putLong(KEY_LAST_VERIFIED_ELAPSED_MS, android.os.SystemClock.elapsedRealtime())
                 .putBoolean(KEY_STRICT_MODE, true)
                 .putBoolean(KEY_ANTI_UNINSTALL_SHIELD, true)
+                .putBoolean(KEY_IS_IN_FREE_BREAK_WINDOW, false)
+                .putLong(KEY_FREE_BREAK_UNTIL_EPOCH_MS, 0L)
                 .putLong(KEY_UNINSTALL_ALLOWED_UNTIL_MS, 0L)
                 .commit()
             CoraminDeviceAdminReceiver.syncOsLevelProtection(context)
         }
 
         fun isPackageOneWayLocked(prefs: android.content.SharedPreferences, packageName: String): Boolean {
+            if (isEssentialUnblockableBrowser(packageName)) return false
             verifyAndRepairClockTampering(prefs)
             if (isMultiDayHardLockActive(prefs)) return true
             val pkgUntil = prefs.getLong(KEY_ONE_WAY_APP_LOCK_PREFIX + packageName, 0L)
@@ -1198,7 +1185,6 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             if (untilMs <= 0L) return false
             val now = System.currentTimeMillis()
             if (now >= untilMs) {
-                // Timer has finished! Automatically clear the expired lock & strict mode so it unlocks immediately!
                 prefs.edit()
                     .putLong(KEY_HARD_LOCK_UNTIL_EPOCH_MS, 0L)
                     .putBoolean(KEY_STRICT_MODE, false)
@@ -1220,9 +1206,19 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             return "${days}d ${hours}h ${mins}m remaining"
         }
 
+        fun isEssentialUnblockableBrowser(pkg: String): Boolean {
+            val lower = pkg.lowercase()
+            return lower == "com.android.chrome" ||
+                lower == "com.chrome.beta" ||
+                lower == "com.chrome.dev" ||
+                lower == "com.chrome.canary" ||
+                lower == "com.google.android.apps.chrome"
+        }
+
         fun isIgnoredSystemPackage(context: Context, pkg: String): Boolean {
             return pkg == context.packageName ||
                 pkg == "android" ||
+                isEssentialUnblockableBrowser(pkg) ||
                 pkg.startsWith("com.android.systemui") ||
                 pkg.startsWith("com.android.settings") ||
                 pkg.startsWith("com.coloros.securitypermission") ||
@@ -1241,16 +1237,27 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 pkg.contains("telecom", ignoreCase = true)
         }
 
-        private const val KEY_V6_MIGRATED = "blocker_state_v6_migrated"
+        private const val KEY_V7_MIGRATED = "blocker_state_v7_migrated"
 
         fun ensureV5BlockerStateMigrated(prefs: android.content.SharedPreferences) {
-            if (prefs.getBoolean(KEY_V6_MIGRATED, false)) return
+            if (prefs.getBoolean(KEY_V7_MIGRATED, false)) return
 
             val activeHardLock = getMaxActiveLockUntilEpochMs(prefs) > System.currentTimeMillis()
             val blockedSet = prefs.getStringSet(KEY_USER_BLOCKED_PACKAGES_SET, emptySet()).orEmpty().toMutableSet()
             val unblockedSet = prefs.getStringSet(KEY_USER_UNBLOCKED_PACKAGES_SET, emptySet()).orEmpty().toMutableSet()
 
-            // Remove any package from unblockedSet if its category switch is currently ON
+            // Remove Chrome from any blocked sets so Chrome is NEVER blocked!
+            val chromePackages = listOf(
+                "com.android.chrome",
+                "com.chrome.beta",
+                "com.chrome.dev",
+                "com.chrome.canary",
+                "com.google.android.apps.chrome"
+            )
+            blockedSet.removeAll(chromePackages.toSet())
+            unblockedSet.addAll(chromePackages)
+
+            // Ensure distracting categories that are ON are in blockedSet
             if (prefs.getBoolean(KEY_BLOCK_YOUTUBE_FULL_APP, true)) {
                 unblockedSet.remove("com.google.android.youtube")
                 blockedSet.add("com.google.android.youtube")
@@ -1282,38 +1289,26 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 blockedSet.addAll(FREE_FIRE_AND_GAME_PACKAGES)
             }
 
-            // Restore the user's intended Schedule Mode (Non-Study Hours = Free) & Home Wi-Fi Mode (Outside = Free)
-            val wasV5Migrated = prefs.getBoolean("blocker_state_v5_migrated", false)
-            val explicitWifiMode = if (!wasV5Migrated && prefs.contains(KEY_HOME_WIFI_ONLY_MODE)) {
-                prefs.getBoolean(KEY_HOME_WIFI_ONLY_MODE, true)
-            } else {
-                true
-            }
-            val explicitAlwaysEnforce = if (!wasV5Migrated && prefs.contains(KEY_ALWAYS_ENFORCE_BLOCKER)) {
-                prefs.getBoolean(KEY_ALWAYS_ENFORCE_BLOCKER, false)
-            } else {
-                false
-            }
-
-            prefs.edit()
-                .putBoolean(KEY_V6_MIGRATED, true)
-                .putBoolean(KEY_HOME_WIFI_ONLY_MODE, explicitWifiMode)
-                .putBoolean(KEY_ALWAYS_ENFORCE_BLOCKER, explicitAlwaysEnforce)
+            val editor = prefs.edit()
+                .putBoolean(KEY_V7_MIGRATED, true)
+                .putBoolean(KEY_BLOCK_BROWSER_WEBSITES, false)
                 .putBoolean(KEY_IS_IN_FREE_BREAK_WINDOW, false)
+                .putLong(KEY_FREE_BREAK_UNTIL_EPOCH_MS, 0L)
                 .putBoolean(KEY_STRICT_MODE, activeHardLock || prefs.getBoolean(KEY_STRICT_MODE, true))
                 .putStringSet(KEY_USER_BLOCKED_PACKAGES_SET, blockedSet)
                 .putStringSet(KEY_USER_UNBLOCKED_PACKAGES_SET, unblockedSet)
-                .commit()
+            chromePackages.forEach { pkg ->
+                editor.remove(KEY_ONE_WAY_APP_LOCK_PREFIX + pkg)
+            }
+            editor.commit()
         }
 
         /**
          * Determines whether distracting apps should be blocked RIGHT NOW:
          * - When outside the house (Wi-Fi disconnected / not on Home Wi-Fi while Home Wi-Fi Mode is ON): returns FALSE (Apps Unlocked!).
          * - When in the 3-minute Free Break window: returns FALSE (Apps Unlocked!).
-         * - When in Non-Study Hours (outside scheduled study windows while 24/7 mode is OFF): returns FALSE (Apps Unlocked!).
-         * - When at Home on Wi-Fi AND inside Study Hours: returns TRUE (Blocked Apps Locked!).
-         * Note: 7/15/30-day Hard Lock prevents uninstalling Coramin OS and changing settings,
-         * while still respecting Non-Study Hours and Outside-the-House unlocking!
+         * - When at Home on Wi-Fi AND inside ANY enabled Study Schedule slot (Morning, Afternoon, or Night): returns TRUE (Blocked Apps Locked!).
+         * - Outside Study Hours (when no schedule slot is active and 24/7 mode is OFF): returns FALSE (Apps Unlocked!).
          */
         fun isFocusLockOrScheduleActive(
             prefs: android.content.SharedPreferences,
@@ -1322,8 +1317,7 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         ): Boolean {
             ensureV5BlockerStateMigrated(prefs)
 
-            // 1. Home Wi-Fi Geofence Mode (Default ON): When the user goes outside the house (Wi-Fi disconnected
-            // or not connected to Home Wi-Fi), automatically UNLOCK apps so they can be used outside!
+            // 1. Home Wi-Fi Geofence Mode (Default ON): When outside the house (Wi-Fi disconnected), UNLOCK apps!
             val homeWifiOnlyMode = prefs.getBoolean(KEY_HOME_WIFI_ONLY_MODE, true)
             if (homeWifiOnlyMode && context != null) {
                 if (!isCurrentlyAtHomeOnWifi(context, prefs)) {
@@ -1350,30 +1344,38 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 }
             }
 
-            // 3. Optional 24/7 Always Block Override (Default OFF so Non-Study Hours remain free)
+            // 3. Optional 24/7 Always Block Override
             val alwaysEnforce = prefs.getBoolean(KEY_ALWAYS_ENFORCE_BLOCKER, false)
             if (alwaysEnforce) {
                 return true
             }
 
-            // 4. Study Hours vs Non-Study Hours: Only block during active Study Hours; UNLOCK in Non-Study Hours!
+            // 4. Study Hours vs Non-Study Hours:
+            // Respect the Master Daily Study Window (study_start_hour..study_end_hour, e.g. until 12:00)
+            // so once the user's configured Study End Time passes, apps UNLOCK immediately!
             val now = LocalTime.now()
             val nowMin = now.hour * 60 + now.minute
 
             val masterStartMin = prefs.getInt("study_start_hour", 6) * 60 + prefs.getInt("study_start_min", 0)
             val masterEndMin = prefs.getInt("study_end_hour", 23) * 60 + prefs.getInt("study_end_min", 59)
+            val hasCustomMasterWindow = prefs.getBoolean(KEY_USE_MASTER_STUDY_WINDOW, false) ||
+                masterStartMin != (6 * 60) ||
+                masterEndMin != (23 * 60 + 59)
 
-            if (!isNowInMinuteWindow(nowMin, masterStartMin, masterEndMin)) {
+            // If the user configured a Master Study Window (e.g., until 12:00) and current time is OUTSIDE it,
+            // immediately return FALSE (Apps Unlocked!) so default Afternoon/Night slots never keep the phone locked!
+            if (hasCustomMasterWindow && !isNowInMinuteWindow(nowMin, masterStartMin, masterEndMin)) {
                 return false
+            }
+            if (prefs.getBoolean(KEY_USE_MASTER_STUDY_WINDOW, false) &&
+                isNowInMinuteWindow(nowMin, masterStartMin, masterEndMin)
+            ) {
+                return true
             }
 
             val morningOn = prefs.getBoolean(KEY_SCHEDULE_MORNING, true)
             val afternoonOn = prefs.getBoolean(KEY_SCHEDULE_AFTERNOON, true)
             val nightOn = prefs.getBoolean(KEY_SCHEDULE_NIGHT, true)
-
-            if (!morningOn && !afternoonOn && !nightOn) {
-                return true
-            }
 
             val morningStart = prefs.getInt(KEY_MORNING_START_MIN, 6 * 60)
             val morningEnd = prefs.getInt(KEY_MORNING_END_MIN, 8 * 60)
@@ -1385,6 +1387,11 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             if (morningOn && isNowInMinuteWindow(nowMin, morningStart, morningEnd)) return true
             if (afternoonOn && isNowInMinuteWindow(nowMin, afternoonStart, afternoonEnd)) return true
             if (nightOn && isNowInMinuteWindow(nowMin, nightStart, nightEnd)) return true
+
+            // If none of the 3 individual slots are enabled, fall back to Master Study Window
+            if (!morningOn && !afternoonOn && !nightOn) {
+                return isNowInMinuteWindow(nowMin, masterStartMin, masterEndMin)
+            }
 
             return false
         }
@@ -1456,12 +1463,15 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                     val until = (v as? Long) ?: 0L
                     if (until > now) {
                         val lockedPkg = k.removePrefix(KEY_ONE_WAY_APP_LOCK_PREFIX)
-                        if (lockedPkg.isNotBlank()) {
+                        if (lockedPkg.isNotBlank() && !isEssentialUnblockableBrowser(lockedPkg)) {
                             set.add(lockedPkg)
                         }
                     }
                 }
             }
+
+            // Never include Chrome in the blocked package set
+            set.removeAll { isEssentialUnblockableBrowser(it) }
 
             return set
         }
@@ -1502,6 +1512,7 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             packageName: String,
             blocked: Boolean
         ) {
+            if (isEssentialUnblockableBrowser(packageName)) return
             val prefs = context.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
             ensureV5BlockerStateMigrated(prefs)
             // Enforce One-Way Lock: never allow unblocking if locked by 7/15/30-day One-Way Lock!
@@ -1572,7 +1583,11 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             pkg: String
         ): Boolean {
             ensureV5BlockerStateMigrated(prefs)
-            if (pkg == "android" || pkg.startsWith("com.android.settings") || pkg.startsWith("com.android.systemui")) {
+            if (pkg == "android" ||
+                isEssentialUnblockableBrowser(pkg) ||
+                pkg.startsWith("com.android.settings") ||
+                pkg.startsWith("com.android.systemui")
+            ) {
                 return false
             }
             // If this specific package has an active per-app One-Way Lock timer, ALWAYS block it
@@ -2047,8 +2062,7 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                     "com.twitter.android" to "X (Twitter)",
                     "org.telegram.messenger" to "Telegram",
                     "com.discord" to "Discord",
-                    "com.brave.browser" to "Brave Browser",
-                    "com.android.chrome" to "Chrome Browser"
+                    "com.brave.browser" to "Brave Browser"
                 )
                 for ((pkg, title) in wellKnownApps) {
                     if (seenPackages.add(pkg)) {

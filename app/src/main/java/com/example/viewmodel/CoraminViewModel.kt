@@ -191,6 +191,13 @@ class CoraminViewModel(
         var nextManualSec = state.manualOverrideSecondsLeft
         var nextSessionElapsed = state.sessionElapsedSeconds
 
+        if (nextManualOverride == LockPhase.FREE_WINDOW_3M &&
+            !prefs.getBoolean(com.example.service.CoraminFocusAccessibilityService.KEY_IS_IN_FREE_BREAK_WINDOW, false)
+        ) {
+            nextManualOverride = LockPhase.HARD_LOCK_57M
+            nextManualSec = 57 * 60
+        }
+
         if (nextManualOverride != null && nextManualSec > 0) {
             nextManualSec -= 1
             if (nextManualSec <= 0) {

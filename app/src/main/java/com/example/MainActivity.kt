@@ -300,7 +300,10 @@ fun CoraminHardcoreOsApp(
 
                         NavigationBarItem(
                             selected = isSelected,
-                            onClick = { viewModel.selectTab(tab) },
+                            onClick = {
+                                SoundEngine.playAnimeTabSwitch()
+                                viewModel.selectTab(tab)
+                            },
                             icon = {
                                 Icon(
                                     imageVector = icon,
@@ -332,103 +335,120 @@ fun CoraminHardcoreOsApp(
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
-                when (uiState.selectedTab) {
-                    MainTab.PDF_READER -> {
-                        PdfReaderScreen(
-                            books = books,
-                            selectedBook = selectedBook,
-                            renderedBitmap = uiState.renderedPdfBitmap,
-                            isRendering = uiState.isRenderingPdf,
-                            is57mLockActive = uiState.is57mHardLockActive,
-                            todayActiveReadingSeconds = uiState.config.todayActiveReadingSeconds,
-                            microTasks = microTasks,
-                            onSelectBook = viewModel::selectBook,
-                            onImportPdfUri = viewModel::importLocalPdf,
-                            onPrevPage = { viewModel.navigatePdfPage(-1) },
-                            onNextPage = { viewModel.navigatePdfPage(1) },
-                            onJumpToPage = viewModel::jumpToPdfPage,
-                            onZoomIn = { viewModel.adjustPdfZoom(20) },
-                            onZoomOut = { viewModel.adjustPdfZoom(-20) },
-                            onToggleMicroTask = viewModel::toggleMicroTask,
-                            onAddMicroTask = viewModel::addMicroTask,
-                            onDeleteMicroTask = viewModel::deleteMicroTask
-                        )
-                    }
+                androidx.compose.animation.Crossfade(
+                    targetState = uiState.selectedTab,
+                    animationSpec = androidx.compose.animation.core.tween(durationMillis = 220),
+                    label = "AnimeTabTransition"
+                ) { activeTab ->
+                    when (activeTab) {
+                        MainTab.PDF_READER -> {
+                            PdfReaderScreen(
+                                books = books,
+                                selectedBook = selectedBook,
+                                renderedBitmap = uiState.renderedPdfBitmap,
+                                isRendering = uiState.isRenderingPdf,
+                                is57mLockActive = uiState.is57mHardLockActive,
+                                todayActiveReadingSeconds = uiState.config.todayActiveReadingSeconds,
+                                microTasks = microTasks,
+                                onSelectBook = viewModel::selectBook,
+                                onImportPdfUri = viewModel::importLocalPdf,
+                                onPrevPage = { viewModel.navigatePdfPage(-1) },
+                                onNextPage = { viewModel.navigatePdfPage(1) },
+                                onJumpToPage = viewModel::jumpToPdfPage,
+                                onZoomIn = { viewModel.adjustPdfZoom(20) },
+                                onZoomOut = { viewModel.adjustPdfZoom(-20) },
+                                onToggleMicroTask = viewModel::toggleMicroTask,
+                                onAddMicroTask = viewModel::addMicroTask,
+                                onDeleteMicroTask = viewModel::deleteMicroTask
+                            )
+                        }
 
-                    MainTab.HABIT_BUILDER -> {
-                        HabitBuilderScreen(
-                            habits = habits,
-                            todayReadingMinutes = (uiState.config.todayActiveReadingSeconds / 60L).toInt(),
-                            is57mLockActive = uiState.is57mHardLockActive,
-                            remainingCycleSeconds = uiState.phaseRemainingSeconds,
-                            onQuickStart57_3Timer = {
-                                viewModel.triggerImmediateAutoReLockSlam()
-                                viewModel.selectTab(MainTab.PDF_READER)
-                            },
-                            onCreateHabit = viewModel::createCustomHabit,
-                            onCheckInHabitToday = viewModel::checkInHabitToday,
-                            onToggleHabitDay = viewModel::toggleHabitDay,
-                            onSimulateMissedDayReset = viewModel::triggerBrutalHabitResetToDayZero,
-                            onDeleteHabit = viewModel::deleteHabit
-                        )
-                    }
+                        MainTab.HABIT_BUILDER -> {
+                            HabitBuilderScreen(
+                                habits = habits,
+                                todayReadingMinutes = (uiState.config.todayActiveReadingSeconds / 60L).toInt(),
+                                is57mLockActive = uiState.is57mHardLockActive,
+                                remainingCycleSeconds = uiState.phaseRemainingSeconds,
+                                onQuickStart57_3Timer = {
+                                    SoundEngine.playAnimeSealEngage()
+                                    viewModel.triggerImmediateAutoReLockSlam()
+                                    viewModel.selectTab(MainTab.PDF_READER)
+                                },
+                                onCreateHabit = viewModel::createCustomHabit,
+                                onCheckInHabitToday = viewModel::checkInHabitToday,
+                                onToggleHabitDay = viewModel::toggleHabitDay,
+                                onSimulateMissedDayReset = viewModel::triggerBrutalHabitResetToDayZero,
+                                onDeleteHabit = viewModel::deleteHabit
+                            )
+                        }
 
-                    MainTab.ANALYTICS -> {
-                        AnalyticsHabitMonitorScreen(
-                            weeklyTelemetry = weeklyTelemetry,
-                            habits = habits,
-                            todayActiveReadingSeconds = uiState.config.todayActiveReadingSeconds,
-                            is57mLockActive = uiState.is57mHardLockActive,
-                            remainingCycleSeconds = uiState.phaseRemainingSeconds,
-                            onQuickStart57_3Timer = {
-                                viewModel.triggerImmediateAutoReLockSlam()
-                                viewModel.selectTab(MainTab.PDF_READER)
-                            },
-                            onNavigateToBlocker = { viewModel.selectTab(MainTab.ROUTER_CONFIG) },
-                            isForegroundServiceRunning = serviceSnapshot.isServiceRunning,
-                            backgroundProtectedSeconds = serviceSnapshot.backgroundProtectedSeconds,
-                            isFocusAmbiencePlaying = isFocusAmbiencePlaying,
-                            onToggleForegroundService = toggleForegroundService,
-                            onToggleFocusAmbience = { SoundEngine.toggleFocusAmbience() },
-                            onLogCompleted57mBlock = viewModel::logCompleted57MinStudyBlock,
-                            onCalibrateDayTelemetry = viewModel::updateSelectedDayTelemetry,
-                            onCheckInHabitToday = viewModel::checkInHabitToday,
-                            onSimulateMissedDayReset = viewModel::triggerBrutalHabitResetToDayZero,
-                            onNavigateToHabitBuilder = { viewModel.selectTab(MainTab.HABIT_BUILDER) }
-                        )
-                    }
+                        MainTab.ANALYTICS -> {
+                            AnalyticsHabitMonitorScreen(
+                                weeklyTelemetry = weeklyTelemetry,
+                                habits = habits,
+                                todayActiveReadingSeconds = uiState.config.todayActiveReadingSeconds,
+                                is57mLockActive = uiState.is57mHardLockActive,
+                                remainingCycleSeconds = uiState.phaseRemainingSeconds,
+                                onQuickStart57_3Timer = {
+                                    SoundEngine.playAnimeSealEngage()
+                                    viewModel.triggerImmediateAutoReLockSlam()
+                                    viewModel.selectTab(MainTab.PDF_READER)
+                                },
+                                onNavigateToBlocker = {
+                                    SoundEngine.playAnimeTabSwitch()
+                                    viewModel.selectTab(MainTab.ROUTER_CONFIG)
+                                },
+                                isForegroundServiceRunning = serviceSnapshot.isServiceRunning,
+                                backgroundProtectedSeconds = serviceSnapshot.backgroundProtectedSeconds,
+                                isFocusAmbiencePlaying = isFocusAmbiencePlaying,
+                                onToggleForegroundService = toggleForegroundService,
+                                onToggleFocusAmbience = {
+                                    SoundEngine.playAnimeTap()
+                                    SoundEngine.toggleFocusAmbience()
+                                },
+                                onLogCompleted57mBlock = viewModel::logCompleted57MinStudyBlock,
+                                onCalibrateDayTelemetry = viewModel::updateSelectedDayTelemetry,
+                                onCheckInHabitToday = viewModel::checkInHabitToday,
+                                onSimulateMissedDayReset = viewModel::triggerBrutalHabitResetToDayZero,
+                                onNavigateToHabitBuilder = {
+                                    SoundEngine.playAnimeTabSwitch()
+                                    viewModel.selectTab(MainTab.HABIT_BUILDER)
+                                }
+                            )
+                        }
 
-                    MainTab.ACCOUNTABILITY_LOG -> {
-                        AccountabilityScreen(
-                            todayReadingSeconds = uiState.config.todayActiveReadingSeconds,
-                            todayPagesTurned = uiState.config.todayPagesTurned,
-                            completedHabitsAndTasksToday = completedHabitsToday + completedTasksToday,
-                            isNoZeroDayCleared = isNoZeroDayCleared,
-                            proofLogs = proofLogs,
-                            violations = violations,
-                            onCommitProofLog = viewModel::commitDailyProofLog,
-                            onSimulateTabViolation = {
-                                viewModel.onUserLeftTabDuringLock(
-                                    "Simulated Tab-Switch Breach during 57-Minute Hard Lock"
-                                )
-                            },
-                            onSimulateGuiltOverlay = viewModel::triggerTestGuiltOverlay
-                        )
-                    }
+                        MainTab.ACCOUNTABILITY_LOG -> {
+                            AccountabilityScreen(
+                                todayReadingSeconds = uiState.config.todayActiveReadingSeconds,
+                                todayPagesTurned = uiState.config.todayPagesTurned,
+                                completedHabitsAndTasksToday = completedHabitsToday + completedTasksToday,
+                                isNoZeroDayCleared = isNoZeroDayCleared,
+                                proofLogs = proofLogs,
+                                violations = violations,
+                                onCommitProofLog = viewModel::commitDailyProofLog,
+                                onSimulateTabViolation = {
+                                    viewModel.onUserLeftTabDuringLock(
+                                        "Simulated Tab-Switch Breach during 57-Minute Hard Lock"
+                                    )
+                                },
+                                onSimulateGuiltOverlay = viewModel::triggerTestGuiltOverlay
+                            )
+                        }
 
-                    MainTab.ROUTER_CONFIG -> {
-                        RouterConfigScreen(
-                            config = uiState.config,
-                            lockPhase = uiState.lockPhase,
-                            phaseRemainingSeconds = uiState.phaseRemainingSeconds,
-                            sessionElapsedSeconds = uiState.sessionElapsedSeconds,
-                            onSelectCycleMode = viewModel::setCycleMode,
-                            onUpdateCycleParameters = viewModel::updateCycleEngineParameters,
-                            onResetContinuousSession = viewModel::resetContinuousSession,
-                            onTrigger3MinFreeBreakNow = { viewModel.triggerTest3MinFreeWindow(180) },
-                            onSlam57mLockNow = viewModel::triggerImmediateAutoReLockSlam,
-                            onSaveConfig = viewModel::updateRouterAndStudySettings
-                        )
+                        MainTab.ROUTER_CONFIG -> {
+                            RouterConfigScreen(
+                                config = uiState.config,
+                                lockPhase = uiState.lockPhase,
+                                phaseRemainingSeconds = uiState.phaseRemainingSeconds,
+                                sessionElapsedSeconds = uiState.sessionElapsedSeconds,
+                                onSelectCycleMode = viewModel::setCycleMode,
+                                onUpdateCycleParameters = viewModel::updateCycleEngineParameters,
+                                onResetContinuousSession = viewModel::resetContinuousSession,
+                                onTrigger3MinFreeBreakNow = { viewModel.triggerTest3MinFreeWindow(180) },
+                                onSlam57mLockNow = viewModel::triggerImmediateAutoReLockSlam,
+                                onSaveConfig = viewModel::updateRouterAndStudySettings
+                            )
+                        }
                     }
                 }
 
