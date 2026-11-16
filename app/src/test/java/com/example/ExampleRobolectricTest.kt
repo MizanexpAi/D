@@ -389,5 +389,78 @@ class ExampleRobolectricTest {
             .commit()
         assertTrue(CoraminFocusAccessibilityService.isFocusLockOrScheduleActive(prefs, context))
     }
+
+    @Test
+    fun `morning slot activates automatically even when master study window is set to night hours`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+
+        val now = java.time.LocalTime.now()
+        val nowMin = now.hour * 60 + now.minute
+        val slotStart = (nowMin - 15 + 1440) % 1440
+        val slotEnd = (nowMin + 45) % 1440
+        val futureMasterStartHour = (now.hour + 5) % 24
+        val futureMasterEndHour = (now.hour + 7) % 24
+
+        // Reproduces user screenshot: Master Window is later (e.g. 20:00-23:59), but Morning Deep Study is active right now
+        prefs.edit()
+            .putBoolean(CoraminFocusAccessibilityService.KEY_HOME_WIFI_ONLY_MODE, false)
+            .putBoolean(CoraminFocusAccessibilityService.KEY_ALWAYS_ENFORCE_BLOCKER, false)
+            .putInt("study_start_hour", futureMasterStartHour)
+            .putInt("study_start_min", 0)
+            .putInt("study_end_hour", futureMasterEndHour)
+            .putInt("study_end_min", 59)
+            .putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_MORNING, true)
+            .putInt(CoraminFocusAccessibilityService.KEY_MORNING_START_MIN, slotStart)
+            .putInt(CoraminFocusAccessibilityService.KEY_MORNING_END_MIN, slotEnd)
+            .putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_AFTERNOON, false)
+            .putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_NIGHT, false)
+            .commit()
+
+        assertTrue(CoraminFocusAccessibilityService.isFocusLockOrScheduleActive(prefs, context))
+
+        // User can also freely switch between Study Time Mode (false) and 24/7 All Time Mode (true)
+        prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_ALWAYS_ENFORCE_BLOCKER, true).commit()
+        assertTrue(CoraminFocusAccessibilityService.isFocusLockOrScheduleActive(prefs, context))
+    }
+
+    @Test
+    fun `chrome is never blocked and dark-light theme controller persists state`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+
+        // Attempting to block or one-way lock Chrome must always be ignored
+        CoraminFocusAccessibilityService.setPackageBlocked(context, "com.android.chrome", true)
+        CoraminFocusAccessibilityService.lockSinglePackageForDays(context, "com.android.chrome", 30)
+        assertFalse(CoraminFocusAccessibilityService.shouldBlockPackageCompletely(prefs, "com.android.chrome"))
+        assertFalse(CoraminFocusAccessibilityService.isPackageOneWayLocked(prefs, "com.android.chrome"))
+
+        // Theme controller defaults to Dark Mode (isLightMode = false) and toggles cleanly
+        com.example.ui.theme.AppThemeController.init(context)
+        assertFalse(com.example.ui.theme.AppThemeController.isLightMode)
+        com.example.ui.theme.AppThemeController.toggleTheme(context)
+        assertTrue(com.example.ui.theme.AppThemeController.isLightMode)
+        com.example.ui.theme.AppThemeController.toggleTheme(context)
+        assertFalse(com.example.ui.theme.AppThemeController.isLightMode)
+
+        // Habit Lock (Simple Lock + Multi-Day Lock) & Cleanup verification
+        val testHabitId = 999L
+        assertFalse(com.example.audio.VoiceReminderEngine.isHabitLocked(context, testHabitId))
+        assertTrue(com.example.audio.VoiceReminderEngine.toggleHabitSimpleLock(context, testHabitId))
+        assertTrue(com.example.audio.VoiceReminderEngine.isHabitLocked(context, testHabitId))
+        assertFalse(com.example.audio.VoiceReminderEngine.toggleHabitSimpleLock(context, testHabitId))
+        assertFalse(com.example.audio.VoiceReminderEngine.isHabitLocked(context, testHabitId))
+
+        com.example.audio.VoiceReminderEngine.lockHabitForDays(context, testHabitId, 20)
+        assertTrue(com.example.audio.VoiceReminderEngine.isHabitTimerLocked(context, testHabitId))
+        assertTrue(com.example.audio.VoiceReminderEngine.isHabitLocked(context, testHabitId))
+        assertTrue(com.example.audio.VoiceReminderEngine.getHabitLockRemainingLabel(context, testHabitId).contains("🔒"))
+
+        com.example.audio.VoiceReminderEngine.cleanupDeletedHabitPrefs(context, testHabitId)
+        assertFalse(com.example.audio.VoiceReminderEngine.isHabitLocked(context, testHabitId))
+    }
 }
+
 

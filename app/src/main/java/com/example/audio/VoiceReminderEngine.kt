@@ -327,7 +327,7 @@ object VoiceReminderEngine {
         }
     }
 
-    private fun cancelAlarmForHabit(context: Context, habitId: Long) {
+    fun cancelAlarmForHabit(context: Context, habitId: Long) {
         try {
             val appCtx = context.applicationContext
             val am = appCtx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
@@ -344,6 +344,83 @@ object VoiceReminderEngine {
             am.cancel(pendingIntent)
         } catch (_: Throwable) {
         }
+    }
+
+    fun isHabitTimerLocked(context: Context, habitId: Long): Boolean {
+        val prefs = context.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
+        val untilMs = prefs.getLong("habit_lock_until_ms_$habitId", 0L)
+        if (untilMs <= 0L) return false
+        val now = System.currentTimeMillis()
+        if (now >= untilMs) {
+            prefs.edit()
+                .remove("habit_lock_until_ms_$habitId")
+                .putBoolean("habit_simple_locked_$habitId", false)
+                .apply()
+            return false
+        }
+        return true
+    }
+
+    fun isHabitLocked(context: Context, habitId: Long): Boolean {
+        if (isHabitTimerLocked(context, habitId)) return true
+        val prefs = context.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
+        return prefs.getBoolean("habit_simple_locked_$habitId", false)
+    }
+
+    fun getHabitLockRemainingLabel(context: Context, habitId: Long): String {
+        val prefs = context.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
+        val untilMs = prefs.getLong("habit_lock_until_ms_$habitId", 0L)
+        val now = System.currentTimeMillis()
+        if (untilMs > now) {
+            val remMs = untilMs - now
+            val totalHours = remMs / (1000L * 60L * 60L)
+            val days = totalHours / 24L
+            val hours = totalHours % 24L
+            return if (days > 0L) "🔒 ${days}d ${hours}h" else "🔒 ${hours}h"
+        }
+        return if (prefs.getBoolean("habit_simple_locked_$habitId", false)) {
+            "🔒 Locked"
+        } else {
+            ""
+        }
+    }
+
+    fun toggleHabitSimpleLock(context: Context, habitId: Long): Boolean {
+        if (isHabitTimerLocked(context, habitId)) {
+            return true
+        }
+        val prefs = context.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
+        val next = !prefs.getBoolean("habit_simple_locked_$habitId", false)
+        prefs.edit().putBoolean("habit_simple_locked_$habitId", next).commit()
+        return next
+    }
+
+    fun lockHabitForDays(context: Context, habitId: Long, days: Int) {
+        val safeDays = days.coerceIn(1, 365)
+        val prefs = context.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
+        val requestedUntil = System.currentTimeMillis() + (safeDays.toLong() * 24L * 60L * 60L * 1000L)
+        val existingUntil = prefs.getLong("habit_lock_until_ms_$habitId", 0L)
+        prefs.edit()
+            .putBoolean("habit_simple_locked_$habitId", true)
+            .putLong("habit_lock_until_ms_$habitId", maxOf(existingUntil, requestedUntil))
+            .commit()
+    }
+
+    fun cleanupDeletedHabitPrefs(context: Context, habitId: Long) {
+        cancelAlarmForHabit(context, habitId)
+        val prefs = context.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
+        val editor = prefs.edit()
+            .remove("habit_voice_enabled_$habitId")
+            .remove("habit_voice_hour_$habitId")
+            .remove("habit_voice_min_$habitId")
+            .remove("habit_simple_locked_$habitId")
+            .remove("habit_lock_until_ms_$habitId")
+        for (key in prefs.all.keys.toList()) {
+            if (key.startsWith("habit_voice_last_fired_${habitId}_")) {
+                editor.remove(key)
+            }
+        }
+        editor.commit()
     }
 
     fun syncAllHabitAlarms(context: Context, habits: List<HabitEntity>) {

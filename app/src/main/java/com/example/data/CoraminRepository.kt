@@ -186,61 +186,64 @@ class CoraminRepository(
             }
         }
 
-        if (dao.countHabits() == 0) {
-            dao.insertHabit(
-                HabitEntity(
-                    title = "Read Study PDF / Textbook",
-                    category = "Study",
-                    currentStreakDay = 0,
-                    bestStreakDay = 0,
-                    brutalResetCount = 0,
-                    lastCompletedEpochDay = -1L,
-                    completedDaysCsv = "",
-                    phasesEncoded = HabitEntity.encodePhases(
-                        listOf(
-                            HabitPhaseSpec(1, 5, "Foundation", "Read 15 pages during 57m focus"),
-                            HabitPhaseSpec(6, 14, "Intensity", "Read 30 pages + solve chapter exercises"),
-                            HabitPhaseSpec(15, 20, "Mastery", "Complete 2× 57m reading blocks")
+        if (!prefs.getBoolean("default_habits_seeded_once", false)) {
+            prefs.edit().putBoolean("default_habits_seeded_once", true).apply()
+            if (dao.countHabits() == 0) {
+                dao.insertHabit(
+                    HabitEntity(
+                        title = "Read Study PDF / Textbook",
+                        category = "Study",
+                        currentStreakDay = 0,
+                        bestStreakDay = 0,
+                        brutalResetCount = 0,
+                        lastCompletedEpochDay = -1L,
+                        completedDaysCsv = "",
+                        phasesEncoded = HabitEntity.encodePhases(
+                            listOf(
+                                HabitPhaseSpec(1, 5, "Foundation", "Read 15 pages during 57m focus"),
+                                HabitPhaseSpec(6, 14, "Intensity", "Read 30 pages + solve chapter exercises"),
+                                HabitPhaseSpec(15, 20, "Mastery", "Complete 2× 57m reading blocks")
+                            )
                         )
                     )
                 )
-            )
-            dao.insertHabit(
-                HabitEntity(
-                    title = "No YouTube Shorts & Reels",
-                    category = "Digital Detox",
-                    currentStreakDay = 0,
-                    bestStreakDay = 0,
-                    brutalResetCount = 0,
-                    lastCompletedEpochDay = -1L,
-                    completedDaysCsv = "",
-                    phasesEncoded = HabitEntity.encodePhases(
-                        listOf(
-                            HabitPhaseSpec(1, 5, "Foundation", "Keep Shorts & Reels blocked during study"),
-                            HabitPhaseSpec(6, 14, "Intensity", "Use 3m break only for water & rest"),
-                            HabitPhaseSpec(15, 20, "Mastery", "Zero social media feeds all day")
+                dao.insertHabit(
+                    HabitEntity(
+                        title = "No YouTube Shorts & Reels",
+                        category = "Digital Detox",
+                        currentStreakDay = 0,
+                        bestStreakDay = 0,
+                        brutalResetCount = 0,
+                        lastCompletedEpochDay = -1L,
+                        completedDaysCsv = "",
+                        phasesEncoded = HabitEntity.encodePhases(
+                            listOf(
+                                HabitPhaseSpec(1, 5, "Foundation", "Keep Shorts & Reels blocked during study"),
+                                HabitPhaseSpec(6, 14, "Intensity", "Use 3m break only for water & rest"),
+                                HabitPhaseSpec(15, 20, "Mastery", "Zero social media feeds all day")
+                            )
                         )
                     )
                 )
-            )
-            dao.insertHabit(
-                HabitEntity(
-                    title = "Practice Problem Solving",
-                    category = "Exam Prep",
-                    currentStreakDay = 0,
-                    bestStreakDay = 0,
-                    brutalResetCount = 0,
-                    lastCompletedEpochDay = -1L,
-                    completedDaysCsv = "",
-                    phasesEncoded = HabitEntity.encodePhases(
-                        listOf(
-                            HabitPhaseSpec(1, 5, "Foundation", "Solve 15 concept problems"),
-                            HabitPhaseSpec(6, 14, "Intensity", "Solve 25 timed exam questions"),
-                            HabitPhaseSpec(15, 20, "Mastery", "Full timed model test")
+                dao.insertHabit(
+                    HabitEntity(
+                        title = "Practice Problem Solving",
+                        category = "Exam Prep",
+                        currentStreakDay = 0,
+                        bestStreakDay = 0,
+                        brutalResetCount = 0,
+                        lastCompletedEpochDay = -1L,
+                        completedDaysCsv = "",
+                        phasesEncoded = HabitEntity.encodePhases(
+                            listOf(
+                                HabitPhaseSpec(1, 5, "Foundation", "Solve 15 concept problems"),
+                                HabitPhaseSpec(6, 14, "Intensity", "Solve 25 timed exam questions"),
+                                HabitPhaseSpec(15, 20, "Mastery", "Full timed model test")
+                            )
                         )
                     )
                 )
-            )
+            }
         }
 
         if (dao.countTelemetryDays() == 0) {

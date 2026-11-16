@@ -693,6 +693,15 @@ class CoraminViewModel(
     }
 
     fun triggerBrutalHabitResetToDayZero(habit: HabitEntity) {
+        if (com.example.audio.VoiceReminderEngine.isHabitLocked(appContext, habit.id)) {
+            val rem = com.example.audio.VoiceReminderEngine.getHabitLockRemainingLabel(appContext, habit.id)
+            android.widget.Toast.makeText(
+                appContext,
+                "🔒 এই হ্যাবিটটি লক করা আছে ($rem)! রিসেট করতে আগে আনলক করুন।",
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
         SoundEngine.playLockSlamAlert()
         viewModelScope.launch {
             val resetHabit = habit.copy(
@@ -713,7 +722,17 @@ class CoraminViewModel(
     }
 
     fun deleteHabit(habitId: Long) {
+        if (com.example.audio.VoiceReminderEngine.isHabitLocked(appContext, habitId)) {
+            val rem = com.example.audio.VoiceReminderEngine.getHabitLockRemainingLabel(appContext, habitId)
+            android.widget.Toast.makeText(
+                appContext,
+                "🔒 এই হ্যাবিটটি লক করা আছে ($rem)! ডিলিট করতে আগে আনলক করুন।",
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
         viewModelScope.launch {
+            com.example.audio.VoiceReminderEngine.cleanupDeletedHabitPrefs(appContext, habitId)
             repository.deleteHabit(habitId)
         }
     }

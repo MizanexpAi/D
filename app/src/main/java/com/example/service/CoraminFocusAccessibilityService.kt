@@ -166,7 +166,12 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                     addAction(Intent.ACTION_SCREEN_ON)
                     addAction(Intent.ACTION_USER_PRESENT)
                 }
-                registerReceiver(scheduleTimeTickReceiver, filter)
+                androidx.core.content.ContextCompat.registerReceiver(
+                    this,
+                    scheduleTimeTickReceiver,
+                    filter,
+                    androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+                )
                 isTimeTickReceiverRegistered = true
             }
         }
@@ -1021,9 +1026,9 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             if (allowedUntil > 0L && System.currentTimeMillis() < allowedUntil) {
                 return false
             }
-            // 2. Block uninstall/tamper ONLY while an active Lock Period (Multi-Day Lock OR Active Study Schedule Window) is running.
-            // Once the scheduled Study Time (e.g. 12:00) has finished and no Multi-Day Lock is active, automatically unlock!
-            return isAnyLockPeriodActive(prefs, context)
+            // 2. Block uninstall/tamper while any active Lock Period is running OR while Anti-Uninstall Shield is enabled
+            return isAnyLockPeriodActive(prefs, context) ||
+                prefs.getBoolean(KEY_ANTI_UNINSTALL_SHIELD, false)
         }
 
         /**
@@ -1149,19 +1154,23 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 return lastWifiAtHomeCached
             }
             val result = try {
-                val (isWifiConnected, _) = queryRawWifiConnectionAndGateway(context)
+                val (isWifiConnected, detectedGw) = queryRawWifiConnectionAndGateway(context)
                 if (!isWifiConnected) {
                     false
                 } else {
                     // Check Wi-Fi Name (SSID) only if Android provides a non-blank SSID AND user saved a custom SSID.
                     // When Android 10+ masks SSID as "<unknown ssid>" (liveSsid == ""), treat any active Wi-Fi connection as Home Wi-Fi!
                     val savedHomeSsid = prefs.getString(KEY_SAVED_HOME_WIFI_SSID, "")?.trim().orEmpty()
+                    val savedGatewayIp = prefs.getString(KEY_SAVED_HOME_GATEWAY_IP, "")?.trim().orEmpty()
                     val isPlaceholderSsid = savedHomeSsid.isBlank() ||
                         savedHomeSsid.equals("Home_WiFi", ignoreCase = true) ||
-                        savedHomeSsid.equals("Home Wi-Fi", ignoreCase = true)
+                        savedHomeSsid.equals("Home Wi-Fi", ignoreCase = true) ||
+                        savedHomeSsid.equals("Home_Study_WiFi_5G", ignoreCase = true) ||
+                        savedHomeSsid.equals("CORAMIN_BUNKER_5G", ignoreCase = true)
                     val liveSsid = getLiveConnectedWifiSsid(context)
                     if (!isPlaceholderSsid && liveSsid.isNotBlank()) {
-                        liveSsid.equals(savedHomeSsid, ignoreCase = true)
+                        liveSsid.equals(savedHomeSsid, ignoreCase = true) ||
+                            (savedGatewayIp.isNotBlank() && detectedGw.isNotBlank() && detectedGw == savedGatewayIp)
                     } else {
                         true
                     }
@@ -1409,7 +1418,7 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                             .apply()
                     }
                 } else if (prefs.getBoolean(KEY_IS_IN_FREE_BREAK_WINDOW, false)) {
-                    return false
+                    prefs.edit().putBoolean(KEY_IS_IN_FREE_BREAK_WINDOW, false).apply()
                 }
             }
 
@@ -1443,8 +1452,11 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
 
             val masterStartMin = prefs.getInt("study_start_hour", 6) * 60 + prefs.getInt("study_start_min", 0)
             val masterEndMin = prefs.getInt("study_end_hour", 23) * 60 + prefs.getInt("study_end_min", 59)
+            val isDefaultFullDayMaster = (masterStartMin == 0 && masterEndMin >= 23 * 60 + 59) ||
+                (masterStartMin == 6 * 60 && masterEndMin >= 23 * 60 + 59)
 
             if (prefs.getBoolean(KEY_USE_MASTER_STUDY_WINDOW, false) &&
+                (!isDefaultFullDayMaster || (!morningOn && !afternoonOn && !nightOn)) &&
                 isNowInMinuteWindow(nowMin, masterStartMin, masterEndMin)
             ) {
                 return true
@@ -1461,7 +1473,13 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         fun notifyScheduleUpdatedNow(context: Context) {
             runCatching {
                 lastWifiCheckTimestampMs = 0L
+                val prefs = context.applicationContext.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
+                prefs.edit()
+                    .putBoolean(KEY_IS_IN_FREE_BREAK_WINDOW, false)
+                    .putLong(KEY_FREE_BREAK_UNTIL_EPOCH_MS, 0L)
+                    .commit()
                 CoraminDeviceAdminReceiver.syncOsLevelProtection(context.applicationContext)
+                checkAndInterceptForegroundApp(context.applicationContext)
                 activeServiceInstance?.let { service ->
                     service.runLiveAccessibilityWatchdog()
                     service.triggerEventDrivenWatchdogBurst(6)
@@ -1978,8 +1996,9 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 card.addView(timerBox)
                 card.addView(bodyView)
 
-                if (videoCfg.enabled && videoCfg.hasCustomVideoFile && !videoCfg.localFilePath.isNullOrBlank()) {
-                    val videoFile = File(videoCfg.localFilePath)
+                val localPath = videoCfg.localFilePath
+                if (videoCfg.enabled && videoCfg.hasCustomVideoFile && !localPath.isNullOrBlank()) {
+                    val videoFile = File(localPath)
                     if (videoFile.exists()) {
                         val videoView = VideoView(appContext).apply {
                             layoutParams = LinearLayout.LayoutParams(
@@ -2540,13 +2559,17 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 }
             }
 
-            // Fallback / supplement via WifiManager (works even when VPN is active or activeNetwork is restricted in background)
+            // Fallback / supplement via WifiManager (works even when VPN is active or networkId is -1 without location permission)
             runCatching {
                 val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
                 if (wm != null && wm.isWifiEnabled) {
                     val dhcpGw = intToIpv4String(wm.dhcpInfo?.gateway ?: 0)
                     val info = wm.connectionInfo
-                    val hasValidWifiConn = (info != null && info.networkId != -1) || dhcpGw.isNotBlank()
+                    val hasValidWifiConn = (info != null && (
+                        info.networkId != -1 ||
+                            info.ipAddress != 0 ||
+                            info.supplicantState == android.net.wifi.SupplicantState.COMPLETED
+                        )) || dhcpGw.isNotBlank()
                     if (hasValidWifiConn) {
                         isWifi = true
                         if (gatewayIp.isBlank() && dhcpGw.isNotBlank() && dhcpGw != "0.0.0.0") {

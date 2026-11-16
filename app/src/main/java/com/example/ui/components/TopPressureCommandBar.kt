@@ -23,8 +23,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MoreHoriz
@@ -63,6 +65,8 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.CycleMode
 import com.example.data.LockPhase
+import androidx.compose.ui.platform.LocalContext
+import com.example.ui.theme.AppThemeController
 import com.example.ui.theme.BorderHairline
 import com.example.ui.theme.BunkerSurface
 import com.example.ui.theme.ElevatedBunker
@@ -100,6 +104,7 @@ fun TopPressureCommandBar(
     onTestTabSwitchSiren: () -> Unit,
     onTestGuiltOverlay: () -> Unit
 ) {
+    val context = LocalContext.current
     var showEditFocusDialog by remember { mutableStateOf(false) }
     var showCycleEngineDialog by remember { mutableStateOf(false) }
     var showDeepFocusDialog by remember { mutableStateOf(false) }
@@ -295,10 +300,30 @@ fun TopPressureCommandBar(
                 IconButton(
                     onClick = {
                         com.example.audio.SoundEngine.playAnimeTap()
+                        AppThemeController.toggleTheme(context)
+                    },
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(ElevatedBunker)
+                        .border(1.dp, BorderHairline, CircleShape)
+                        .testTag("btn_toggle_dark_light_theme")
+                ) {
+                    Icon(
+                        imageVector = if (AppThemeController.isLightMode) Icons.Default.DarkMode else Icons.Default.LightMode,
+                        contentDescription = if (AppThemeController.isLightMode) "Switch to Dark Theme" else "Switch to Light Theme",
+                        tint = WarningAmber,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+
+                IconButton(
+                    onClick = {
+                        com.example.audio.SoundEngine.playAnimeTap()
                         showQuickLabDrawer = !showQuickLabDrawer
                     },
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(34.dp)
                         .clip(CircleShape)
                         .background(if (showQuickLabDrawer) FreeCyan.copy(alpha = 0.2f) else ElevatedBunker)
                         .border(
@@ -366,6 +391,14 @@ fun TopPressureCommandBar(
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        SoftActionPill(
+                            text = if (AppThemeController.isLightMode) "☀️ Theme: Light" else "🌙 Theme: Dark",
+                            accentColor = WarningAmber,
+                            tag = "chip_toggle_theme"
+                        ) {
+                            com.example.audio.SoundEngine.playAnimeTap()
+                            AppThemeController.toggleTheme(context)
+                        }
                         SoftActionPill("Timer Settings", FreeCyan, "chip_open_cycle_engine_modal") {
                             showCycleEngineDialog = true
                         }

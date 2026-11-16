@@ -108,7 +108,9 @@ fun HabitBuilderScreen(
     var expandedHabitId by remember { mutableStateOf<Long?>(null) }
     var inspectedDayByHabit by remember { mutableStateOf<Map<Long, Int>>(emptyMap()) }
     var voiceScheduleRefreshTick by remember { mutableIntStateOf(0) }
+    var habitLockRefreshTick by remember { mutableIntStateOf(0) }
     var editingVoiceHabit by remember { mutableStateOf<HabitEntity?>(null) }
+    var lockingHabit by remember { mutableStateOf<HabitEntity?>(null) }
 
     val todayDate = LocalDate.now()
     val todayEpoch = todayDate.toEpochDay()
@@ -312,15 +314,18 @@ fun HabitBuilderScreen(
                     habits = habits,
                     todayDate = todayDate,
                     todayEpoch = todayEpoch,
+                    habitLockRefreshTick = habitLockRefreshTick,
                     onToggleToday = { habit -> onCheckInHabitToday(habit) },
                     onTogglePastDayOffset = { habit, offsetDays ->
                         val targetDay = (habit.currentStreakDay - offsetDays + 1).coerceIn(1, 20)
                         onToggleHabitDay(habit, targetDay)
-                    }
+                    },
+                    onOpenLockHabit = { habit -> lockingHabit = habit },
+                    onDeleteHabit = { habit -> onDeleteHabit(habit.id) }
                 )
             }
         } else {
-            // HabitKit Pro Clean Cards (Minimalist Header + `i` Button + 2x10 Tile Grid + Voice Pill)
+            // HabitKit Pro Clean Cards (Minimalist Header + `i` Button + 2x10 Tile Grid + Voice/Lock/Delete Pills)
             items(habits, key = { it.id }) { habit ->
                 val isCompletedToday = habit.lastCompletedEpochDay == todayEpoch
                 val phases = habit.parsedPhases()
@@ -334,6 +339,12 @@ fun HabitBuilderScreen(
                 val isExpanded = expandedHabitId == habit.id
                 val voiceSchedule = remember(habit.id, voiceScheduleRefreshTick) {
                     com.example.audio.VoiceReminderEngine.getHabitSchedule(context, habit.id)
+                }
+                val isHabitLocked = remember(habit.id, habitLockRefreshTick) {
+                    com.example.audio.VoiceReminderEngine.isHabitLocked(context, habit.id)
+                }
+                val habitLockLabel = remember(habit.id, habitLockRefreshTick) {
+                    com.example.audio.VoiceReminderEngine.getHabitLockRemainingLabel(context, habit.id)
                 }
 
                 Surface(
@@ -553,6 +564,63 @@ fun HabitBuilderScreen(
                                             color = FreeGreen,
                                             fontWeight = FontWeight.ExtraBold,
                                             fontSize = 9.sp
+                                        )
+                                    }
+                                }
+
+                                // Habit Lock Pill (Protects default & custom habits from deletion/reset)
+                                Surface(
+                                    color = if (isHabitLocked) WarningAmber.copy(alpha = 0.18f) else ElevatedBunker,
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .border(
+                                            1.dp,
+                                            if (isHabitLocked) WarningAmber.copy(alpha = 0.65f) else BorderHairline,
+                                            RoundedCornerShape(50)
+                                        )
+                                        .clickable {
+                                            com.example.audio.SoundEngine.playAnimeTap()
+                                            lockingHabit = habit
+                                        }
+                                        .testTag("btn_lock_habit_${habit.id}")
+                                ) {
+                                    Text(
+                                        text = if (isHabitLocked) habitLockLabel.ifBlank { "🔒 Locked" } else "🔓 Lock",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isHabitLocked) WarningAmber else SteelSlate,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 9.5.sp,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+
+                                // Direct Delete Pill for Default & Custom Habits (Blocked when Locked)
+                                Surface(
+                                    color = ElevatedBunker,
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .border(
+                                            1.dp,
+                                            if (isHabitLocked) BorderHairline.copy(alpha = 0.4f) else LockdownRedBright.copy(alpha = 0.45f),
+                                            RoundedCornerShape(50)
+                                        )
+                                        .clickable {
+                                            com.example.audio.SoundEngine.playAnimeTap()
+                                            onDeleteHabit(habit.id)
+                                        }
+                                        .testTag("btn_delete_habit_${habit.id}")
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.DeleteOutline,
+                                            contentDescription = "Delete Habit",
+                                            tint = if (isHabitLocked) SteelSlate.copy(alpha = 0.45f) else LockdownRedBright,
+                                            modifier = Modifier.size(12.dp)
                                         )
                                     }
                                 }
@@ -893,6 +961,188 @@ fun HabitBuilderScreen(
         )
     }
 
+    // Habit Lock & Commitment Timer Modal (Simple Lock/Unlock + 7/15/20/30-Day Lock + Delete Option)
+    lockingHabit?.let { habit ->
+        val isTimerLocked = remember(habit.id, habitLockRefreshTick) {
+            com.example.audio.VoiceReminderEngine.isHabitTimerLocked(context, habit.id)
+        }
+        val isCurrentlyLocked = remember(habit.id, habitLockRefreshTick) {
+            com.example.audio.VoiceReminderEngine.isHabitLocked(context, habit.id)
+        }
+        val remLabel = remember(habit.id, habitLockRefreshTick) {
+            com.example.audio.VoiceReminderEngine.getHabitLockRemainingLabel(context, habit.id)
+        }
+
+        AlertDialog(
+            onDismissRequest = { lockingHabit = null },
+            containerColor = BunkerSurface,
+            shape = RoundedCornerShape(22.dp),
+            title = {
+                Text(
+                    text = "🔒 Habit Lock & Delete Control",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = TerminalWhite,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "\"${habit.title}\" লক করে রাখলে ভুলবশত ডিলিট বা রিসেট হবে না। চাইলে ১-ট্যাপে সাধারণ লক/আনলক করতে পারেন অথবা ৭/১৫/২০/৩০ দিনের টাইমার লক দিতে পারেন।",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SteelSlate
+                    )
+
+                    Surface(
+                        color = ObsidianBlack.copy(alpha = 0.7f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(
+                                1.dp,
+                                if (isCurrentlyLocked) WarningAmber.copy(alpha = 0.6f) else BorderHairline,
+                                RoundedCornerShape(12.dp)
+                            )
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (isCurrentlyLocked) "Status: $remLabel" else "Status: 🔓 Unlocked",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (isCurrentlyLocked) WarningAmber else FreeGreen,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = if (isTimerLocked) "Timer Lock active until countdown ends" else "Tap button to Lock / Unlock anytime",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = SteelSlate
+                                )
+                            }
+                            Button(
+                                onClick = {
+                                    if (isTimerLocked) {
+                                        android.widget.Toast.makeText(
+                                            context,
+                                            "🔒 টাইমার লক চালু আছে ($remLabel)! মেয়াদ শেষ হওয়ার আগে আনলক করা যাবে না।",
+                                            android.widget.Toast.LENGTH_SHORT
+                                        ).show()
+                                    } else {
+                                        val nowLocked = com.example.audio.VoiceReminderEngine.toggleHabitSimpleLock(context, habit.id)
+                                        habitLockRefreshTick++
+                                        android.widget.Toast.makeText(
+                                            context,
+                                            if (nowLocked) "🔒 হ্যাবিট লক করা হয়েছে!" else "🔓 হ্যাবিট আনলক করা হয়েছে!",
+                                            android.widget.Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (isCurrentlyLocked) ElevatedBunker else FreeGreen,
+                                    contentColor = if (isCurrentlyLocked) WarningAmber else ObsidianBlack
+                                ),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text(
+                                    text = if (isCurrentlyLocked) "Unlock" else "Lock Now",
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = "Commitment Timer Lock (Cannot delete until timer ends):",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = FreeCyan,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(7, 15, 20, 30).forEach { days ->
+                            Surface(
+                                color = WarningAmber.copy(alpha = 0.16f),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .border(1.dp, WarningAmber.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        com.example.audio.SoundEngine.playAnimeSealEngage()
+                                        com.example.audio.VoiceReminderEngine.lockHabitForDays(context, habit.id, days)
+                                        habitLockRefreshTick++
+                                        android.widget.Toast.makeText(
+                                            context,
+                                            "🔒 \"${habit.title}\" $days দিনের জন্য লক করা হয়েছে!",
+                                            android.widget.Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(vertical = 8.dp)
+                                ) {
+                                    Text(
+                                        text = "${days}D Lock",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = WarningAmber,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 10.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Button(
+                        onClick = {
+                            if (com.example.audio.VoiceReminderEngine.isHabitLocked(context, habit.id)) {
+                                android.widget.Toast.makeText(
+                                    context,
+                                    "🔒 হ্যাবিটটি লক করা আছে! ডিলিট করতে আগে আনলক করুন।",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            } else {
+                                onDeleteHabit(habit.id)
+                                lockingHabit = null
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isCurrentlyLocked) ElevatedBunker else LockdownRedBright.copy(alpha = 0.2f),
+                            contentColor = if (isCurrentlyLocked) SteelSlate else LockdownRedBright
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.DeleteOutline,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isCurrentlyLocked) "Locked (Unlock to Delete)" else "Delete This Habit Permanently",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { lockingHabit = null }) {
+                    Text("Done", color = FreeCyan, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+
     if (showCreateHabitDialog) {
         val defaultReminderTime = remember { java.time.LocalTime.now().plusMinutes(2) }
         val initH24 = defaultReminderTime.hour
@@ -1198,9 +1448,13 @@ private fun LoopStyleFiveDayCheckMatrixCard(
     habits: List<HabitEntity>,
     todayDate: LocalDate,
     todayEpoch: Long,
+    habitLockRefreshTick: Int = 0,
     onToggleToday: (HabitEntity) -> Unit,
-    onTogglePastDayOffset: (HabitEntity, Int) -> Unit
+    onTogglePastDayOffset: (HabitEntity, Int) -> Unit,
+    onOpenLockHabit: (HabitEntity) -> Unit = {},
+    onDeleteHabit: (HabitEntity) -> Unit = {}
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val last5Dates = remember(todayDate) {
         (0..4).map { offset -> todayDate.minusDays(offset.toLong()) }
     }
@@ -1230,6 +1484,9 @@ private fun LoopStyleFiveDayCheckMatrixCard(
                 val streak = habit.currentStreakDay
                 val completedSet = habit.completedDaySet()
                 val pct = ((streak / 20f) * 100f).roundToInt().coerceIn(0, 100)
+                val isLocked = remember(habit.id, habitLockRefreshTick) {
+                    com.example.audio.VoiceReminderEngine.isHabitLocked(context, habit.id)
+                }
 
                 Surface(
                     color = ObsidianBlack.copy(alpha = 0.55f),
@@ -1270,14 +1527,48 @@ private fun LoopStyleFiveDayCheckMatrixCard(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Text(
-                                text = "${habit.currentStreakDay}/20d ($pct%)",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isDoneToday) FreeGreen else FreeCyan,
-                                fontWeight = FontWeight.Bold,
-                                softWrap = false,
-                                maxLines = 1
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "${habit.currentStreakDay}/20d ($pct%)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isDoneToday) FreeGreen else FreeCyan,
+                                    fontWeight = FontWeight.Bold,
+                                    softWrap = false,
+                                    maxLines = 1
+                                )
+                                Surface(
+                                    color = if (isLocked) WarningAmber.copy(alpha = 0.18f) else ElevatedBunker,
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable { onOpenLockHabit(habit) }
+                                ) {
+                                    Text(
+                                        text = if (isLocked) "🔒" else "🔓",
+                                        fontSize = 10.sp,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                    )
+                                }
+                                Surface(
+                                    color = ElevatedBunker,
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable { onDeleteHabit(habit) }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.DeleteOutline,
+                                        contentDescription = "Delete Habit",
+                                        tint = if (isLocked) SteelSlate.copy(alpha = 0.45f) else LockdownRedBright,
+                                        modifier = Modifier
+                                            .padding(horizontal = 6.dp, vertical = 3.dp)
+                                            .size(13.dp)
+                                    )
+                                }
+                            }
                         }
 
                         Row(

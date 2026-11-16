@@ -110,12 +110,13 @@ private data class HunterClassArchetype(
     val primaryColor: Color
 )
 
-private val HUNTER_CLASSES = listOf(
-    HunterClassArchetype("monarch", "Shadow Monarch", "S-RANK", "+25% Deep Focus Seal Authority", FreeCyan),
-    HunterClassArchetype("scholar", "Arcane Scholar", "S-RANK", "+20% Grimoire Reading EXP", RoyalViolet),
-    HunterClassArchetype("ronin", "Cyber Ronin", "A-RANK", "Zero-Distraction Streak Guard", FreeGreen),
-    HunterClassArchetype("alchemist", "Astral Alchemist", "S-RANK", "40Hz Gamma Resonance Mastery", WarningAmber)
-)
+private val HUNTER_CLASSES: List<HunterClassArchetype>
+    get() = listOf(
+        HunterClassArchetype("monarch", "Shadow Monarch", "S-RANK", "+25% Deep Focus Seal Authority", FreeCyan),
+        HunterClassArchetype("scholar", "Arcane Scholar", "S-RANK", "+20% Grimoire Reading Focus", RoyalViolet),
+        HunterClassArchetype("ronin", "Cyber Ronin", "A-RANK", "Zero-Distraction Streak Guard", FreeGreen),
+        HunterClassArchetype("alchemist", "Astral Alchemist", "S-RANK", "40Hz Gamma Resonance Mastery", WarningAmber)
+    )
 
 @Composable
 fun AnalyticsHabitMonitorScreen(
@@ -136,6 +137,7 @@ fun AnalyticsHabitMonitorScreen(
     onCalibrateDayTelemetry: (DailyTelemetryEntity, Int, Int) -> Unit,
     onCheckInHabitToday: (HabitEntity) -> Unit,
     onSimulateMissedDayReset: (HabitEntity) -> Unit,
+    onDeleteHabit: (Long) -> Unit = {},
     onNavigateToHabitBuilder: () -> Unit
 ) {
     val todayEpoch = remember { LocalDate.now().toEpochDay() }
@@ -147,6 +149,7 @@ fun AnalyticsHabitMonitorScreen(
         mutableIntStateOf((sortedDays.size - 1).coerceAtLeast(0))
     }
     var selectedSubTab by remember { mutableIntStateOf(0) }
+    var habitLockRefreshTick by remember { mutableIntStateOf(0) }
 
     val totalWeekMinutes = sortedDays.sumOf { it.studyDurationMinutes }
     val totalWeekHours = totalWeekMinutes / 60f
@@ -860,10 +863,40 @@ fun AnalyticsHabitMonitorScreen(
             }
 
             items(habits, key = { it.id }) { habit ->
+                val isHabitLocked = remember(habit.id, habitLockRefreshTick) {
+                    com.example.audio.VoiceReminderEngine.isHabitLocked(context, habit.id)
+                }
+                val habitLockLabel = remember(habit.id, habitLockRefreshTick) {
+                    com.example.audio.VoiceReminderEngine.getHabitLockRemainingLabel(context, habit.id)
+                }
                 HabitMonitorTelemetryCard(
                     habit = habit,
                     todayEpoch = todayEpoch,
-                    onCheckIn = { onCheckInHabitToday(habit) }
+                    isLocked = isHabitLocked,
+                    lockLabel = habitLockLabel,
+                    onCheckIn = { onCheckInHabitToday(habit) },
+                    onToggleLock = {
+                        com.example.audio.SoundEngine.playAnimeTap()
+                        if (com.example.audio.VoiceReminderEngine.isHabitTimerLocked(context, habit.id)) {
+                            android.widget.Toast.makeText(
+                                context,
+                                "🔒 টাইমার লক চালু আছে ($habitLockLabel)! মেয়াদ শেষ হওয়ার আগে আনলক করা যাবে না।",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        } else {
+                            val nowLocked = com.example.audio.VoiceReminderEngine.toggleHabitSimpleLock(context, habit.id)
+                            habitLockRefreshTick++
+                            android.widget.Toast.makeText(
+                                context,
+                                if (nowLocked) "🔒 \"${habit.title}\" লক করা হয়েছে!" else "🔓 \"${habit.title}\" আনলক করা হয়েছে!",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    },
+                    onDelete = {
+                        com.example.audio.SoundEngine.playAnimeTap()
+                        onDeleteHabit(habit.id)
+                    }
                 )
             }
         } else {
@@ -1104,7 +1137,11 @@ private fun WellbeingMetricTile(
 private fun HabitMonitorTelemetryCard(
     habit: HabitEntity,
     todayEpoch: Long,
-    onCheckIn: () -> Unit
+    isLocked: Boolean = false,
+    lockLabel: String = "",
+    onCheckIn: () -> Unit,
+    onToggleLock: () -> Unit = {},
+    onDelete: () -> Unit = {}
 ) {
     val checkedInToday = habit.lastCompletedEpochDay == todayEpoch
     val progressFraction = (habit.currentStreakDay / 20f).coerceIn(0f, 1f)
@@ -1137,33 +1174,80 @@ private fun HabitMonitorTelemetryCard(
                     )
                 }
 
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(8.dp))
 
-                Button(
-                    onClick = onCheckIn,
-                    modifier = Modifier.testTag("habit_monitor_checkin_${habit.id}"),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (checkedInToday) FreeGreen else ElevatedBunker,
-                        contentColor = if (checkedInToday) ObsidianBlack else TerminalWhite
-                    ),
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.CheckCircle,
-                        contentDescription = null,
-                        tint = if (checkedInToday) ObsidianBlack else FreeGreen,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "${habit.currentStreakDay}/20D",
-                        fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        softWrap = false,
-                        maxLines = 1
-                    )
+                    Surface(
+                        color = if (isLocked) WarningAmber.copy(alpha = 0.18f) else ElevatedBunker,
+                        shape = RoundedCornerShape(9.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(9.dp))
+                            .border(
+                                1.dp,
+                                if (isLocked) WarningAmber.copy(alpha = 0.65f) else BorderHairline,
+                                RoundedCornerShape(9.dp)
+                            )
+                            .clickable(onClick = onToggleLock)
+                            .testTag("habit_monitor_lock_${habit.id}")
+                    ) {
+                        Text(
+                            text = if (isLocked) lockLabel.ifBlank { "🔒" } else "🔓",
+                            fontSize = 11.sp,
+                            color = if (isLocked) WarningAmber else SteelSlate,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                        )
+                    }
+
+                    Surface(
+                        color = ElevatedBunker,
+                        shape = RoundedCornerShape(9.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(9.dp))
+                            .border(
+                                1.dp,
+                                if (isLocked) BorderHairline.copy(alpha = 0.4f) else LockdownRed.copy(alpha = 0.5f),
+                                RoundedCornerShape(9.dp)
+                            )
+                            .clickable(onClick = onDelete)
+                            .testTag("habit_monitor_delete_${habit.id}")
+                    ) {
+                        Text(
+                            text = "🗑️",
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                        )
+                    }
+
+                    Button(
+                        onClick = onCheckIn,
+                        modifier = Modifier.testTag("habit_monitor_checkin_${habit.id}"),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (checkedInToday) FreeGreen else ElevatedBunker,
+                            contentColor = if (checkedInToday) ObsidianBlack else TerminalWhite
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = null,
+                            tint = if (checkedInToday) ObsidianBlack else FreeGreen,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "${habit.currentStreakDay}/20D",
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            softWrap = false,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
 

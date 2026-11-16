@@ -182,6 +182,12 @@ class LockdownForegroundService : Service() {
 
                 val cfg = repository.loadConfig()
                 val cur = _serviceState.value
+                val prefs = getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
+                val isScheduleEngaged = CoraminFocusAccessibilityService.isFocusLockOrScheduleActive(
+                    prefs = prefs,
+                    context = applicationContext,
+                    ignoreFreeBreakWindow = true
+                )
 
                 val now = LocalTime.now()
                 val nextPhase: LockPhase
@@ -189,7 +195,11 @@ class LockdownForegroundService : Service() {
                 val nextTot: Int
                 var nextElapsed = cur.sessionElapsedSeconds
 
-                when (cfg.cycleMode) {
+                if (!isScheduleEngaged) {
+                    nextPhase = LockPhase.OUTSIDE_STUDY_HOURS
+                    nextRem = 0
+                    nextTot = 3600
+                } else when (cfg.cycleMode) {
                     CycleMode.CLOCK_ALIGNED -> {
                         val breakStartSec = cfg.clockBreakStartMinute.coerceIn(50, 59) * 60
                         val secIntoHour = now.minute * 60 + now.second
@@ -217,6 +227,21 @@ class LockdownForegroundService : Service() {
                             nextRem = totalCycle - nextElapsed
                             nextTot = breakSec
                         }
+                    }
+                }
+
+                if (!cur.isInAppForeground) {
+                    val isFreeBreakNow = (nextPhase == LockPhase.FREE_WINDOW_3M)
+                    if (prefs.getBoolean(CoraminFocusAccessibilityService.KEY_IS_IN_FREE_BREAK_WINDOW, false) != isFreeBreakNow) {
+                        val untilMs = if (isFreeBreakNow) {
+                            System.currentTimeMillis() + (nextRem.coerceIn(1, 900) * 1000L) + 2000L
+                        } else {
+                            0L
+                        }
+                        prefs.edit()
+                            .putBoolean(CoraminFocusAccessibilityService.KEY_IS_IN_FREE_BREAK_WINDOW, isFreeBreakNow)
+                            .putLong(CoraminFocusAccessibilityService.KEY_FREE_BREAK_UNTIL_EPOCH_MS, untilMs)
+                            .apply()
                     }
                 }
 

@@ -85,6 +85,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.example.ui.theme.AppThemeController.init(applicationContext)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
@@ -410,6 +411,7 @@ fun CoraminHardcoreOsApp(
                                 onCalibrateDayTelemetry = viewModel::updateSelectedDayTelemetry,
                                 onCheckInHabitToday = viewModel::checkInHabitToday,
                                 onSimulateMissedDayReset = viewModel::triggerBrutalHabitResetToDayZero,
+                                onDeleteHabit = viewModel::deleteHabit,
                                 onNavigateToHabitBuilder = {
                                     SoundEngine.playAnimeTabSwitch()
                                     viewModel.selectTab(MainTab.HABIT_BUILDER)
