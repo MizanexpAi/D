@@ -1304,23 +1304,24 @@ fun RouterConfigScreen(
                             badgeColor = FreeGreen
                         )
 
-                        // Schedule Mode vs 24/7 Always Block Toggle
+                        // Schedule Mode vs 24/7 Always Block Toggle (Always Unlocked so user can freely switch Study Time <-> All Time 24/7)
                         FullWidthBlockerToggleRow(
-                            title = if (!alwaysEnforceBlocker) "Schedule Mode Only (Block During Study Hours)" else "24/7 Always Block Mode",
-                            infoDetail = "Turn OFF to block distracting apps strictly during your scheduled study windows below. Turn ON to block 24/7 all day.",
+                            title = if (!alwaysEnforceBlocker) "Study Time Mode (Schedule Only)" else "All Time Mode (24/7 Active)",
+                            infoDetail = "Switch freely anytime: OFF = Block only during Study Time schedules below • ON = Block 24/7 All Time.",
                             enabled = alwaysEnforceBlocker,
                             isPermissionReady = true,
                             activeColor = WarningAmber,
                             onToggle = { wantAlways ->
-                                if (!wantAlways) {
-                                    guardWithStrictMode {
-                                        alwaysEnforceBlocker = false
-                                        prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_ALWAYS_ENFORCE_BLOCKER, false).apply()
-                                    }
-                                } else {
-                                    alwaysEnforceBlocker = true
-                                    prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_ALWAYS_ENFORCE_BLOCKER, true).apply()
-                                }
+                                alwaysEnforceBlocker = wantAlways
+                                prefs.edit()
+                                    .putBoolean(CoraminFocusAccessibilityService.KEY_ALWAYS_ENFORCE_BLOCKER, wantAlways)
+                                    .commit()
+                                CoraminFocusAccessibilityService.notifyScheduleUpdatedNow(context)
+                                Toast.makeText(
+                                    context,
+                                    if (wantAlways) "⚡ Switched to All Time (24/7) Mode" else "🕒 Switched to Study Time (Schedule) Mode",
+                                    Toast.LENGTH_SHORT
+                                ).show()
                             }
                         )
 
@@ -1434,8 +1435,8 @@ fun RouterConfigScreen(
                                     blacklistedApps,
                                     blacklistedSites
                                 )
-                                com.example.service.CoraminDeviceAdminReceiver.syncOsLevelProtection(context)
-                                Toast.makeText(context, "Study Time Saved! Apps auto-unlock outside this window.", Toast.LENGTH_SHORT).show()
+                                CoraminFocusAccessibilityService.notifyScheduleUpdatedNow(context)
+                                Toast.makeText(context, "Study Time Saved! Apps auto-lock during study hours & unlock after.", Toast.LENGTH_SHORT).show()
                             },
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -1469,29 +1470,28 @@ fun RouterConfigScreen(
                             endMinuteOfDay = morningEndMin,
                             enabled = morningScheduleEnabled,
                             onToggle = { wantOn ->
-                                if (!wantOn) {
-                                    guardWithStrictMode {
-                                        morningScheduleEnabled = false
-                                        prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_MORNING, false).apply()
+                                morningScheduleEnabled = wantOn
+                                if (wantOn) alwaysEnforceBlocker = false
+                                prefs.edit()
+                                    .putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_MORNING, wantOn)
+                                    .apply {
+                                        if (wantOn) putBoolean(CoraminFocusAccessibilityService.KEY_ALWAYS_ENFORCE_BLOCKER, false)
                                     }
-                                } else {
-                                    morningScheduleEnabled = true
-                                    alwaysEnforceBlocker = false
-                                    prefs.edit()
-                                        .putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_MORNING, true)
-                                        .putBoolean(CoraminFocusAccessibilityService.KEY_ALWAYS_ENFORCE_BLOCKER, false)
-                                        .apply()
-                                }
+                                    .commit()
+                                CoraminFocusAccessibilityService.notifyScheduleUpdatedNow(context)
                             },
                             onSaveCustomWindow = { newStart, newEnd ->
                                 morningStartMin = newStart
                                 morningEndMin = newEnd
+                                morningScheduleEnabled = true
                                 alwaysEnforceBlocker = false
                                 prefs.edit()
                                     .putInt(CoraminFocusAccessibilityService.KEY_MORNING_START_MIN, newStart)
                                     .putInt(CoraminFocusAccessibilityService.KEY_MORNING_END_MIN, newEnd)
+                                    .putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_MORNING, true)
                                     .putBoolean(CoraminFocusAccessibilityService.KEY_ALWAYS_ENFORCE_BLOCKER, false)
-                                    .apply()
+                                    .commit()
+                                CoraminFocusAccessibilityService.notifyScheduleUpdatedNow(context)
                                 Toast.makeText(context, "✅ Morning study schedule updated!", Toast.LENGTH_SHORT).show()
                             }
                         )
@@ -1502,29 +1502,28 @@ fun RouterConfigScreen(
                             endMinuteOfDay = afternoonEndMin,
                             enabled = afternoonScheduleEnabled,
                             onToggle = { wantOn ->
-                                if (!wantOn) {
-                                    guardWithStrictMode {
-                                        afternoonScheduleEnabled = false
-                                        prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_AFTERNOON, false).apply()
+                                afternoonScheduleEnabled = wantOn
+                                if (wantOn) alwaysEnforceBlocker = false
+                                prefs.edit()
+                                    .putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_AFTERNOON, wantOn)
+                                    .apply {
+                                        if (wantOn) putBoolean(CoraminFocusAccessibilityService.KEY_ALWAYS_ENFORCE_BLOCKER, false)
                                     }
-                                } else {
-                                    afternoonScheduleEnabled = true
-                                    alwaysEnforceBlocker = false
-                                    prefs.edit()
-                                        .putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_AFTERNOON, true)
-                                        .putBoolean(CoraminFocusAccessibilityService.KEY_ALWAYS_ENFORCE_BLOCKER, false)
-                                        .apply()
-                                }
+                                    .commit()
+                                CoraminFocusAccessibilityService.notifyScheduleUpdatedNow(context)
                             },
                             onSaveCustomWindow = { newStart, newEnd ->
                                 afternoonStartMin = newStart
                                 afternoonEndMin = newEnd
+                                afternoonScheduleEnabled = true
                                 alwaysEnforceBlocker = false
                                 prefs.edit()
                                     .putInt(CoraminFocusAccessibilityService.KEY_AFTERNOON_START_MIN, newStart)
                                     .putInt(CoraminFocusAccessibilityService.KEY_AFTERNOON_END_MIN, newEnd)
+                                    .putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_AFTERNOON, true)
                                     .putBoolean(CoraminFocusAccessibilityService.KEY_ALWAYS_ENFORCE_BLOCKER, false)
-                                    .apply()
+                                    .commit()
+                                CoraminFocusAccessibilityService.notifyScheduleUpdatedNow(context)
                                 Toast.makeText(context, "✅ Afternoon study schedule updated!", Toast.LENGTH_SHORT).show()
                             }
                         )
@@ -1535,29 +1534,28 @@ fun RouterConfigScreen(
                             endMinuteOfDay = nightEndMin,
                             enabled = nightScheduleEnabled,
                             onToggle = { wantOn ->
-                                if (!wantOn) {
-                                    guardWithStrictMode {
-                                        nightScheduleEnabled = false
-                                        prefs.edit().putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_NIGHT, false).apply()
+                                nightScheduleEnabled = wantOn
+                                if (wantOn) alwaysEnforceBlocker = false
+                                prefs.edit()
+                                    .putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_NIGHT, wantOn)
+                                    .apply {
+                                        if (wantOn) putBoolean(CoraminFocusAccessibilityService.KEY_ALWAYS_ENFORCE_BLOCKER, false)
                                     }
-                                } else {
-                                    nightScheduleEnabled = true
-                                    alwaysEnforceBlocker = false
-                                    prefs.edit()
-                                        .putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_NIGHT, true)
-                                        .putBoolean(CoraminFocusAccessibilityService.KEY_ALWAYS_ENFORCE_BLOCKER, false)
-                                        .apply()
-                                }
+                                    .commit()
+                                CoraminFocusAccessibilityService.notifyScheduleUpdatedNow(context)
                             },
                             onSaveCustomWindow = { newStart, newEnd ->
                                 nightStartMin = newStart
                                 nightEndMin = newEnd
+                                nightScheduleEnabled = true
                                 alwaysEnforceBlocker = false
                                 prefs.edit()
                                     .putInt(CoraminFocusAccessibilityService.KEY_NIGHT_START_MIN, newStart)
                                     .putInt(CoraminFocusAccessibilityService.KEY_NIGHT_END_MIN, newEnd)
+                                    .putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_NIGHT, true)
                                     .putBoolean(CoraminFocusAccessibilityService.KEY_ALWAYS_ENFORCE_BLOCKER, false)
-                                    .apply()
+                                    .commit()
+                                CoraminFocusAccessibilityService.notifyScheduleUpdatedNow(context)
                                 Toast.makeText(context, "✅ Night study schedule updated!", Toast.LENGTH_SHORT).show()
                             }
                         )

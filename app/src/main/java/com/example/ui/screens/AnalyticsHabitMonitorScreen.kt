@@ -572,11 +572,15 @@ fun AnalyticsHabitMonitorScreen(
         if (selectedSubTab == 0) {
             // 2. Hunter Attribute Matrix Card matching Video 1 (00:34)
             item {
-                val hunterLevel = remember(totalWeekMinutes, avgHabitStreak) {
-                    (1 + (totalWeekMinutes / 45) + (avgHabitStreak.toInt() * 2)).coerceAtLeast(12)
+                val totalHabitDays = remember(habits) { habits.sumOf { it.currentStreakDay } }
+                val totalExpPoints = remember(totalWeekMinutes, studyMinsToday, totalHabitDays) {
+                    (totalWeekMinutes * 8) + (studyMinsToday * 4) + (totalHabitDays * 50)
                 }
-                val expProgress = remember(totalWeekMinutes) {
-                    ((totalWeekMinutes % 120) / 120f).coerceIn(0.35f, 0.96f)
+                val hunterLevel = remember(totalExpPoints) {
+                    (1 + (totalExpPoints / 1000)).coerceAtLeast(1)
+                }
+                val expProgress = remember(totalExpPoints) {
+                    ((totalExpPoints % 1000) / 1000f).coerceIn(0.05f, 1.0f)
                 }
                 val intStat = ((totalWeekHours / 18f) * 100f).coerceIn(42f, 99f)
                 val wilStat = focusIntegrityScore.toFloat().coerceIn(48f, 99f)
@@ -1130,13 +1134,6 @@ private fun HabitMonitorTelemetryCard(
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "+250 EXP",
-                        fontFamily = JetBrainsMonoFontFamily,
-                        color = WarningAmber,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 10.sp
                     )
                 }
 

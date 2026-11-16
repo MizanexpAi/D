@@ -267,6 +267,12 @@ class CoraminViewModel(
         // is studying in another app, studying offline with physical books, or using any tab in Coramin OS!)
         var updatedConfig = cfg
         if (nextPhase == LockPhase.HARD_LOCK_57M) {
+            if (previousPhase != LockPhase.HARD_LOCK_57M || tickCounter % 2 == 0) {
+                runCatching {
+                    com.example.service.CoraminFocusAccessibilityService.notifyScheduleUpdatedNow(appContext)
+                    com.example.service.CoraminFocusAccessibilityService.checkAndInterceptForegroundApp(appContext)
+                }
+            }
             val newReadingSec = cfg.todayActiveReadingSeconds + 1
             updatedConfig = cfg.copy(todayActiveReadingSeconds = newReadingSec)
             if (newReadingSec % 5L == 0L) {

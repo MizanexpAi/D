@@ -78,11 +78,50 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
 
     private val watchdogHandler = Handler(Looper.getMainLooper())
     private var burstTicksRemaining = 0
+    private var isTimeTickReceiverRegistered = false
+
+    private val scheduleTimeTickReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            try {
+                CoraminDeviceAdminReceiver.syncOsLevelProtection(applicationContext)
+                runLiveAccessibilityWatchdog()
+                checkAndInterceptForegroundApp(applicationContext)
+                triggerEventDrivenWatchdogBurst(4)
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    /**
+     * Lightweight Schedule Transition Heartbeat (runs every 2.5s only while screen is ON):
+     * Ensures that if the user is already inside Facebook/YouTube/Free Fire when the clock reaches
+     * 10:00 AM (or any scheduled start time), it automatically kicks & blocks the app immediately
+     * even if the user is not touching the screen!
+     */
+    private val scheduleHeartbeatRunnable = object : Runnable {
+        override fun run() {
+            try {
+                val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+                val screenOn = pm?.isInteractive != false
+                if (screenOn) {
+                    val prefs = applicationContext.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
+                    if (isFocusLockOrScheduleActive(prefs, applicationContext)) {
+                        runLiveAccessibilityWatchdog()
+                    } else {
+                        dismissSystemOverlayWindow(applicationContext)
+                    }
+                }
+            } catch (_: Throwable) {
+            } finally {
+                watchdogHandler.postDelayed(this, 2500L)
+            }
+        }
+    }
 
     /**
      * Event-Driven 0% Idle Battery Burst Engine:
-     * Only wakes up for 3 short checks (~1.5s total) right after a window switch or click
-     * (to catch full-screen OpenGL games like Free Fire), then enters 100% Deep Sleep (0% CPU & 0% Battery Drain).
+     * Wakes up for rapid 450ms checks right after a window switch or click
+     * (to catch full-screen OpenGL games like Free Fire).
      */
     private val watchdogRunnable = object : Runnable {
         override fun run() {
@@ -98,7 +137,7 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             } finally {
                 burstTicksRemaining--
                 if (burstTicksRemaining > 0) {
-                    watchdogHandler.postDelayed(this, 500L)
+                    watchdogHandler.postDelayed(this, 450L)
                 }
             }
         }
@@ -108,7 +147,7 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         if (burstTicksRemaining <= 0) {
             burstTicksRemaining = ticks
             watchdogHandler.removeCallbacks(watchdogRunnable)
-            watchdogHandler.postDelayed(watchdogRunnable, 350L)
+            watchdogHandler.postDelayed(watchdogRunnable, 250L)
         } else {
             burstTicksRemaining = maxOf(burstTicksRemaining, ticks)
         }
@@ -118,16 +157,36 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         activeServiceInstance = this
         serviceConnectedTimestampMs = System.currentTimeMillis()
+        if (!isTimeTickReceiverRegistered) {
+            runCatching {
+                val filter = android.content.IntentFilter().apply {
+                    addAction(Intent.ACTION_TIME_TICK)
+                    addAction(Intent.ACTION_TIME_CHANGED)
+                    addAction(Intent.ACTION_TIMEZONE_CHANGED)
+                    addAction(Intent.ACTION_SCREEN_ON)
+                    addAction(Intent.ACTION_USER_PRESENT)
+                }
+                registerReceiver(scheduleTimeTickReceiver, filter)
+                isTimeTickReceiverRegistered = true
+            }
+        }
         CoraminDeviceAdminReceiver.syncOsLevelProtection(applicationContext)
-        triggerEventDrivenWatchdogBurst(3)
+        triggerEventDrivenWatchdogBurst(5)
+        watchdogHandler.removeCallbacks(scheduleHeartbeatRunnable)
+        watchdogHandler.postDelayed(scheduleHeartbeatRunnable, 1000L)
     }
 
     override fun onDestroy() {
         if (activeServiceInstance === this) {
             activeServiceInstance = null
         }
+        if (isTimeTickReceiverRegistered) {
+            runCatching { unregisterReceiver(scheduleTimeTickReceiver) }
+            isTimeTickReceiverRegistered = false
+        }
         burstTicksRemaining = 0
         watchdogHandler.removeCallbacks(watchdogRunnable)
+        watchdogHandler.removeCallbacks(scheduleHeartbeatRunnable)
         super.onDestroy()
     }
 
@@ -583,20 +642,30 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             if (!hasCoraminInThisWindow) continue
 
             // Inside non-Launcher window (Settings / PackageInstaller / DeviceAdmin / PermissionController):
-            // 1. Always allow APK Updates ("Do you want to update this app?" / "Update" / "Install")
+            // 1. Always allow APK Updates & Play Protect Scans in PackageInstaller / AppDetail whenever "uninstall" is NOT present
             val hasUninstallOrDeactivateWord = winTexts.any { line ->
                 line.contains("uninstall", ignoreCase = true) ||
                     line.contains("আনইনস্টল") ||
                     line.contains("deactivate", ignoreCase = true) ||
                     line.contains("নিষ্ক্রিয়")
             }
+            val isInstallerOrPlayProtectPkg = snap.pkg.contains("packageinstaller", ignoreCase = true) ||
+                snap.pkg.contains("appdetail", ignoreCase = true) ||
+                snap.pkg.contains("vending", ignoreCase = true)
+            if (isInstallerOrPlayProtectPkg && !hasUninstallOrDeactivateWord) {
+                continue
+            }
             val isUpdatingOrInstallingApk = !hasUninstallOrDeactivateWord && winTexts.any { line ->
                 line.contains("update this app", ignoreCase = true) ||
                     line.contains("Do you want to update", ignoreCase = true) ||
                     line.contains("Do you want to install", ignoreCase = true) ||
+                    line.contains("Installing", ignoreCase = true) ||
+                    line.contains("Scanning", ignoreCase = true) ||
+                    line.contains("looks safe", ignoreCase = true) ||
                     line.equals("Update", ignoreCase = true) ||
                     line.equals("Install", ignoreCase = true) ||
-                    line.contains("আপডেট", ignoreCase = true)
+                    line.contains("আপডেট", ignoreCase = true) ||
+                    line.contains("ইনস্টল", ignoreCase = true)
             }
             if (isUpdatingOrInstallingApk) continue
 
@@ -1351,27 +1420,11 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             }
 
             // 4. Study Hours vs Non-Study Hours:
-            // Respect the Master Daily Study Window (study_start_hour..study_end_hour, e.g. until 12:00)
-            // so once the user's configured Study End Time passes, apps UNLOCK immediately!
+            // Automatically activates whenever current time falls inside ANY enabled Study Schedule slot
+            // (Morning Deep Study, Afternoon Focus, Night Revision) OR an explicitly saved Master Study Window,
+            // and automatically unlocks as soon as the scheduled time ends!
             val now = LocalTime.now()
             val nowMin = now.hour * 60 + now.minute
-
-            val masterStartMin = prefs.getInt("study_start_hour", 6) * 60 + prefs.getInt("study_start_min", 0)
-            val masterEndMin = prefs.getInt("study_end_hour", 23) * 60 + prefs.getInt("study_end_min", 59)
-            val hasCustomMasterWindow = prefs.getBoolean(KEY_USE_MASTER_STUDY_WINDOW, false) ||
-                masterStartMin != (6 * 60) ||
-                masterEndMin != (23 * 60 + 59)
-
-            // If the user configured a Master Study Window (e.g., until 12:00) and current time is OUTSIDE it,
-            // immediately return FALSE (Apps Unlocked!) so default Afternoon/Night slots never keep the phone locked!
-            if (hasCustomMasterWindow && !isNowInMinuteWindow(nowMin, masterStartMin, masterEndMin)) {
-                return false
-            }
-            if (prefs.getBoolean(KEY_USE_MASTER_STUDY_WINDOW, false) &&
-                isNowInMinuteWindow(nowMin, masterStartMin, masterEndMin)
-            ) {
-                return true
-            }
 
             val morningOn = prefs.getBoolean(KEY_SCHEDULE_MORNING, true)
             val afternoonOn = prefs.getBoolean(KEY_SCHEDULE_AFTERNOON, true)
@@ -1388,12 +1441,32 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             if (afternoonOn && isNowInMinuteWindow(nowMin, afternoonStart, afternoonEnd)) return true
             if (nightOn && isNowInMinuteWindow(nowMin, nightStart, nightEnd)) return true
 
+            val masterStartMin = prefs.getInt("study_start_hour", 6) * 60 + prefs.getInt("study_start_min", 0)
+            val masterEndMin = prefs.getInt("study_end_hour", 23) * 60 + prefs.getInt("study_end_min", 59)
+
+            if (prefs.getBoolean(KEY_USE_MASTER_STUDY_WINDOW, false) &&
+                isNowInMinuteWindow(nowMin, masterStartMin, masterEndMin)
+            ) {
+                return true
+            }
+
             // If none of the 3 individual slots are enabled, fall back to Master Study Window
             if (!morningOn && !afternoonOn && !nightOn) {
                 return isNowInMinuteWindow(nowMin, masterStartMin, masterEndMin)
             }
 
             return false
+        }
+
+        fun notifyScheduleUpdatedNow(context: Context) {
+            runCatching {
+                lastWifiCheckTimestampMs = 0L
+                CoraminDeviceAdminReceiver.syncOsLevelProtection(context.applicationContext)
+                activeServiceInstance?.let { service ->
+                    service.runLiveAccessibilityWatchdog()
+                    service.triggerEventDrivenWatchdogBurst(6)
+                }
+            }
         }
 
         val FREE_FIRE_AND_GAME_PACKAGES = listOf(
