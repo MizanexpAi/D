@@ -22,6 +22,17 @@ class BootAndRestartReceiver : BroadcastReceiver() {
             CoraminDeviceAdminReceiver.syncOsLevelProtection(appContext)
         }
 
+        // Auto-restore active Floating Task & Study Schedule windows if enabled
+        runCatching {
+            com.example.floating.FloatingBoardStore.ensureLoaded(appContext)
+            if (com.example.floating.FloatingBoardStore.isBoardActive.value &&
+                CoraminFocusAccessibilityService.isOverlayPermissionGranted(appContext) &&
+                com.example.floating.FloatingBoardStore.getActiveFloatingItems(appContext).isNotEmpty()
+            ) {
+                com.example.floating.FloatingTaskBoardService.launchOrSync(appContext)
+            }
+        }
+
         // Re-schedule all exact Habit Alarms on boot or app update
         val pendingResult = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {

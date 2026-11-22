@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
@@ -88,8 +89,11 @@ fun TopPressureCommandBar(
     isNoZeroDayCleared: Boolean,
     isForegroundServiceRunning: Boolean,
     isFocusAmbiencePlaying: Boolean,
+    isFloatingBoardActive: Boolean = false,
     peerMessage: String,
     onUpdateMainFocus: (String) -> Unit,
+    onOpenFloatingBoard: () -> Unit = {},
+    onOpenQuizTimer: () -> Unit = {},
     onToggleCycleMode: () -> Unit,
     onSelectCycleMode: (CycleMode) -> Unit,
     onUpdateCycleParameters: (Int, Int, Int, Int, Boolean) -> Unit,
@@ -256,10 +260,34 @@ fun TopPressureCommandBar(
                 IconButton(
                     onClick = {
                         com.example.audio.SoundEngine.playAnimeTap()
+                        onOpenFloatingBoard()
+                    },
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(if (isFloatingBoardActive) FreeGreen.copy(alpha = 0.2f) else ElevatedBunker)
+                        .border(
+                            1.dp,
+                            if (isFloatingBoardActive) FreeGreen else BorderHairline,
+                            CircleShape
+                        )
+                        .testTag("btn_open_floating_board")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Layers,
+                        contentDescription = "Floating Task & Study Windows",
+                        tint = if (isFloatingBoardActive) FreeGreen else FreeCyan,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+
+                IconButton(
+                    onClick = {
+                        com.example.audio.SoundEngine.playAnimeTap()
                         showDeepFocusDialog = true
                     },
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(34.dp)
                         .clip(CircleShape)
                         .background(if (isFocusAmbiencePlaying) FreeCyan.copy(alpha = 0.2f) else ElevatedBunker)
                         .border(
@@ -398,6 +426,10 @@ fun TopPressureCommandBar(
                         ) {
                             com.example.audio.SoundEngine.playAnimeTap()
                             AppThemeController.toggleTheme(context)
+                        }
+                        SoftActionPill("⚡ Quiz Timer", FreeGreen, "chip_open_quiz_timer") {
+                            showQuickLabDrawer = false
+                            onOpenQuizTimer()
                         }
                         SoftActionPill("Timer Settings", FreeCyan, "chip_open_cycle_engine_modal") {
                             showCycleEngineDialog = true

@@ -152,6 +152,22 @@ object VoiceReminderEngine {
         }
     }
 
+    /**
+     * Speaks a context-specific warning line directly without prepending study-hour wording,
+     * so Anti-Uninstall, 3/57 Cooldown, YouTube Shorts, Website, and Study Hour alerts stay distinct.
+     */
+    fun speakContextWarningNow(context: Context, speechText: String) {
+        val clean = speechText.trim()
+        if (clean.isEmpty()) return
+        val appCtx = context.applicationContext
+        ensureInitialized(appCtx)
+        if (isTtsReady) {
+            speakInternal(clean)
+        } else {
+            pendingUtterance = clean
+        }
+    }
+
     private fun playAttentionChimeAndVibrate(context: Context) {
         runCatching {
             val toneGen = ToneGenerator(AudioManager.STREAM_ALARM, 95)

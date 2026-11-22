@@ -711,6 +711,8 @@ fun CycleEngineSettingsDialog(
                     }
                 }
 
+                Doomscroll357GuardCard()
+
                 CycleEngineSettingsModule(
                     config = config,
                     lockPhase = lockPhase,

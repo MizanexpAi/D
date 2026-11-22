@@ -140,36 +140,55 @@ class LockdownForegroundService : Service() {
     private fun startBackgroundEngineLoop() {
         if (tickerJob?.isActive == true) return
         tickerJob = serviceScope.launch {
-            var secondStep = 0
+            var habitCheckAccumulatorSec = 0
             var lastNotifiedPhase: LockPhase? = null
             var lastNotifiedMinuteBucket = -1
             while (isActive) {
                 val screenOn = isPhoneScreenActive()
                 if (!screenOn) {
                     // Phone screen is OFF: AlarmManager handles exact habit reminders; sleep 30s (0% battery drain)
-                    delay(30_000L)
+                    delay(BatteryPowerPolicy.SCREEN_OFF_DEEP_SLEEP_MS)
                     continue
                 }
 
-                // If Accessibility Watchdog is already active, we only need a 1-second tick; otherwise 500ms twice
+                val prefs = getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
                 val a11yActive = CoraminFocusAccessibilityService.activeServiceInstance != null
-                if (a11yActive) {
-                    delay(1000L)
-                } else {
-                    delay(500L)
+                val isScheduleEngaged = CoraminFocusAccessibilityService.isFocusLockOrScheduleActive(
+                    prefs = prefs,
+                    context = applicationContext,
+                    ignoreFreeBreakWindow = true
+                )
+
+                val loopDelayMs = BatteryPowerPolicy.computeForegroundServiceDelayMs(
+                    screenOn = true,
+                    isAccessibilityActive = a11yActive,
+                    isStudyScheduleEngaged = isScheduleEngaged
+                )
+
+                if (isScheduleEngaged && !a11yActive) {
+                    // UsageStats fallback when Accessibility is OFF during Study Hours: 500ms twice = 1s tick
+                    delay(loopDelayMs)
                     runCatching {
                         CoraminFocusAccessibilityService.checkAndInterceptForegroundApp(applicationContext)
                     }
-                    delay(500L)
-                }
-                secondStep++
-
-                runCatching {
-                    CoraminFocusAccessibilityService.checkAndInterceptForegroundApp(applicationContext)
+                    delay(loopDelayMs)
+                } else {
+                    delay(loopDelayMs)
                 }
 
-                // Every 15 seconds, check if any scheduled Habit Voice Reminder is due right now
-                if (secondStep % 15 == 0) {
+                val stepSeconds = if (isScheduleEngaged) 1 else (loopDelayMs / 1000L).toInt().coerceAtLeast(1)
+                habitCheckAccumulatorSec += stepSeconds
+
+                // Avoid redundant foreground queries during Free Time when Accessibility Service is already handling live events
+                if (isScheduleEngaged || !a11yActive) {
+                    runCatching {
+                        CoraminFocusAccessibilityService.checkAndInterceptForegroundApp(applicationContext)
+                    }
+                }
+
+                // Every 15 seconds (drift-free across 1s/2s/5s cadences), check due Habit Voice Reminders
+                if (habitCheckAccumulatorSec >= 15) {
+                    habitCheckAccumulatorSec = 0
                     runCatching {
                         val db = CoraminDatabase.getInstance(applicationContext)
                         val habits = db.coraminDao().getAllHabitsOnce()
@@ -182,12 +201,6 @@ class LockdownForegroundService : Service() {
 
                 val cfg = repository.loadConfig()
                 val cur = _serviceState.value
-                val prefs = getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
-                val isScheduleEngaged = CoraminFocusAccessibilityService.isFocusLockOrScheduleActive(
-                    prefs = prefs,
-                    context = applicationContext,
-                    ignoreFreeBreakWindow = true
-                )
 
                 val now = LocalTime.now()
                 val nextPhase: LockPhase
@@ -246,15 +259,15 @@ class LockdownForegroundService : Service() {
                 }
 
                 val newBgProtected = if (!cur.isInAppForeground) {
-                    cur.backgroundProtectedSeconds + 1
+                    cur.backgroundProtectedSeconds + stepSeconds
                 } else {
                     cur.backgroundProtectedSeconds
                 }
 
-                // Credit study time when studying outside Coramin OS without overwriting blocked apps
-                var latestStudySeconds = cfg.todayActiveReadingSeconds
+                // Credit study time accurately when studying outside Coramin OS
+                var latestStudySeconds = maxOf(cfg.todayActiveReadingSeconds, cur.todayStudySeconds)
                 if (!cur.isInAppForeground && nextPhase == LockPhase.HARD_LOCK_57M) {
-                    latestStudySeconds = cfg.todayActiveReadingSeconds + 1
+                    latestStudySeconds += stepSeconds
                     if (latestStudySeconds % 15L == 0L) {
                         repository.saveReadingProgress(latestStudySeconds, cfg.todayPagesTurned)
                     }

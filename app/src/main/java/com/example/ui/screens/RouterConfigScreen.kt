@@ -223,6 +223,9 @@ fun RouterConfigScreen(
     var isOsAccessibilityEnabled by remember {
         mutableStateOf(CoraminFocusAccessibilityService.isAccessibilityServiceEnabled(context))
     }
+    var isOsAccessibilityMalfunctioning by remember {
+        mutableStateOf(CoraminFocusAccessibilityService.isAccessibilityServiceMalfunctioning(context))
+    }
     var isAntiUninstallAdminActive by remember {
         mutableStateOf(com.example.service.CoraminDeviceAdminReceiver.isAntiUninstallActive(context))
     }
@@ -311,6 +314,10 @@ fun RouterConfigScreen(
                 isUsageAccessGranted = CoraminFocusAccessibilityService.isUsageStatsPermissionGranted(context)
                 isOverlayGranted = CoraminFocusAccessibilityService.isOverlayPermissionGranted(context)
                 isOsAccessibilityEnabled = CoraminFocusAccessibilityService.isAccessibilityServiceEnabled(context)
+                isOsAccessibilityMalfunctioning = CoraminFocusAccessibilityService.isAccessibilityServiceMalfunctioning(context)
+                if (isOsAccessibilityMalfunctioning) {
+                    showPermissionsExpanded = true
+                }
                 isAntiUninstallAdminActive = com.example.service.CoraminDeviceAdminReceiver.isAntiUninstallActive(context)
                 isDeviceOwnerActive = com.example.service.CoraminDeviceAdminReceiver.isDeviceOwnerActive(context)
                 isBatteryUnrestricted = com.example.service.CoraminDeviceAdminReceiver.isIgnoringBatteryOptimizations(context)
@@ -733,11 +740,32 @@ fun RouterConfigScreen(
                                     onClick = { CoraminFocusAccessibilityService.openOverlaySettings(context) }
                                 )
                                 PermissionStepRow(
-                                    stepTitle = "3. Accessibility Shield",
-                                    infoDetail = "Event-driven OS hook (0% CPU when idle). Catches Free Fire, Shorts, Reels, and Settings tamper attempts.",
+                                    stepTitle = if (isOsAccessibilityMalfunctioning) {
+                                        "3. Accessibility Shield (Re-Bind)"
+                                    } else {
+                                        "3. Accessibility Shield"
+                                    },
+                                    infoDetail = if (isOsAccessibilityMalfunctioning) {
+                                        "After an APK update, Android/ColorOS pauses Accessibility ('Not working'). Tap 'Re-Bind', turn Coramin OS OFF then ON once to restore."
+                                    } else {
+                                        "Event-driven OS hook (0% CPU when idle). Catches Free Fire, Shorts, Reels, and Settings tamper attempts."
+                                    },
                                     isGranted = isOsAccessibilityEnabled,
-                                    buttonText = if (isOsAccessibilityEnabled) "Done" else "Enable",
-                                    onClick = { CoraminFocusAccessibilityService.openAccessibilitySettings(context) }
+                                    buttonText = when {
+                                        isOsAccessibilityEnabled -> "Done"
+                                        isOsAccessibilityMalfunctioning -> "Re-Bind"
+                                        else -> "Enable"
+                                    },
+                                    onClick = {
+                                        if (isOsAccessibilityMalfunctioning) {
+                                            Toast.makeText(
+                                                context,
+                                                "🔄 Coramin OS একবার OFF করে আবার ON করুন ('Not working' ঠিক হয়ে যাবে)",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                        }
+                                        CoraminFocusAccessibilityService.openAccessibilitySettings(context)
+                                    }
                                 )
                                 PermissionStepRow(
                                     stepTitle = "4. Anti-Uninstall Admin",
@@ -1561,6 +1589,8 @@ fun RouterConfigScreen(
                         )
                     }
                 }
+
+                com.example.ui.components.Doomscroll357GuardCard()
 
                 CycleEngineSettingsModule(
                     config = config,
@@ -2729,7 +2759,10 @@ private fun PermissionStepRow(
                         text = stepTitle,
                         style = MaterialTheme.typography.labelMedium,
                         color = if (isGranted) FreeGreen else TerminalWhite,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     Icon(
                         imageVector = Icons.Outlined.Info,
@@ -2740,6 +2773,7 @@ private fun PermissionStepRow(
                             .clickable { showDetail = !showDetail }
                     )
                 }
+                Spacer(modifier = Modifier.width(8.dp))
                 Button(
                     onClick = {
                         com.example.audio.SoundEngine.playAnimeTap()
@@ -2755,7 +2789,9 @@ private fun PermissionStepRow(
                     Text(
                         text = buttonText,
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        softWrap = false,
+                        maxLines = 1
                     )
                 }
             }

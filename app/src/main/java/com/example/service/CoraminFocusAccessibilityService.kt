@@ -79,6 +79,8 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
     private val watchdogHandler = Handler(Looper.getMainLooper())
     private var burstTicksRemaining = 0
     private var isTimeTickReceiverRegistered = false
+    private var lastSeenCoraminSettingsMs = 0L
+    private var lastDoomscrollTickMs = 0L
 
     private val scheduleTimeTickReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -87,33 +89,73 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 runLiveAccessibilityWatchdog()
                 checkAndInterceptForegroundApp(applicationContext)
                 triggerEventDrivenWatchdogBurst(4)
+                val action = intent?.action
+                if (action == Intent.ACTION_SCREEN_ON || action == Intent.ACTION_USER_PRESENT) {
+                    // Wake heartbeat immediately from 30s screen-off standby with 0 lag
+                    watchdogHandler.removeCallbacks(scheduleHeartbeatRunnable)
+                    watchdogHandler.postDelayed(scheduleHeartbeatRunnable, 250L)
+                }
             } catch (_: Throwable) {
             }
         }
     }
 
     /**
-     * Lightweight Schedule Transition Heartbeat (runs every 2.5s only while screen is ON):
-     * Ensures that if the user is already inside Facebook/YouTube/Free Fire when the clock reaches
-     * 10:00 AM (or any scheduled start time), it automatically kicks & blocks the app immediately
-     * even if the user is not touching the screen!
+     * OS-Cooperative Schedule Transition & Free-Time 3/57 Anti-Doomscroll Heartbeat:
+     * - Screen OFF: sleeps 30s (0% rapid polling drain) and wakes instantly on ACTION_SCREEN_ON.
+     * - Inside Study Schedule: 3s safety-net heartbeat (app switches still caught at 0ms by onAccessibilityEvent).
+     * - Free Time 3/57 counting: 1s precision; Free Time idle: 5s/10s low-power cadence.
      */
     private val scheduleHeartbeatRunnable = object : Runnable {
         override fun run() {
+            var nextDelayMs = BatteryPowerPolicy.SCREEN_OFF_DEEP_SLEEP_MS
             try {
                 val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
                 val screenOn = pm?.isInteractive != false
                 if (screenOn) {
                     val prefs = applicationContext.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
-                    if (isFocusLockOrScheduleActive(prefs, applicationContext)) {
+                    val scheduleActive = isFocusLockOrScheduleActive(prefs, applicationContext)
+                    if (scheduleActive) {
+                        lastDoomscrollTickMs = 0L
                         runLiveAccessibilityWatchdog()
+                        nextDelayMs = BatteryPowerPolicy.computeAccessibilityHeartbeatDelayMs(
+                            screenOn = true,
+                            isStudyScheduleActive = true,
+                            isDoomscroll357Enabled = false,
+                            isDoomscrollCountingFast = false,
+                            isDoomscrollInCooldown = false
+                        )
                     } else {
-                        dismissSystemOverlayWindow(applicationContext)
+                        val snapBefore = Doomscroll357Engine.loadSnapshot(applicationContext)
+                        val isCountingFast = if (snapBefore.config.enabled) {
+                            evaluateFreeTimeDoomscroll357(
+                                prefs = prefs,
+                                root = runCatching { rootInActiveWindow }.getOrNull(),
+                                event = null,
+                                explicitPkg = null,
+                                isHeartbeatTick = true
+                            )
+                        } else {
+                            lastDoomscrollTickMs = 0L
+                            false
+                        }
+                        val snapAfter = Doomscroll357Engine.state.value
+                        nextDelayMs = BatteryPowerPolicy.computeAccessibilityHeartbeatDelayMs(
+                            screenOn = true,
+                            isStudyScheduleActive = false,
+                            isDoomscroll357Enabled = snapAfter.config.enabled,
+                            isDoomscrollCountingFast = isCountingFast,
+                            isDoomscrollInCooldown = snapAfter.isInCooldown()
+                        )
                     }
+                } else {
+                    lastDoomscrollTickMs = 0L
+                    nextDelayMs = BatteryPowerPolicy.SCREEN_OFF_DEEP_SLEEP_MS
                 }
             } catch (_: Throwable) {
+                nextDelayMs = 5_000L
             } finally {
-                watchdogHandler.postDelayed(this, 2500L)
+                watchdogHandler.postDelayed(this, nextDelayMs)
             }
         }
     }
@@ -155,30 +197,51 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        activeServiceInstance = this
-        serviceConnectedTimestampMs = System.currentTimeMillis()
-        if (!isTimeTickReceiverRegistered) {
-            runCatching {
-                val filter = android.content.IntentFilter().apply {
-                    addAction(Intent.ACTION_TIME_TICK)
-                    addAction(Intent.ACTION_TIME_CHANGED)
-                    addAction(Intent.ACTION_TIMEZONE_CHANGED)
-                    addAction(Intent.ACTION_SCREEN_ON)
-                    addAction(Intent.ACTION_USER_PRESENT)
+        try {
+            activeServiceInstance = this
+            serviceConnectedTimestampMs = System.currentTimeMillis()
+            if (!isTimeTickReceiverRegistered) {
+                runCatching {
+                    val filter = android.content.IntentFilter().apply {
+                        addAction(Intent.ACTION_TIME_TICK)
+                        addAction(Intent.ACTION_TIME_CHANGED)
+                        addAction(Intent.ACTION_TIMEZONE_CHANGED)
+                        addAction(Intent.ACTION_SCREEN_ON)
+                        addAction(Intent.ACTION_USER_PRESENT)
+                    }
+                    androidx.core.content.ContextCompat.registerReceiver(
+                        this,
+                        scheduleTimeTickReceiver,
+                        filter,
+                        androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+                    )
+                    isTimeTickReceiverRegistered = true
                 }
-                androidx.core.content.ContextCompat.registerReceiver(
-                    this,
-                    scheduleTimeTickReceiver,
-                    filter,
-                    androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
-                )
-                isTimeTickReceiverRegistered = true
+            }
+            CoraminDeviceAdminReceiver.syncOsLevelProtection(applicationContext)
+            triggerEventDrivenWatchdogBurst(5)
+            watchdogHandler.removeCallbacks(scheduleHeartbeatRunnable)
+            watchdogHandler.postDelayed(scheduleHeartbeatRunnable, 1000L)
+        } catch (_: Throwable) {
+        }
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        if (activeServiceInstance === this) {
+            activeServiceInstance = null
+        }
+        burstTicksRemaining = 0
+        watchdogHandler.removeCallbacks(watchdogRunnable)
+        watchdogHandler.removeCallbacks(scheduleHeartbeatRunnable)
+        runCatching {
+            val prefs = applicationContext.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
+            if (shouldBlockUninstallAndTamper(applicationContext, prefs) ||
+                isAnyLockPeriodActive(prefs, applicationContext)
+            ) {
+                LockdownForegroundService.startService(applicationContext)
             }
         }
-        CoraminDeviceAdminReceiver.syncOsLevelProtection(applicationContext)
-        triggerEventDrivenWatchdogBurst(5)
-        watchdogHandler.removeCallbacks(scheduleHeartbeatRunnable)
-        watchdogHandler.postDelayed(scheduleHeartbeatRunnable, 1000L)
+        return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
@@ -192,6 +255,14 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         burstTicksRemaining = 0
         watchdogHandler.removeCallbacks(watchdogRunnable)
         watchdogHandler.removeCallbacks(scheduleHeartbeatRunnable)
+        runCatching {
+            val prefs = applicationContext.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
+            if (shouldBlockUninstallAndTamper(applicationContext, prefs) ||
+                isAnyLockPeriodActive(prefs, applicationContext)
+            ) {
+                LockdownForegroundService.startService(applicationContext)
+            }
+        }
         super.onDestroy()
     }
 
@@ -200,48 +271,55 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
      * rootInActiveWindow is null, such as in full-screen OpenGL/Unity games like Free Fire).
      */
     private fun runLiveAccessibilityWatchdog() {
-        val prefs = applicationContext.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
-        ensureV5BlockerStateMigrated(prefs)
+        try {
+            val prefs = applicationContext.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
+            ensureV5BlockerStateMigrated(prefs)
 
-        val root = rootInActiveWindow
-        val rootPkg = root?.packageName?.toString()?.takeIf { it.isNotBlank() }
+            val root = runCatching { rootInActiveWindow }.getOrNull()
+            val rootPkg = runCatching { root?.packageName?.toString() }.getOrNull()?.takeIf { it.isNotBlank() }
 
-        // Only fall back to UsageStats when rootInActiveWindow is null or SystemUI (e.g. full-screen OpenGL games)
-        val pkg = if (rootPkg != null && !rootPkg.contains("systemui", ignoreCase = true)) {
-            rootPkg
-        } else if (isUsageStatsPermissionGranted(applicationContext)) {
-            detectForegroundPackageViaUsageStats(applicationContext) ?: rootPkg
-        } else {
-            rootPkg
-        } ?: return
+            // Only fall back to UsageStats when rootInActiveWindow is null or SystemUI (e.g. full-screen OpenGL games)
+            val pkg = if (rootPkg != null && !rootPkg.contains("systemui", ignoreCase = true)) {
+                rootPkg
+            } else if (isUsageStatsPermissionGranted(applicationContext)) {
+                detectForegroundPackageViaUsageStats(applicationContext) ?: rootPkg
+            } else {
+                rootPkg
+            } ?: return
 
-        val isSettingsOrInstallerPkg = isSettingsOrInstallerPackage(pkg)
-        val isLauncherPkg = isLauncherPackage(pkg)
+            val isSettingsOrInstallerPkg = isSettingsOrInstallerPackage(pkg)
+            val isLauncherPkg = isLauncherPackage(pkg)
 
-        if (isLauncherPkg) {
-            return
-        }
-
-        if (isSettingsOrInstallerPkg || pkg == "android") {
-            if (shouldBlockUninstallAndTamper(applicationContext, prefs)) {
-                if (isAttemptingToUninstallOrDeactivateCoramin(root, null)) {
-                    executeImmediateAntiUninstallBlock(prefs)
-                    return
-                }
+            if (isLauncherPkg) {
+                return
             }
-            return
-        }
 
-        if (isIgnoredSystemPackage(applicationContext, pkg)) return
-        if (!isFocusLockOrScheduleActive(prefs, applicationContext)) {
-            dismissSystemOverlayWindow(applicationContext)
-            return
-        }
+            if (isSettingsOrInstallerPkg || pkg == "android") {
+                if (shouldBlockUninstallAndTamper(applicationContext, prefs)) {
+                    if (isAttemptingToUninstallOrDeactivateCoramin(root, null)) {
+                        executeImmediateAntiUninstallBlock(prefs)
+                        return
+                    }
+                }
+                return
+            }
 
-        if (shouldBlockPackageCompletely(prefs, pkg)) {
-            executeImmediateAppBlock(prefs, pkg)
-            return
-        }
+            if (isIgnoredSystemPackage(applicationContext, pkg)) return
+            if (!isFocusLockOrScheduleActive(prefs, applicationContext)) {
+                evaluateFreeTimeDoomscroll357(
+                    prefs = prefs,
+                    root = root,
+                    event = null,
+                    explicitPkg = pkg,
+                    isHeartbeatTick = false
+                )
+                return
+            }
+
+            if (shouldBlockPackageCompletely(prefs, pkg)) {
+                executeImmediateAppBlock(prefs, pkg)
+                return
+            }
 
         // Surgical YouTube Shorts check
         val blockYoutubeFull = prefs.getBoolean(KEY_BLOCK_YOUTUBE_FULL_APP, true)
@@ -253,10 +331,15 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 if (nowMs - lastInterceptTimestampMs >= 1200L) {
                     lastInterceptTimestampMs = nowMs
                     SoundEngine.triggerViolationSiren(1)
-                    showToastOnMain(
-                        applicationContext,
-                        "🛡️ YouTube Shorts Blocked! Only normal study videos allowed."
+                    val shortsWarning = BlockWarningPolicy.resolve(
+                        category = BlockWarningCategory.YOUTUBE_SHORTS_BLOCK,
+                        targetLabel = "YouTube Shorts",
+                        remainingTimerText = "Study Schedule"
                     )
+                    showToastOnMain(applicationContext, shortsWarning.toastText)
+                    if (MotivationVideoManager.loadConfig(applicationContext).voiceWarningEnabled) {
+                        VoiceReminderEngine.speakContextWarningNow(applicationContext, shortsWarning.voiceSpeechText)
+                    }
                     incrementBlockedCounter(prefs, "YouTube Shorts")
                 }
                 return
@@ -267,124 +350,142 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         val blockInstagramReels = prefs.getBoolean(KEY_BLOCK_INSTAGRAM_REELS, true)
         if (pkg == "com.instagram.android" && blockInstagramReels) {
             if (isInstagramReelsActive(root, null)) {
-                executeImmediateAppBlock(prefs, pkg)
+                executeImmediateAppBlock(prefs, pkg, BlockWarningCategory.STUDY_HOUR_APP_BLOCK)
                 return
             }
         }
 
-        // Browser Website Blocker check
-        val blockBrowserWebsites = prefs.getBoolean(KEY_BLOCK_BROWSER_WEBSITES, false)
-        if (blockBrowserWebsites && isBrowserPackage(pkg) && !isEssentialUnblockableBrowser(pkg)) {
-            val matchedSite = detectBlockedWebsiteInBrowser(root, prefs)
-            if (matchedSite != null) {
-                executeImmediateAppBlock(prefs, "Website: $matchedSite")
+            // Browser Website Blocker check
+            val blockBrowserWebsites = prefs.getBoolean(KEY_BLOCK_BROWSER_WEBSITES, false)
+            if (blockBrowserWebsites && isBrowserPackage(pkg) && !isEssentialUnblockableBrowser(pkg)) {
+                val matchedSite = detectBlockedWebsiteInBrowser(root, prefs)
+                if (matchedSite != null) {
+                    executeImmediateAppBlock(prefs, matchedSite, BlockWarningCategory.WEBSITE_BLOCK)
+                }
             }
+        } catch (_: Throwable) {
         }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        activeServiceInstance = this
-        if (event == null) return
-        if (event.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
-            return
-        }
-        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
-            event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED ||
-            event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED ||
-            event.eventType == AccessibilityEvent.TYPE_VIEW_LONG_CLICKED
-        ) {
-            triggerEventDrivenWatchdogBurst(3)
-        }
-        val eventPkg = event.packageName?.toString() ?: return
-        val root = rootInActiveWindow
-        val rootPkg = root?.packageName?.toString()?.takeIf { it.isNotBlank() }
-
-        // If rootInActiveWindow is a known foreground app different from eventPkg, and this is not a window state transition,
-        // do not let background content events from another package falsely trigger a block on the active app.
-        val pkg = if (
-            rootPkg != null &&
-            !rootPkg.contains("systemui", ignoreCase = true) &&
-            rootPkg != eventPkg &&
-            event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
-            !isSettingsOrInstallerPackage(eventPkg)
-        ) {
-            rootPkg
-        } else {
-            eventPkg
-        }
-
-        val prefs = applicationContext.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
-        ensureV5BlockerStateMigrated(prefs)
-
-        val isSettingsOrInstallerPkg = isSettingsOrInstallerPackage(pkg)
-        val isLauncherPkg = isLauncherPackage(pkg)
-
-        if (isLauncherPkg) {
-            return
-        }
-
-        if (isSettingsOrInstallerPkg || pkg == "android") {
-            if (shouldBlockUninstallAndTamper(applicationContext, prefs)) {
-                if (isAttemptingToUninstallOrDeactivateCoramin(root, event)) {
-                    executeImmediateAntiUninstallBlock(prefs)
-                    return
-                }
+        try {
+            activeServiceInstance = this
+            if (event == null) return
+            if (event.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
+                return
             }
-            return
-        }
-
-        if (isIgnoredSystemPackage(applicationContext, pkg)) return
-        if (!isFocusLockOrScheduleActive(prefs, applicationContext)) {
-            dismissSystemOverlayWindow(applicationContext)
-            return
-        }
-
-        val blockYoutubeFull = prefs.getBoolean(KEY_BLOCK_YOUTUBE_FULL_APP, true)
-        val blockYoutubeShorts = prefs.getBoolean(KEY_BLOCK_YOUTUBE_SHORTS, true)
-        val blockInstagramReels = prefs.getBoolean(KEY_BLOCK_INSTAGRAM_REELS, true)
-
-        // 1. Full App Block check (YouTube full app, TikTok, Instagram, Facebook, or any app toggled by user)
-        if (shouldBlockPackageCompletely(prefs, pkg)) {
-            executeImmediateAppBlock(prefs, pkg)
-            return
-        }
-
-        // 2. Surgical YouTube Shorts Blocker (when full YouTube app is allowed, blocks Shorts player)
-        if (pkg == "com.google.android.youtube" && !blockYoutubeFull && blockYoutubeShorts) {
-            val root = rootInActiveWindow
-            if (isYoutubeShortsActive(root, event)) {
-                val nowMs = System.currentTimeMillis()
-                performGlobalAction(GLOBAL_ACTION_BACK)
-                if (nowMs - lastInterceptTimestampMs >= 1200L) {
-                    lastInterceptTimestampMs = nowMs
-                    SoundEngine.triggerViolationSiren(1)
-                    showToastOnMain(
-                        applicationContext,
-                        "🛡️ YouTube Shorts Blocked! Only normal study videos allowed."
-                    )
-                    incrementBlockedCounter(prefs, "YouTube Shorts")
-                }
+            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+                event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED ||
+                event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED ||
+                event.eventType == AccessibilityEvent.TYPE_VIEW_LONG_CLICKED
+            ) {
+                triggerEventDrivenWatchdogBurst(3)
             }
-            return
-        }
+            val eventPkg = event.packageName?.toString() ?: return
+            val root = runCatching { rootInActiveWindow }.getOrNull()
+            val rootPkg = runCatching { root?.packageName?.toString() }.getOrNull()?.takeIf { it.isNotBlank() }
 
-        // 3. Surgical Instagram Reels Blocker
-        if (pkg == "com.instagram.android" && blockInstagramReels) {
-            val root = rootInActiveWindow
-            if (isInstagramReelsActive(root, event)) {
+            // If rootInActiveWindow is a known foreground app different from eventPkg, and this is not a window state transition,
+            // do not let background content events from another package falsely trigger a block on the active app.
+            val pkg = if (
+                rootPkg != null &&
+                !rootPkg.contains("systemui", ignoreCase = true) &&
+                rootPkg != eventPkg &&
+                event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+                !isSettingsOrInstallerPackage(eventPkg)
+            ) {
+                rootPkg
+            } else {
+                eventPkg
+            }
+
+            val prefs = applicationContext.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
+            ensureV5BlockerStateMigrated(prefs)
+
+            val isSettingsOrInstallerPkg = isSettingsOrInstallerPackage(pkg)
+            val isLauncherPkg = isLauncherPackage(pkg)
+
+            if (isLauncherPkg) {
+                return
+            }
+
+            if (isSettingsOrInstallerPkg || pkg == "android") {
+                if (shouldBlockUninstallAndTamper(applicationContext, prefs)) {
+                    if (isAttemptingToUninstallOrDeactivateCoramin(root, event)) {
+                        executeImmediateAntiUninstallBlock(prefs)
+                        return
+                    }
+                }
+                return
+            }
+
+            if (isIgnoredSystemPackage(applicationContext, pkg)) return
+            if (!isFocusLockOrScheduleActive(prefs, applicationContext)) {
+                val startedFastCounting = evaluateFreeTimeDoomscroll357(
+                    prefs = prefs,
+                    root = root,
+                    event = event,
+                    explicitPkg = pkg,
+                    isHeartbeatTick = false
+                )
+                if (startedFastCounting) {
+                    // Immediately shift heartbeat from 5s idle standby to 1s precision when user enters a distraction app
+                    watchdogHandler.removeCallbacks(scheduleHeartbeatRunnable)
+                    watchdogHandler.postDelayed(scheduleHeartbeatRunnable, 1000L)
+                }
+                return
+            }
+
+            val blockYoutubeFull = prefs.getBoolean(KEY_BLOCK_YOUTUBE_FULL_APP, true)
+            val blockYoutubeShorts = prefs.getBoolean(KEY_BLOCK_YOUTUBE_SHORTS, true)
+            val blockInstagramReels = prefs.getBoolean(KEY_BLOCK_INSTAGRAM_REELS, true)
+
+            // 1. Full App Block check (YouTube full app, TikTok, Instagram, Facebook, or any app toggled by user)
+            if (shouldBlockPackageCompletely(prefs, pkg)) {
                 executeImmediateAppBlock(prefs, pkg)
                 return
             }
-        }
 
-        // 4. Real Browser Website Blocker over Wi-Fi / Mobile Data
-        val blockBrowserWebsites = prefs.getBoolean(KEY_BLOCK_BROWSER_WEBSITES, false)
-        if (blockBrowserWebsites && isBrowserPackage(pkg) && !isEssentialUnblockableBrowser(pkg)) {
-            val root = rootInActiveWindow
-            val matchedSite = detectBlockedWebsiteInBrowser(root, prefs)
-            if (matchedSite != null) {
-                executeImmediateAppBlock(prefs, "Website: $matchedSite")
+            // 2. Surgical YouTube Shorts Blocker (when full YouTube app is allowed, blocks Shorts player)
+            if (pkg == "com.google.android.youtube" && !blockYoutubeFull && blockYoutubeShorts) {
+                if (isYoutubeShortsActive(root, event)) {
+                    val nowMs = System.currentTimeMillis()
+                    performGlobalAction(GLOBAL_ACTION_BACK)
+                    if (nowMs - lastInterceptTimestampMs >= 1200L) {
+                        lastInterceptTimestampMs = nowMs
+                        SoundEngine.triggerViolationSiren(1)
+                        val shortsWarning = BlockWarningPolicy.resolve(
+                            category = BlockWarningCategory.YOUTUBE_SHORTS_BLOCK,
+                            targetLabel = "YouTube Shorts",
+                            remainingTimerText = "Study Schedule"
+                        )
+                        showToastOnMain(applicationContext, shortsWarning.toastText)
+                        if (MotivationVideoManager.loadConfig(applicationContext).voiceWarningEnabled) {
+                            VoiceReminderEngine.speakContextWarningNow(applicationContext, shortsWarning.voiceSpeechText)
+                        }
+                        incrementBlockedCounter(prefs, "YouTube Shorts")
+                    }
+                }
+                return
             }
+
+            // 3. Surgical Instagram Reels Blocker
+            if (pkg == "com.instagram.android" && blockInstagramReels) {
+                if (isInstagramReelsActive(root, event)) {
+                    executeImmediateAppBlock(prefs, pkg, BlockWarningCategory.STUDY_HOUR_APP_BLOCK)
+                    return
+                }
+            }
+
+            // 4. Real Browser Website Blocker over Wi-Fi / Mobile Data
+            val blockBrowserWebsites = prefs.getBoolean(KEY_BLOCK_BROWSER_WEBSITES, false)
+            if (blockBrowserWebsites && isBrowserPackage(pkg) && !isEssentialUnblockableBrowser(pkg)) {
+                val matchedSite = detectBlockedWebsiteInBrowser(root, prefs)
+                if (matchedSite != null) {
+                    executeImmediateAppBlock(prefs, matchedSite, BlockWarningCategory.WEBSITE_BLOCK)
+                }
+            }
+        } catch (_: Throwable) {
         }
     }
 
@@ -410,21 +511,26 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         val nowAntiMs = System.currentTimeMillis()
         if (nowAntiMs - lastAntiUninstallBlockMs >= 1500L) {
             lastAntiUninstallBlockMs = nowAntiMs
+            val antiWarning = BlockWarningPolicy.resolve(
+                category = BlockWarningCategory.ANTI_UNINSTALL_TAMPER,
+                targetLabel = "Coramin OS",
+                remainingTimerText = "Anti-Uninstall Guard"
+            )
             interceptAndShowRealBlockShield(
-                applicationContext,
-                prefs,
-                "Anti-Uninstall Shield"
+                context = applicationContext,
+                prefs = prefs,
+                pkg = "Coramin OS",
+                category = BlockWarningCategory.ANTI_UNINSTALL_TAMPER
             )
-            showToastOnMain(
-                applicationContext,
-                "🔒 Protected by Focus Guard • Uninstall Blocked"
-            )
+            showToastOnMain(applicationContext, antiWarning.toastText)
         }
     }
 
     private fun executeImmediateAppBlock(
         prefs: android.content.SharedPreferences,
-        pkgOrLabel: String
+        pkgOrLabel: String,
+        category: BlockWarningCategory = BlockWarningCategory.STUDY_HOUR_APP_BLOCK,
+        customTimerLabel: String? = null
     ) {
         lastKnownForegroundPkg = null
         lastUsageStatsQueryMs = 0L
@@ -436,7 +542,13 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         val nowMs = System.currentTimeMillis()
         if (nowMs - lastInterceptTimestampMs >= 1000L) {
             lastInterceptTimestampMs = nowMs
-            interceptAndShowRealBlockShield(applicationContext, prefs, pkgOrLabel)
+            interceptAndShowRealBlockShield(
+                context = applicationContext,
+                prefs = prefs,
+                pkg = pkgOrLabel,
+                category = category,
+                customTimerLabel = customTimerLabel
+            )
         }
     }
 
@@ -608,14 +720,54 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                         }
                     }
 
-                    // If the active foreground window is Settings or PackageInstaller and does NOT mention Coramin,
-                    // the user is managing or uninstalling ANOTHER app — return false immediately!
+                    val isPotentialColorOsConfirmSheet = (nowMs - lastSeenCoraminSettingsMs) < 5000L &&
+                        list.any {
+                            it.equals("Stop", ignoreCase = true) ||
+                                it.equals("Turn off", ignoreCase = true) ||
+                                it.equals("Cancel", ignoreCase = true) ||
+                                it.equals("বাতিল")
+                        }
                     if (isSettingsOrInstallerPackage(rPkg) &&
-                        list.none { it.contains("Coramin", ignoreCase = true) }
+                        list.none { it.contains("Coramin", ignoreCase = true) } &&
+                        !isPotentialColorOsConfirmSheet
                     ) {
-                        return false
+                        // Fast-path skip only if not a ColorOS confirmation dialog right after Coramin Settings
+                        val otherWinHasCoramin = runCatching {
+                            windows?.any { w ->
+                                val wRoot = w.root ?: return@any false
+                                val wPkg = wRoot.packageName?.toString().orEmpty()
+                                if (!isSettingsOrInstallerPackage(wPkg)) return@any false
+                                val t = mutableListOf<String>()
+                                collectVisibleNodeTexts(wRoot, t)
+                                t.any { it.contains("Coramin", ignoreCase = true) }
+                            } == true
+                        }.getOrDefault(false)
+                        if (!otherWinHasCoramin) {
+                            return false
+                        }
                     }
                     snapshots.add(WindowSnapshot(rPkg, false, list))
+                }
+            }
+        }
+
+        // Also inspect interactive overlay/bottom-sheet windows (e.g. ColorOS Stop/Turn off dialog)
+        runCatching {
+            windows?.forEach { win ->
+                val wRoot = win.root ?: return@forEach
+                val wPkg = wRoot.packageName?.toString().orEmpty()
+                if (wPkg.isBlank() ||
+                    wPkg == applicationContext.packageName ||
+                    wPkg.contains("systemui", ignoreCase = true) ||
+                    isLauncherPackage(wPkg)
+                ) {
+                    return@forEach
+                }
+                if (root != null && wRoot == root) return@forEach
+                val wList = mutableListOf<String>()
+                collectVisibleNodeTexts(wRoot, wList)
+                if (wList.isNotEmpty()) {
+                    snapshots.add(WindowSnapshot(wPkg, false, wList))
                 }
             }
         }
@@ -640,8 +792,33 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             }
         }
 
+        val anySnapshotMentionsCoramin = snapshots.any { snap ->
+            snap.texts.any { it.contains("Coramin", ignoreCase = true) }
+        }
+        if (anySnapshotMentionsCoramin) {
+            lastSeenCoraminSettingsMs = nowMs
+        }
+
         for (snap in snapshots) {
             val winTexts = snap.texts
+            // Catch ColorOS/Android bottom-sheet "Stop"/"Turn off" dialogs shown immediately on top of Coramin OS Settings
+            val isColorOsStopBottomSheet = activeServiceInstance != null &&
+                (nowMs - serviceConnectedTimestampMs) > 4000L &&
+                (anySnapshotMentionsCoramin || (nowMs - lastSeenCoraminSettingsMs) < 5000L) &&
+                isSettingsOrInstallerPackage(snap.pkg) &&
+                winTexts.any {
+                    it.equals("Stop", ignoreCase = true) ||
+                        it.equals("Turn off", ignoreCase = true) ||
+                        it.contains("Stop Coramin", ignoreCase = true) ||
+                        it.contains("Turn off Coramin", ignoreCase = true) ||
+                        it.equals("বন্ধ করুন") ||
+                        it.equals("থামান")
+                } &&
+                winTexts.any { it.equals("Cancel", ignoreCase = true) || it.equals("বাতিল", ignoreCase = true) }
+            if (isColorOsStopBottomSheet) {
+                return true
+            }
+
             // Must explicitly mention "Coramin" inside THIS specific Settings/PackageInstaller window!
             val hasCoraminInThisWindow = winTexts.any { it.contains("Coramin", ignoreCase = true) }
             if (!hasCoraminInThisWindow) continue
@@ -728,18 +905,58 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 }
             }
 
-            // 5. Accessibility Service Toggle screen specifically for Coramin OS
-            if ((nowMs - serviceConnectedTimestampMs) > 2000L) {
-                if (cls.contains("InstalledAccessibilityService", ignoreCase = true) ||
-                    cls.contains("ToggleAccessibilityServicePreferenceFragment", ignoreCase = true) ||
-                    winTexts.any {
-                        it.contains("Use Coramin", ignoreCase = true) ||
-                            it.contains("Use service", ignoreCase = true) ||
-                            it.contains("Coramin OS shortcut", ignoreCase = true) ||
-                            it.contains("Stop Coramin", ignoreCase = true) ||
-                            it.contains("Turn off Coramin", ignoreCase = true)
-                    }
-                ) {
+            // 5. Accessibility Service Toggle Page & Deactivation Dialog specifically for Coramin OS:
+            // Because this code ONLY executes while activeServiceInstance != null (the service is genuinely alive & healthy!),
+            // blocking the Coramin OS Accessibility detail/toggle screen prevents turning OFF Accessibility at all.
+            // If ColorOS ever breaks the service ("Not working. Tap for info."), activeServiceInstance is null and this
+            // callback is not running anyway, so the user can always open Accessibility Settings to repair it (OFF -> ON).
+            if (activeServiceInstance != null && (nowMs - serviceConnectedTimestampMs) > 4000L) {
+                val isDownloadedAppsMultiList = winTexts.any {
+                    it.equals("Downloaded apps", ignoreCase = true) ||
+                        it.equals("Installed apps", ignoreCase = true) ||
+                        it.equals("Installed services", ignoreCase = true) ||
+                        it.equals("ডাউনলোড করা অ্যাপ", ignoreCase = true)
+                } && winTexts.none {
+                    it.contains("Use Coramin", ignoreCase = true) ||
+                        it.contains("Coramin OS shortcut", ignoreCase = true) ||
+                        it.contains("Stop Coramin", ignoreCase = true) ||
+                        it.contains("Turn off Coramin", ignoreCase = true)
+                }
+
+                val isCoraminAccessibilityTogglePage = !isDownloadedAppsMultiList && (
+                    cls.contains("ToggleAccessibilityService", ignoreCase = true) ||
+                        cls.contains("AccessibilityServiceDetail", ignoreCase = true) ||
+                        winTexts.any {
+                            it.contains("Use Coramin", ignoreCase = true) ||
+                                it.contains("Coramin OS shortcut", ignoreCase = true) ||
+                                it.contains("Stop Coramin", ignoreCase = true) ||
+                                it.contains("Turn off Coramin", ignoreCase = true) ||
+                                it.contains("Tap Stop to turn off", ignoreCase = true) ||
+                                it.contains("Tap Turn off", ignoreCase = true) ||
+                                it.contains("Full control of your device", ignoreCase = true) ||
+                                it.contains("Control your device", ignoreCase = true) ||
+                                it.contains("View and control screen", ignoreCase = true) ||
+                                it.contains("View and perform actions", ignoreCase = true) ||
+                                it.contains("Observe your actions", ignoreCase = true) ||
+                                it.contains("Accessibility shortcut", ignoreCase = true) ||
+                                it.equals("Shortcut", ignoreCase = true) ||
+                                it.contains("শর্টকাট") ||
+                                it.contains("থামাতে চান") ||
+                                it.contains("বন্ধ করতে চান")
+                        } || (
+                        isSettingsOrInstallerPackage(snap.pkg) &&
+                            winTexts.size <= 30 &&
+                            winTexts.any { it.contains("Accessibility", ignoreCase = true) || it.contains("অ্যাক্সেসিবিলিটি") } &&
+                            winTexts.any {
+                                it.equals("On", ignoreCase = true) ||
+                                    it.equals("Off", ignoreCase = true) ||
+                                    it.equals("Stop", ignoreCase = true) ||
+                                    it.equals("Turn off", ignoreCase = true) ||
+                                    it.contains("Service", ignoreCase = true)
+                            }
+                        )
+                    )
+                if (isCoraminAccessibilityTogglePage) {
                     return true
                 }
             }
@@ -771,35 +988,158 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         return false
     }
 
+    /**
+     * Free-Time 3/57 Anti-Doomscroll Guard evaluator (runs outside scheduled Study Hours):
+     * - Checks background Wi-Fi / Online status.
+     * - Distinguishes YouTube Shorts/Reels from normal YouTube Class/Study videos.
+     * - Tracks 3-minute scroll allowance -> slams 57-minute auto-cooldown lock!
+     * Returns true when actively counting down inside a monitored distraction app so heartbeat runs at 1s precision.
+     */
+    private fun evaluateFreeTimeDoomscroll357(
+        prefs: android.content.SharedPreferences,
+        root: AccessibilityNodeInfo?,
+        event: AccessibilityEvent?,
+        explicitPkg: String?,
+        isHeartbeatTick: Boolean
+    ): Boolean {
+        val nowMs = System.currentTimeMillis()
+        val snap = Doomscroll357Engine.loadSnapshot(applicationContext, nowMs)
+        if (!snap.config.enabled) {
+            dismissSystemOverlayIfNotProtected(
+                context = applicationContext,
+                protectedCategories = setOf(BlockWarningCategory.ANTI_UNINSTALL_TAMPER)
+            )
+            lastDoomscrollTickMs = 0L
+            return false
+        }
+
+        val rootPkg = runCatching { root?.packageName?.toString() }.getOrNull()?.takeIf { it.isNotBlank() }
+        val pkg = when {
+            !explicitPkg.isNullOrBlank() -> explicitPkg
+            rootPkg != null && !rootPkg.contains("systemui", ignoreCase = true) -> rootPkg
+            isUsageStatsPermissionGranted(applicationContext) ->
+                detectForegroundPackageViaUsageStats(applicationContext) ?: rootPkg.orEmpty()
+            else -> rootPkg.orEmpty()
+        }
+
+        val isOnline = isOnlineForDoomscroll357(applicationContext, prefs, snap.config.wifiOnly)
+        val isYoutubePkg = pkg in Doomscroll357Config.YOUTUBE_PACKAGES
+        val isYtShorts = if (isYoutubePkg) isYoutubeShortsActive(root, event) else false
+
+        val deltaSec = if (isHeartbeatTick) {
+            val prev = lastDoomscrollTickMs
+            lastDoomscrollTickMs = nowMs
+            if (prev <= 0L) 1 else ((nowMs - prev + 500L) / 1000L).toInt().coerceIn(1, 5)
+        } else {
+            0
+        }
+
+        val result = Doomscroll357Engine.tickAndPersist(
+            context = applicationContext,
+            foregroundPackage = pkg,
+            isYoutubeShortsVisible = isYtShorts,
+            isOnlineConditionMet = isOnline,
+            deltaSeconds = deltaSec,
+            nowMs = nowMs
+        )
+
+        val coolMinsLeft = ((result.snapshot.remainingCooldownSeconds(nowMs) + 59) / 60).coerceAtLeast(1)
+
+        when (result.action) {
+            Doomscroll357Action.WARN_ONE_MINUTE_LEFT -> {
+                showToastOnMain(
+                    applicationContext,
+                    "⏳ 3/57 Guard: ১ মিনিট বাকি! এরপর ${result.snapshot.config.cooldownMinutes}m লক হবে।"
+                )
+            }
+            Doomscroll357Action.WARN_FIFTEEN_SECONDS_LEFT -> {
+                SoundEngine.playQuizUrgentTick()
+                showToastOnMain(
+                    applicationContext,
+                    "⚠️ মাত্র ১৫ সেকেন্ড বাকি! এরপর ${result.snapshot.config.cooldownMinutes} মিনিট ব্লক হবে।"
+                )
+            }
+            Doomscroll357Action.SLAM_COOLDOWN_NOW,
+            Doomscroll357Action.ENFORCE_ACTIVE_COOLDOWN -> {
+                if (result.isYoutubeShortsOnlyTarget) {
+                    // Kick out of Shorts ONLY so the user can still watch normal YouTube Classes!
+                    performGlobalAction(GLOBAL_ACTION_BACK)
+                    if (nowMs - lastInterceptTimestampMs >= 1400L) {
+                        lastInterceptTimestampMs = nowMs
+                        SoundEngine.playAnimeSealEngage()
+                        val shortsWarning = BlockWarningPolicy.resolve(
+                            category = BlockWarningCategory.YOUTUBE_SHORTS_BLOCK,
+                            targetLabel = "YouTube Shorts",
+                            remainingTimerText = "${coolMinsLeft}m Cooldown"
+                        )
+                        showToastOnMain(applicationContext, shortsWarning.toastText)
+                        if (MotivationVideoManager.loadConfig(applicationContext).voiceWarningEnabled) {
+                            VoiceReminderEngine.speakContextWarningNow(applicationContext, shortsWarning.voiceSpeechText)
+                        }
+                        incrementBlockedCounter(prefs, "YouTube Shorts (3/57)")
+                    }
+                } else {
+                    val cooldownWarning = BlockWarningPolicy.resolve(
+                        category = BlockWarningCategory.DOOMSCROLL_357_COOLDOWN,
+                        targetLabel = friendlyAppName(applicationContext, pkg),
+                        remainingTimerText = "${coolMinsLeft}m"
+                    )
+                    if (nowMs - lastInterceptTimestampMs >= 1200L) {
+                        showToastOnMain(applicationContext, cooldownWarning.toastText)
+                    }
+                    executeImmediateAppBlock(
+                        prefs = prefs,
+                        pkgOrLabel = pkg,
+                        category = BlockWarningCategory.DOOMSCROLL_357_COOLDOWN,
+                        customTimerLabel = "${coolMinsLeft}m"
+                    )
+                }
+                return false
+            }
+            Doomscroll357Action.NONE -> {
+                if (!result.snapshot.isInCooldown(nowMs)) {
+                    dismissSystemOverlayIfNotProtected(
+                        context = applicationContext,
+                        protectedCategories = setOf(BlockWarningCategory.ANTI_UNINSTALL_TAMPER)
+                    )
+                }
+            }
+        }
+
+        return result.snapshot.phase == Doomscroll357Phase.ALLOWANCE_COUNTING
+    }
+
     private fun isYoutubeShortsActive(
         root: AccessibilityNodeInfo?,
         event: AccessibilityEvent?
     ): Boolean {
         val cls = event?.className?.toString().orEmpty()
         if (cls.contains("ReelWatchActivity", ignoreCase = true) ||
-            cls.contains("Shorts", ignoreCase = true) ||
-            cls.contains("Reel", ignoreCase = true)
+            cls.contains("ShortsWatch", ignoreCase = true) ||
+            cls.contains("ReelWatchFragment", ignoreCase = true)
         ) {
             return true
         }
         if (root == null) return false
 
+        val pkgPrefix = root.packageName?.toString()?.takeIf { it.isNotBlank() } ?: "com.google.android.youtube"
         val shortsViewIds = listOf(
-            "com.google.android.youtube:id/reel_recycler",
-            "com.google.android.youtube:id/reel_player_page_container",
-            "com.google.android.youtube:id/reel_watch_fragment_root",
-            "com.google.android.youtube:id/shorts_player_container",
-            "com.google.android.youtube:id/reel_multi_format_link_view",
-            "com.google.android.youtube:id/reel_rhs_container"
+            "$pkgPrefix:id/reel_recycler",
+            "$pkgPrefix:id/reel_player_page_container",
+            "$pkgPrefix:id/reel_watch_fragment_root",
+            "$pkgPrefix:id/shorts_player_container",
+            "$pkgPrefix:id/reel_multi_format_link_view",
+            "$pkgPrefix:id/reel_rhs_container",
+            "$pkgPrefix:id/reel_dyn_remix",
+            "$pkgPrefix:id/reel_dyn_like",
+            "$pkgPrefix:id/reel_dyn_comment",
+            "$pkgPrefix:id/reel_dyn_share",
+            "$pkgPrefix:id/reel_player_overlay",
+            "$pkgPrefix:id/reel_progress_bar"
         )
         for (id in shortsViewIds) {
             val nodes = runCatching { root.findAccessibilityNodeInfosByViewId(id) }.getOrNull()
             if (!nodes.isNullOrEmpty()) return true
-        }
-
-        val remixNodes = runCatching { root.findAccessibilityNodeInfosByText("Remix") }.getOrNull()
-        if (!remixNodes.isNullOrEmpty()) {
-            return true
         }
         return false
     }
@@ -907,6 +1247,9 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
 
         @Volatile
         private var activeOverlayView: LinearLayout? = null
+
+        @Volatile
+        private var activeOverlayCategory: BlockWarningCategory? = null
 
         /**
          * Commercial Anti-Clock-Tamper Engine:
@@ -1061,8 +1404,18 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             }
 
             pulseAction()
-            interceptAndShowRealBlockShield(appCtx, prefs, "Anti-Uninstall Shield")
-            showToastOnMain(appCtx, "🔒 Protected by Focus Guard • Uninstall Blocked")
+            val antiWarning = BlockWarningPolicy.resolve(
+                category = BlockWarningCategory.ANTI_UNINSTALL_TAMPER,
+                targetLabel = "Coramin OS",
+                remainingTimerText = "Anti-Uninstall Guard"
+            )
+            interceptAndShowRealBlockShield(
+                context = appCtx,
+                prefs = prefs,
+                pkg = "Coramin OS",
+                category = BlockWarningCategory.ANTI_UNINSTALL_TAMPER
+            )
+            showToastOnMain(appCtx, antiWarning.toastText)
 
             listOf(120L, 280L, 500L, 850L).forEach { delayMs ->
                 mainHandler.postDelayed({ pulseAction() }, delayMs)
@@ -1083,12 +1436,13 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         }
 
         fun isNowInMinuteWindow(nowMin: Int, startMin: Int, endMin: Int): Boolean {
+            val n = Math.floorMod(nowMin, 1440)
             val s = startMin.coerceIn(0, 1439)
             val e = endMin.coerceIn(0, 1439)
             return if (s <= e) {
-                nowMin in s..e
+                n in s..e
             } else {
-                nowMin >= s || nowMin <= e
+                n >= s || n <= e
             }
         }
 
@@ -1181,6 +1535,29 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             lastWifiAtHomeCached = result
             lastWifiCheckTimestampMs = nowMs
             return result
+        }
+
+        /**
+         * Background Online/Wi-Fi check for Free-Time 3/57 Anti-Doomscroll Guard:
+         * - When [wifiOnly] is true: triggers when Wi-Fi / Home Wi-Fi is connected.
+         * - When [wifiOnly] is false: triggers whenever any internet connection (Wi-Fi or Mobile Data) is active.
+         */
+        fun isOnlineForDoomscroll357(
+            context: Context,
+            prefs: android.content.SharedPreferences,
+            wifiOnly: Boolean
+        ): Boolean {
+            if (wifiOnly) {
+                return isCurrentlyAtHomeOnWifi(context, prefs)
+            }
+            return try {
+                val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+                val activeNet = cm?.activeNetwork ?: return false
+                val caps = cm.getNetworkCapabilities(activeNet) ?: return false
+                caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            } catch (_: Throwable) {
+                true
+            }
         }
 
         /**
@@ -1711,9 +2088,11 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
 
         fun isSettingsOrInstallerPackage(pkg: String): Boolean {
             return pkg.contains("settings", ignoreCase = true) ||
+                pkg.contains("accessibility", ignoreCase = true) ||
                 pkg.contains("packageinstaller", ignoreCase = true) ||
                 pkg.contains("appdetail", ignoreCase = true) ||
                 pkg.contains("appmanager", ignoreCase = true) ||
+                pkg.contains("phonemanager", ignoreCase = true) ||
                 pkg.contains("securitycenter", ignoreCase = true) ||
                 pkg.contains("safecenter", ignoreCase = true) ||
                 pkg.contains("permissioncontroller", ignoreCase = true) ||
@@ -1740,8 +2119,35 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
 
             val prefs = context.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
             ensureV5BlockerStateMigrated(prefs)
+
+            // Fallback Anti-Tamper Guard even if Accessibility is OFF:
+            // Block opening DeviceAdminAdd so Coramin OS Device Admin cannot be deactivated to uninstall the app!
+            val fgPair = if (activeServiceInstance == null && isUsageStatsPermissionGranted(context)) {
+                detectForegroundPackageAndClassViaUsageStats(context)
+            } else {
+                null
+            }
+            if (fgPair != null &&
+                shouldBlockUninstallAndTamper(context, prefs) &&
+                CoraminDeviceAdminReceiver.isAntiUninstallActive(context)
+            ) {
+                val fgCls = fgPair.second.orEmpty()
+                if (fgCls.contains("DeviceAdminAdd", ignoreCase = true)) {
+                    val nowMs = System.currentTimeMillis()
+                    if (nowMs - lastInterceptTimestampMs >= 900L) {
+                        lastInterceptTimestampMs = nowMs
+                        triggerEmergencyAntiUninstallIntervention(context)
+                    }
+                    return
+                }
+            }
+
             if (!isFocusLockOrScheduleActive(prefs, context)) {
-                dismissSystemOverlayWindow(context)
+                val preserve = mutableSetOf(BlockWarningCategory.ANTI_UNINSTALL_TAMPER)
+                if (Doomscroll357Engine.loadSnapshot(context).isInCooldown()) {
+                    preserve.add(BlockWarningCategory.DOOMSCROLL_357_COOLDOWN)
+                }
+                dismissSystemOverlayIfNotProtected(context, preserve)
                 return
             }
 
@@ -1749,6 +2155,8 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             val liveRootPkg = runCatching { activeServiceInstance?.rootInActiveWindow?.packageName?.toString() }.getOrNull()
             val currentPkg = if (!liveRootPkg.isNullOrBlank()) {
                 liveRootPkg
+            } else if (fgPair != null) {
+                fgPair.first
             } else if (isUsageStatsPermissionGranted(context)) {
                 detectForegroundPackageViaUsageStats(context)
             } else {
@@ -1763,10 +2171,13 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             }
 
             val blockYoutubeShorts = prefs.getBoolean(KEY_BLOCK_YOUTUBE_SHORTS, true)
-            val shouldBlock = shouldBlockPackageCompletely(prefs, currentPkg) ||
-                (currentPkg == "com.google.android.youtube" && blockYoutubeShorts && !isAccessibilityServiceEnabled(context))
+            val blockFullPkg = shouldBlockPackageCompletely(prefs, currentPkg)
+            val isYoutubeShortsFallback = !blockFullPkg &&
+                currentPkg == "com.google.android.youtube" &&
+                blockYoutubeShorts &&
+                !isAccessibilityServiceEnabled(context)
 
-            if (shouldBlock) {
+            if (blockFullPkg || isYoutubeShortsFallback) {
                 lastKnownForegroundPkg = null
                 lastUsageStatsQueryMs = 0L
                 // Always kick the blocked app to Home Screen immediately so it never stays open underneath
@@ -1774,44 +2185,52 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 val nowMs = System.currentTimeMillis()
                 if (nowMs - lastInterceptTimestampMs < 1100L) return
                 lastInterceptTimestampMs = nowMs
-                interceptAndShowRealBlockShield(context, prefs, currentPkg)
+                val fallbackCategory = if (isYoutubeShortsFallback) {
+                    BlockWarningCategory.YOUTUBE_SHORTS_BLOCK
+                } else {
+                    BlockWarningCategory.STUDY_HOUR_APP_BLOCK
+                }
+                interceptAndShowRealBlockShield(context, prefs, currentPkg, fallbackCategory)
             }
         }
 
         fun detectForegroundPackageViaUsageStats(context: Context): String? {
+            return detectForegroundPackageAndClassViaUsageStats(context)?.first
+        }
+
+        fun detectForegroundPackageAndClassViaUsageStats(context: Context): Pair<String, String?>? {
             return try {
                 val end = System.currentTimeMillis()
-                if (end - lastUsageStatsQueryMs < 800L && lastKnownForegroundPkg != null) {
-                    return lastKnownForegroundPkg
-                }
-                lastUsageStatsQueryMs = end
                 val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
                     ?: return null
-                val begin = end - 10_000L
+                // Look back 15 minutes (not just 10s!) so apps opened earlier are still detected cleanly
+                val begin = end - 15 * 60_000L
                 val events = usm.queryEvents(begin, end)
                 val event = UsageEvents.Event()
 
                 // Track whether each package's MOST RECENT state is foreground (resumed) vs background (paused)
-                val packageStateMap = mutableMapOf<String, Pair<Boolean, Long>>()
+                data class PkgState(val isResumed: Boolean, val ts: Long, val cls: String?)
+                val packageStateMap = mutableMapOf<String, PkgState>()
 
                 while (events.hasNextEvent()) {
                     events.getNextEvent(event)
                     val ePkg = event.packageName ?: continue
                     val ts = event.timeStamp
+                    val cls = event.className
                     when (event.eventType) {
                         UsageEvents.Event.ACTIVITY_RESUMED,
                         UsageEvents.Event.MOVE_TO_FOREGROUND -> {
                             val prev = packageStateMap[ePkg]
-                            if (prev == null || ts >= prev.second) {
-                                packageStateMap[ePkg] = Pair(true, ts)
+                            if (prev == null || ts >= prev.ts) {
+                                packageStateMap[ePkg] = PkgState(true, ts, cls)
                             }
                         }
                         UsageEvents.Event.ACTIVITY_PAUSED,
                         UsageEvents.Event.MOVE_TO_BACKGROUND,
                         UsageEvents.Event.ACTIVITY_STOPPED -> {
                             val prev = packageStateMap[ePkg]
-                            if (prev == null || ts >= prev.second) {
-                                packageStateMap[ePkg] = Pair(false, ts)
+                            if (prev == null || ts >= prev.ts) {
+                                packageStateMap[ePkg] = PkgState(false, ts, prev?.cls ?: cls)
                             }
                         }
                     }
@@ -1819,12 +2238,13 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
 
                 // Pick the package that is STILL in the foreground (isResumed == true) with the latest timestamp
                 val activeEntry = packageStateMap.entries
-                    .filter { it.value.first }
-                    .maxByOrNull { it.value.second }
+                    .filter { it.value.isResumed }
+                    .maxByOrNull { it.value.ts }
 
                 val latestPkg = activeEntry?.key
                 lastKnownForegroundPkg = latestPkg
-                latestPkg
+                lastUsageStatsQueryMs = end
+                if (latestPkg != null) Pair(latestPkg, activeEntry.value.cls) else null
             } catch (_: Throwable) {
                 null
             }
@@ -1837,14 +2257,26 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         fun interceptAndShowRealBlockShield(
             context: Context,
             prefs: android.content.SharedPreferences,
-            pkg: String
+            pkg: String,
+            category: BlockWarningCategory = BlockWarningCategory.STUDY_HOUR_APP_BLOCK,
+            customTimerLabel: String? = null
         ) {
-            val label = friendlyAppName(context, pkg)
-            val pkgTimer = getPackageRemainingLockLabel(prefs, pkg)
+            val label = when (category) {
+                BlockWarningCategory.ANTI_UNINSTALL_TAMPER -> "Coramin OS"
+                BlockWarningCategory.WEBSITE_BLOCK -> pkg.removePrefix("Website:").trim().ifBlank { "Blocked Website" }
+                else -> friendlyAppName(context, pkg)
+            }
+            val pkgTimer = if (category == BlockWarningCategory.STUDY_HOUR_APP_BLOCK) {
+                getPackageRemainingLockLabel(prefs, pkg)
+            } else {
+                ""
+            }
             val globalTimer = if (isMultiDayHardLockActive(prefs)) getRemainingHardLockLabel(prefs) else ""
             val timerDisplay = when {
+                !customTimerLabel.isNullOrBlank() -> customTimerLabel
                 pkgTimer.isNotBlank() -> pkgTimer.removePrefix("🔒 ").trim()
                 globalTimer.isNotBlank() && globalTimer != "Not Locked" -> globalTimer
+                category == BlockWarningCategory.ANTI_UNINSTALL_TAMPER -> "Anti-Uninstall Shield Active"
                 else -> "Active Focus Lock"
             }
 
@@ -1854,12 +2286,27 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
 
             Handler(Looper.getMainLooper()).post {
                 if (isOverlayPermissionGranted(context)) {
-                    showSystemOverlayBlockWindow(context.applicationContext, label, timerDisplay)
-                } else {
-                    showToastOnMain(
-                        context,
-                        "🔒 $label Locked ($timerDisplay)"
+                    showSystemOverlayBlockWindow(
+                        appContext = context.applicationContext,
+                        blockedAppLabel = label,
+                        remainingTimerText = timerDisplay,
+                        category = category
                     )
+                } else {
+                    val videoCfg = MotivationVideoManager.loadConfig(context.applicationContext)
+                    val warning = BlockWarningPolicy.resolve(
+                        category = category,
+                        targetLabel = label,
+                        remainingTimerText = timerDisplay,
+                        customStudyMessage = videoCfg.warningMessage
+                    )
+                    if (videoCfg.voiceWarningEnabled) {
+                        VoiceReminderEngine.speakContextWarningNow(
+                            context.applicationContext,
+                            warning.voiceSpeechText
+                        )
+                    }
+                    showToastOnMain(context, warning.toastText)
                 }
             }
         }
@@ -1867,7 +2314,8 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         private fun showSystemOverlayBlockWindow(
             appContext: Context,
             blockedAppLabel: String,
-            remainingTimerText: String
+            remainingTimerText: String,
+            category: BlockWarningCategory = BlockWarningCategory.STUDY_HOUR_APP_BLOCK
         ) {
             try {
                 val wm = appContext.getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return
@@ -1880,6 +2328,15 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                         appContext.resources.displayMetrics
                     ).toInt()
                 }
+
+                val videoCfg = MotivationVideoManager.loadConfig(appContext)
+                val warning = BlockWarningPolicy.resolve(
+                    category = category,
+                    targetLabel = blockedAppLabel,
+                    remainingTimerText = remainingTimerText,
+                    customStudyMessage = videoCfg.warningMessage
+                )
+                val accentColor = warning.accentHex
 
                 val root = LinearLayout(appContext).apply {
                     orientation = LinearLayout.VERTICAL
@@ -1907,14 +2364,13 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                         )
                     ).apply {
                         cornerRadius = dp(28).toFloat()
-                        setStroke(dp(1), Color.parseColor("#38BDF8"))
+                        setStroke(dp(1), accentColor)
                     }
                     setPadding(dp(26), dp(30), dp(26), dp(28))
                 }
 
-                val videoCfg = MotivationVideoManager.loadConfig(appContext)
                 if (videoCfg.voiceWarningEnabled) {
-                    VoiceReminderEngine.speakMotivationWarningNow(appContext, videoCfg.warningMessage)
+                    VoiceReminderEngine.speakContextWarningNow(appContext, warning.voiceSpeechText)
                 }
 
                 val shieldEmblem = ImageView(appContext).apply {
@@ -1924,7 +2380,7 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                     background = GradientDrawable().apply {
                         cornerRadius = dp(20).toFloat()
                         setColor(Color.parseColor("#1E293B"))
-                        setStroke(dp(2), Color.parseColor("#38BDF8"))
+                        setStroke(dp(2), accentColor)
                     }
                     layoutParams = LinearLayout.LayoutParams(dp(92), dp(92)).apply {
                         bottomMargin = dp(12)
@@ -1932,16 +2388,16 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 }
 
                 val badgeView = TextView(appContext).apply {
-                    text = "⚡ [ SYSTEM // CORAMIN FOCUS SHIELD ]"
-                    setTextColor(Color.parseColor("#38BDF8"))
+                    text = warning.badgeText
+                    setTextColor(accentColor)
                     textSize = 11f
                     typeface = Typeface.MONOSPACE
                     gravity = Gravity.CENTER
                     letterSpacing = 0.08f
                     background = GradientDrawable().apply {
-                        setColor(Color.parseColor("#0F2942"))
+                        setColor(Color.parseColor("#0F1E33"))
                         cornerRadius = dp(50).toFloat()
-                        setStroke(dp(1), Color.parseColor("#38BDF8"))
+                        setStroke(dp(1), accentColor)
                     }
                     setPadding(dp(14), dp(5), dp(14), dp(5))
                     layoutParams = LinearLayout.LayoutParams(
@@ -1953,7 +2409,7 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 }
 
                 val titleView = TextView(appContext).apply {
-                    text = "⚔️ $blockedAppLabel is Sealed"
+                    text = warning.titleText
                     setTextColor(Color.parseColor("#F8FAFC"))
                     textSize = 22f
                     typeface = Typeface.DEFAULT_BOLD
@@ -1963,15 +2419,15 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
 
                 // Prominent Glassmorphic Timer Box
                 val timerBox = TextView(appContext).apply {
-                    text = "⏳ $remainingTimerText"
-                    setTextColor(Color.parseColor("#F59E0B"))
+                    text = warning.timerDisplayText
+                    setTextColor(accentColor)
                     textSize = 16.5f
                     typeface = Typeface.MONOSPACE
                     gravity = Gravity.CENTER
                     background = GradientDrawable().apply {
                         setColor(Color.parseColor("#070A10"))
                         cornerRadius = dp(16).toFloat()
-                        setStroke(dp(1), Color.parseColor("#473310"))
+                        setStroke(dp(1), accentColor)
                     }
                     setPadding(dp(18), dp(14), dp(18), dp(14))
                     layoutParams = LinearLayout.LayoutParams(
@@ -1983,8 +2439,8 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 }
 
                 val bodyView = TextView(appContext).apply {
-                    text = videoCfg.warningMessage
-                    setTextColor(Color.parseColor("#94A3B8"))
+                    text = warning.bodyMessage
+                    setTextColor(Color.parseColor("#CBD5E1"))
                     textSize = 14.5f
                     gravity = Gravity.CENTER
                     setPadding(dp(4), 0, dp(4), dp(18))
@@ -1996,8 +2452,13 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 card.addView(timerBox)
                 card.addView(bodyView)
 
+                // Only display the custom Study Motivation Video during Study Hour blocks (not on Anti-Uninstall security screens!)
                 val localPath = videoCfg.localFilePath
-                if (videoCfg.enabled && videoCfg.hasCustomVideoFile && !localPath.isNullOrBlank()) {
+                if (category == BlockWarningCategory.STUDY_HOUR_APP_BLOCK &&
+                    videoCfg.enabled &&
+                    videoCfg.hasCustomVideoFile &&
+                    !localPath.isNullOrBlank()
+                ) {
                     val videoFile = File(localPath)
                     if (videoFile.exists()) {
                         val videoView = VideoView(appContext).apply {
@@ -2019,7 +2480,7 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 }
 
                 val returnBtn = Button(appContext).apply {
-                    text = "🏠 Return to Focus"
+                    text = warning.returnButtonText
                     isAllCaps = false
                     setTextColor(Color.parseColor("#070A10"))
                     textSize = 15.5f
@@ -2056,20 +2517,32 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                         @Suppress("DEPRECATION")
                         WindowManager.LayoutParams.TYPE_PHONE
                     },
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                        WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                     PixelFormat.TRANSLUCENT
                 )
 
                 wm.addView(root, params)
                 activeOverlayView = root
+                activeOverlayCategory = category
             } catch (_: Throwable) {
             }
+        }
+
+        fun dismissSystemOverlayIfNotProtected(
+            context: Context,
+            protectedCategories: Set<BlockWarningCategory>
+        ) {
+            val currentCat = activeOverlayCategory
+            if (currentCat != null && currentCat in protectedCategories) {
+                return
+            }
+            dismissSystemOverlayWindow(context)
         }
 
         fun dismissSystemOverlayWindow(context: Context) {
             val view = activeOverlayView ?: return
             activeOverlayView = null
+            activeOverlayCategory = null
             Handler(Looper.getMainLooper()).post {
                 runCatching {
                     val wm = context.applicationContext.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
@@ -2436,18 +2909,40 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             }
         }
 
+        /**
+         * Returns true ONLY when the Accessibility Service is genuinely bound and running in the OS.
+         * If ColorOS/Android shows "Not working. Tap for info." (where Settings.Secure still lists the package
+         * in ENABLED_ACCESSIBILITY_SERVICES, but the OS is not actually running or binding the service),
+         * this returns FALSE so the user and fallback engine know immediately!
+         */
         fun isAccessibilityServiceEnabled(context: Context): Boolean {
+            if (activeServiceInstance != null) return true
             return try {
                 val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
                 val enabledServices = am?.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
                 val pkg = context.packageName
                 enabledServices?.any { info ->
                     info.resolveInfo?.serviceInfo?.packageName == pkg
-                } == true ||
-                    (Settings.Secure.getString(
-                        context.contentResolver,
-                        Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-                    )?.contains(pkg) == true)
+                } == true
+            } catch (_: Throwable) {
+                false
+            }
+        }
+
+        /**
+         * Detects the Android / Realme ColorOS "Not working. Tap for info." zombie state:
+         * The toggle in Settings.Secure is still ON (`ENABLED_ACCESSIBILITY_SERVICES` contains our package),
+         * but the OS killed or unbound the service after an APK update (`activeServiceInstance == null` and not in running list).
+         */
+        fun isAccessibilityServiceMalfunctioning(context: Context): Boolean {
+            if (activeServiceInstance != null) return false
+            return try {
+                val pkg = context.packageName
+                val inSecureSetting = Settings.Secure.getString(
+                    context.contentResolver,
+                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+                )?.contains(pkg) == true
+                inSecureSetting && !isAccessibilityServiceEnabled(context)
             } catch (_: Throwable) {
                 false
             }
@@ -2566,7 +3061,7 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                     val dhcpGw = intToIpv4String(wm.dhcpInfo?.gateway ?: 0)
                     val info = wm.connectionInfo
                     val hasValidWifiConn = (info != null && (
-                        info.networkId != -1 ||
+                        (info.networkId != -1 && !info.bssid.isNullOrBlank()) ||
                             info.ipAddress != 0 ||
                             info.supplicantState == android.net.wifi.SupplicantState.COMPLETED
                         )) || dhcpGw.isNotBlank()

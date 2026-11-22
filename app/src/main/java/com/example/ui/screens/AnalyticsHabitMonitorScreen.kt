@@ -1176,78 +1176,31 @@ private fun HabitMonitorTelemetryCard(
 
                 Spacer(modifier = Modifier.width(8.dp))
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                Button(
+                    onClick = onCheckIn,
+                    modifier = Modifier.testTag("habit_monitor_checkin_${habit.id}"),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (checkedInToday) FreeGreen else ElevatedBunker,
+                        contentColor = if (checkedInToday) ObsidianBlack else TerminalWhite
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                 ) {
-                    Surface(
-                        color = if (isLocked) WarningAmber.copy(alpha = 0.18f) else ElevatedBunker,
-                        shape = RoundedCornerShape(9.dp),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(9.dp))
-                            .border(
-                                1.dp,
-                                if (isLocked) WarningAmber.copy(alpha = 0.65f) else BorderHairline,
-                                RoundedCornerShape(9.dp)
-                            )
-                            .clickable(onClick = onToggleLock)
-                            .testTag("habit_monitor_lock_${habit.id}")
-                    ) {
-                        Text(
-                            text = if (isLocked) lockLabel.ifBlank { "🔒" } else "🔓",
-                            fontSize = 11.sp,
-                            color = if (isLocked) WarningAmber else SteelSlate,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-                        )
-                    }
-
-                    Surface(
-                        color = ElevatedBunker,
-                        shape = RoundedCornerShape(9.dp),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(9.dp))
-                            .border(
-                                1.dp,
-                                if (isLocked) BorderHairline.copy(alpha = 0.4f) else LockdownRed.copy(alpha = 0.5f),
-                                RoundedCornerShape(9.dp)
-                            )
-                            .clickable(onClick = onDelete)
-                            .testTag("habit_monitor_delete_${habit.id}")
-                    ) {
-                        Text(
-                            text = "🗑️",
-                            fontSize = 11.sp,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-                        )
-                    }
-
-                    Button(
-                        onClick = onCheckIn,
-                        modifier = Modifier.testTag("habit_monitor_checkin_${habit.id}"),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (checkedInToday) FreeGreen else ElevatedBunker,
-                            contentColor = if (checkedInToday) ObsidianBlack else TerminalWhite
-                        ),
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.CheckCircle,
-                            contentDescription = null,
-                            tint = if (checkedInToday) ObsidianBlack else FreeGreen,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "${habit.currentStreakDay}/20D",
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            softWrap = false,
-                            maxLines = 1
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Default.CheckCircle,
+                        contentDescription = null,
+                        tint = if (checkedInToday) ObsidianBlack else FreeGreen,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "${habit.currentStreakDay}/20D",
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        softWrap = false,
+                        maxLines = 1
+                    )
                 }
             }
 
@@ -1260,6 +1213,72 @@ private fun HabitMonitorTelemetryCard(
                 color = statusColor,
                 trackColor = ObsidianBlack
             )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "${(progressFraction * 100).toInt()}% • ${habit.category}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SteelSlate,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Surface(
+                        color = if (isLocked) WarningAmber.copy(alpha = 0.18f) else ElevatedBunker,
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .border(
+                                1.dp,
+                                if (isLocked) WarningAmber.copy(alpha = 0.65f) else BorderHairline,
+                                RoundedCornerShape(50)
+                            )
+                            .clickable(onClick = onToggleLock)
+                            .testTag("habit_monitor_lock_${habit.id}")
+                    ) {
+                        Text(
+                            text = if (isLocked) lockLabel.ifBlank { "🔒 Locked" } else "🔓 Lock",
+                            fontSize = 10.sp,
+                            color = if (isLocked) WarningAmber else SteelSlate,
+                            fontWeight = FontWeight.Bold,
+                            softWrap = false,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+
+                    Surface(
+                        color = ElevatedBunker,
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .border(
+                                1.dp,
+                                if (isLocked) BorderHairline.copy(alpha = 0.4f) else LockdownRed.copy(alpha = 0.5f),
+                                RoundedCornerShape(50)
+                            )
+                            .clickable(onClick = onDelete)
+                            .testTag("habit_monitor_delete_${habit.id}")
+                    ) {
+                        Text(
+                            text = "🗑️",
+                            fontSize = 10.sp,
+                            softWrap = false,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            }
         }
     }
 }

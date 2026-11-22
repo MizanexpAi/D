@@ -41,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -149,6 +150,10 @@ fun CoraminHardcoreOsApp(
     val weeklyTelemetry by viewModel.weeklyTelemetry.collectAsStateWithLifecycle()
     val serviceSnapshot by LockdownForegroundService.serviceState.collectAsStateWithLifecycle()
     val isFocusAmbiencePlaying by SoundEngine.isFocusAmbiencePlaying.collectAsStateWithLifecycle()
+    val isFloatingBoardActive by com.example.floating.FloatingBoardStore.isBoardActive.collectAsStateWithLifecycle()
+    val quizPacerState by com.example.floating.QuizPacerStore.state.collectAsStateWithLifecycle()
+    var showFloatingBoardDialog by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var floatingDialogInitialTab by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
 
     // Keep Glance Home Screen Widget automatically synced with 20-day habit streaks & reading timer
     LaunchedEffect(habits, uiState.config.todayActiveReadingSeconds / 60L) {
@@ -161,8 +166,20 @@ fun CoraminHardcoreOsApp(
     ) { _ -> }
 
     LaunchedEffect(Unit) {
-        // Ensure the old 57/3 persistent notification service is stopped so it never drains battery or clutters status bar
-        LockdownForegroundService.stopService(context)
+        val prefs = context.getSharedPreferences("coramin_os_prefs", android.content.Context.MODE_PRIVATE)
+        val a11yRunning = com.example.service.CoraminFocusAccessibilityService.isAccessibilityServiceEnabled(context)
+        val needsBackupShield = !a11yRunning &&
+            com.example.service.CoraminFocusAccessibilityService.isUsageStatsPermissionGranted(context) &&
+            (com.example.service.CoraminFocusAccessibilityService.isAnyLockPeriodActive(prefs, context) ||
+                com.example.service.CoraminFocusAccessibilityService.isFocusLockOrScheduleActive(prefs, context))
+        com.example.floating.FloatingBoardStore.ensureLoaded(context)
+        if (needsBackupShield) {
+            // Accessibility is OFF: automatically engage Foreground Backup Shield so app blocking & anti-tamper keep working!
+            LockdownForegroundService.startService(context)
+        } else if (a11yRunning) {
+            // Accessibility Shield is healthy: stop persistent foreground notification to preserve 0% idle battery
+            LockdownForegroundService.stopService(context)
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
                 context,
@@ -178,7 +195,7 @@ fun CoraminHardcoreOsApp(
         if (serviceSnapshot.isServiceRunning) {
             LockdownForegroundService.stopService(context)
         } else {
-            LockdownForegroundService.stopService(context)
+            LockdownForegroundService.startService(context)
         }
     }
 
@@ -239,8 +256,17 @@ fun CoraminHardcoreOsApp(
                         isNoZeroDayCleared = isNoZeroDayCleared,
                         isForegroundServiceRunning = serviceSnapshot.isServiceRunning,
                         isFocusAmbiencePlaying = isFocusAmbiencePlaying,
+                        isFloatingBoardActive = isFloatingBoardActive || quizPacerState.isFloatingVisible,
                         peerMessage = peerMessage,
                         onUpdateMainFocus = viewModel::updateMainFocus,
+                        onOpenFloatingBoard = {
+                            floatingDialogInitialTab = 0
+                            showFloatingBoardDialog = true
+                        },
+                        onOpenQuizTimer = {
+                            floatingDialogInitialTab = 1
+                            showFloatingBoardDialog = true
+                        },
                         onToggleCycleMode = viewModel::toggleCycleMode,
                         onSelectCycleMode = viewModel::setCycleMode,
                         onUpdateCycleParameters = viewModel::updateCycleEngineParameters,
@@ -494,6 +520,15 @@ fun CoraminHardcoreOsApp(
             BrutalResetAlertDialog(
                 resetHabitTitles = uiState.brutalResetAlertHabits,
                 onDismiss = viewModel::dismissBrutalResetAlert
+            )
+        }
+
+        // Pro Floating Task Clocks & Custom Quiz Pacer Control Dialog
+        if (showFloatingBoardDialog) {
+            com.example.ui.components.FloatingBoardControlDialog(
+                microTasks = microTasks,
+                initialTab = floatingDialogInitialTab,
+                onDismiss = { showFloatingBoardDialog = false }
             )
         }
 

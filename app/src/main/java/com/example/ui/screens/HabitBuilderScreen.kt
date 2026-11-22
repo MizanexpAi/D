@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -388,7 +389,8 @@ fun HabitBuilderScreen(
                                     color = TerminalWhite,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
                                 )
                                 // Compact `i` button to toggle Phase Plan & Options
                                 Box(
@@ -502,13 +504,16 @@ fun HabitBuilderScreen(
                             }
                         }
 
-                        // Row 3: Minimalist Voice Pill + Streak Pill
+                        // Row 3: Scrollable Action Pills + Non-Wrapping Streak Pill
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .horizontalScroll(rememberScrollState()),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
@@ -524,12 +529,14 @@ fun HabitBuilderScreen(
                                         text = if (voiceSchedule.enabled) {
                                             "🔔 ${voiceSchedule.formattedTime()}"
                                         } else {
-                                            "🔕 Set Time"
+                                            "🔕 Time"
                                         },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (voiceSchedule.enabled) FreeCyan else SteelSlate,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 10.sp,
+                                        softWrap = false,
+                                        maxLines = 1,
                                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                                     )
                                 }
@@ -563,7 +570,9 @@ fun HabitBuilderScreen(
                                             style = MaterialTheme.typography.labelSmall,
                                             color = FreeGreen,
                                             fontWeight = FontWeight.ExtraBold,
-                                            fontSize = 9.sp
+                                            fontSize = 9.sp,
+                                            softWrap = false,
+                                            maxLines = 1
                                         )
                                     }
                                 }
@@ -591,6 +600,8 @@ fun HabitBuilderScreen(
                                         color = if (isHabitLocked) WarningAmber else SteelSlate,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 9.5.sp,
+                                        softWrap = false,
+                                        maxLines = 1,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                     )
                                 }
@@ -626,6 +637,8 @@ fun HabitBuilderScreen(
                                 }
                             }
 
+                            Spacer(modifier = Modifier.width(8.dp))
+
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -639,7 +652,9 @@ fun HabitBuilderScreen(
                                     text = "${habit.currentStreakDay}/20d • $scorePct%",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (habit.currentStreakDay > 0) FreeGreen else SteelSlate,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    softWrap = false,
+                                    maxLines = 1
                                 )
                             }
                         }

@@ -275,6 +275,37 @@ object SoundEngine {
         }
     }
 
+    /**
+     * Crisp 2-tone upward chime when a custom Quiz Pacer question timer finishes and auto-advances (+1).
+     */
+    fun playQuizNextQuestionCue() {
+        if (!isAudioEnabled) return
+        scope.launch {
+            playStereoPolyphonicSfx(
+                notes = listOf(
+                    SfxNote(freqHz = 880.00, startMs = 0, durationMs = 55, pan = -0.2, amp = 0.80),
+                    SfxNote(freqHz = 1318.51, startMs = 48, durationMs = 95, pan = 0.2, amp = 0.95)
+                ),
+                masterGain = 0.30 * _volumeLevel.value.coerceAtLeast(0.45f)
+            )
+        }
+    }
+
+    /**
+     * Subtle short metronome tick for the final 3 seconds of a Quiz Pacer question.
+     */
+    fun playQuizUrgentTick() {
+        if (!isAudioEnabled) return
+        scope.launch {
+            playStereoPolyphonicSfx(
+                notes = listOf(
+                    SfxNote(freqHz = 1174.66, startMs = 0, durationMs = 28, pan = 0.0, amp = 0.55)
+                ),
+                masterGain = 0.20 * _volumeLevel.value.coerceAtLeast(0.40f)
+            )
+        }
+    }
+
     private data class SfxNote(
         val freqHz: Double,
         val startMs: Int,

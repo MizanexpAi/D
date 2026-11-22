@@ -352,8 +352,11 @@ class ExampleRobolectricTest {
         // Anti-Uninstall MUST remain locked 24/7 during the 30-day period
         assertTrue(CoraminFocusAccessibilityService.shouldBlockUninstallAndTamper(context, prefs))
 
-        // 1. Outside Home Wi-Fi (in Robolectric Wi-Fi is disconnected -> Outside):
+        // 1. Outside Home Wi-Fi (explicitly clear Wi-Fi in Robolectric -> Outside):
         // With Home Wi-Fi Mode ON (default), going outside MUST unlock apps!
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        org.robolectric.Shadows.shadowOf(cm).clearAllNetworks()
+        CoraminFocusAccessibilityService.notifyScheduleUpdatedNow(context)
         prefs.edit()
             .putBoolean(CoraminFocusAccessibilityService.KEY_HOME_WIFI_ONLY_MODE, true)
             .putBoolean(CoraminFocusAccessibilityService.KEY_ALWAYS_ENFORCE_BLOCKER, false)
@@ -368,6 +371,9 @@ class ExampleRobolectricTest {
         prefs.edit()
             .putBoolean(CoraminFocusAccessibilityService.KEY_HOME_WIFI_ONLY_MODE, false)
             .putBoolean(CoraminFocusAccessibilityService.KEY_ALWAYS_ENFORCE_BLOCKER, false)
+            .putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_MORNING, false)
+            .putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_AFTERNOON, false)
+            .putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_NIGHT, false)
             .putInt("study_start_hour", pastStartHour)
             .putInt("study_start_min", 0)
             .putInt("study_end_hour", pastEndHour)
@@ -460,6 +466,102 @@ class ExampleRobolectricTest {
 
         com.example.audio.VoiceReminderEngine.cleanupDeletedHabitPrefs(context, testHabitId)
         assertFalse(com.example.audio.VoiceReminderEngine.isHabitLocked(context, testHabitId))
+    }
+
+    @Test
+    fun `accessibility service manifest is exported and detects OS zombie malfunction state`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val component = android.content.ComponentName(
+            context,
+            CoraminFocusAccessibilityService::class.java
+        )
+        val serviceInfo = context.packageManager.getServiceInfo(component, 0)
+        assertTrue(serviceInfo.exported)
+        assertEquals(android.Manifest.permission.BIND_ACCESSIBILITY_SERVICE, serviceInfo.permission)
+
+        // When unbound and not listed in Settings.Secure -> neither enabled nor malfunctioning
+        android.provider.Settings.Secure.putString(
+            context.contentResolver,
+            android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            ""
+        )
+        assertFalse(CoraminFocusAccessibilityService.isAccessibilityServiceEnabled(context))
+        assertFalse(CoraminFocusAccessibilityService.isAccessibilityServiceMalfunctioning(context))
+
+        // Simulate ColorOS/Android "Not working. Tap for info." zombie state:
+        // Listed in Settings.Secure, but OS did not bind the service
+        android.provider.Settings.Secure.putString(
+            context.contentResolver,
+            android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            "${context.packageName}/${CoraminFocusAccessibilityService::class.java.name}"
+        )
+        assertFalse(CoraminFocusAccessibilityService.isAccessibilityServiceEnabled(context))
+        assertTrue(CoraminFocusAccessibilityService.isAccessibilityServiceMalfunctioning(context))
+
+        // Verify ColorOS / Realme Accessibility and Phone Manager packages are covered by anti-tamper guard
+        assertTrue(CoraminFocusAccessibilityService.isSettingsOrInstallerPackage("com.android.settings"))
+        assertTrue(CoraminFocusAccessibilityService.isSettingsOrInstallerPackage("com.oplus.accessibility"))
+        assertTrue(CoraminFocusAccessibilityService.isSettingsOrInstallerPackage("com.coloros.accessibility"))
+        assertTrue(CoraminFocusAccessibilityService.isSettingsOrInstallerPackage("com.coloros.phonemanager"))
+    }
+
+    @Test
+    fun `floating task board creates night-before tasks, syncs study schedule windows, and vanishes on Done`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+
+        // Verify FloatingTaskBoardService is declared in manifest
+        val serviceComp = android.content.ComponentName(
+            context,
+            com.example.floating.FloatingTaskBoardService::class.java
+        )
+        val info = context.packageManager.getServiceInfo(serviceComp, 0)
+        assertNotNull(info)
+
+        // Ensure Study Schedule slots auto-sync as separate floating windows
+        val initial = com.example.floating.FloatingBoardStore.ensureLoaded(context)
+        assertTrue(initial.any { it.scheduleSlotKey == "MORNING" })
+        assertTrue(initial.any { it.scheduleSlotKey == "AFTERNOON" })
+        assertTrue(initial.any { it.scheduleSlotKey == "NIGHT" })
+
+        // Add a Night-Before Task
+        val nightTask = com.example.floating.FloatingBoardStore.addFloatingTask(
+            context = context,
+            title = "Physics Chapter 4 + 25 MCQ",
+            timeLabel = "06:30 AM",
+            type = com.example.floating.FloatingCardType.NIGHT_TASK
+        )
+        assertNotNull(nightTask)
+        val taskId = nightTask!!.id
+        assertTrue(com.example.floating.FloatingBoardStore.getActiveFloatingItems(context).any { it.id == taskId })
+
+        // Drag position & expanded state persist
+        com.example.floating.FloatingBoardStore.updateWindowPosition(context, taskId, 120, 340)
+        com.example.floating.FloatingBoardStore.setWindowExpanded(context, taskId, true)
+        com.example.floating.FloatingBoardStore.updateFloatingTask(
+            context = context,
+            itemId = taskId,
+            newTitle = "Physics Ch.4 Sprint",
+            newStartMinuteOfDay = 9 * 60,
+            newEndMinuteOfDay = 12 * 60 + 50,
+            newAccentHex = 0xFF00E5FF.toInt()
+        )
+        val saved = com.example.floating.FloatingBoardStore.ensureLoaded(context).first { it.id == taskId }
+        assertEquals(120, saved.posX)
+        assertEquals(340, saved.posY)
+        assertTrue(saved.isExpanded)
+        assertEquals("Physics Ch.4 Sprint", saved.title)
+        assertEquals(9 * 60, saved.startMinuteOfDay)
+        assertEquals(12 * 60 + 50, saved.endMinuteOfDay)
+
+        // Marking Done removes it from active floating windows immediately
+        com.example.floating.FloatingBoardStore.markItemCompleted(context, taskId)
+        assertFalse(com.example.floating.FloatingBoardStore.getActiveFloatingItems(context).any { it.id == taskId })
+
+        // Restoring brings it back to active floating windows
+        com.example.floating.FloatingBoardStore.restoreItem(context, taskId)
+        assertTrue(com.example.floating.FloatingBoardStore.getActiveFloatingItems(context).any { it.id == taskId })
     }
 }
 
