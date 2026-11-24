@@ -1481,10 +1481,18 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             }
         }
 
-        fun saveHomeWifiNameAndBindCurrentNetwork(context: Context, wifiName: String) {
+        fun saveHomeWifiNameAndBindCurrentNetwork(context: Context, wifiName: String = "") {
             val prefs = context.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
-            val cleanName = wifiName.trim().ifBlank { "Home Wi-Fi" }
             val (_, detectedGw) = queryRawWifiConnectionAndGateway(context)
+            val liveSsid = getLiveConnectedWifiSsid(context)
+            val cleanName = when {
+                wifiName.trim().isNotBlank() &&
+                    !wifiName.trim().equals("Home_WiFi", ignoreCase = true) &&
+                    !wifiName.trim().equals("Home_Study_WiFi_5G", ignoreCase = true) -> wifiName.trim()
+                liveSsid.isNotBlank() -> liveSsid
+                detectedGw.isNotBlank() -> "Home Wi-Fi ($detectedGw)"
+                else -> "Home Wi-Fi"
+            }
             lastWifiCheckTimestampMs = 0L
             prefs.edit()
                 .putString(KEY_SAVED_HOME_WIFI_SSID, cleanName)

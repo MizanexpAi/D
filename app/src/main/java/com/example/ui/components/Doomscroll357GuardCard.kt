@@ -24,10 +24,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -84,14 +88,20 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+
 @Composable
 fun Doomscroll357GuardCard(
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    initiallyExpanded: Boolean = false
 ) {
     val context = LocalContext.current
     val snapshot by Doomscroll357Engine.state.collectAsStateWithLifecycle()
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var showAppPicker by remember { mutableStateOf(false) }
+    var isExpanded by remember { mutableStateOf(initiallyExpanded) }
 
     LaunchedEffect(Unit) {
         Doomscroll357Engine.loadSnapshot(context)
@@ -115,15 +125,14 @@ fun Doomscroll357GuardCard(
     }
     val statusBadge = when {
         !cfg.enabled -> "OFF"
-        isLocked -> "🔒 ${Doomscroll357Engine.formatMinSec(coolSecLeft)}"
-        snapshot.usedAllowanceSeconds > 0 -> "⏳ ${Doomscroll357Engine.formatMinSec(allowSecLeft)}"
-        else -> "🛡️ ${cfg.allowanceMinutes}m / ${cfg.cooldownMinutes}m"
+        isLocked -> Doomscroll357Engine.formatMinSec(coolSecLeft)
+        snapshot.usedAllowanceSeconds > 0 -> Doomscroll357Engine.formatMinSec(allowSecLeft)
+        else -> "${cfg.allowanceMinutes}m / ${cfg.cooldownMinutes}m"
     }
 
     Surface(
         color = BunkerSurface,
-        shape = RoundedCornerShape(22.dp),
-        shadowElevation = 6.dp,
+        shape = RoundedCornerShape(18.dp),
         modifier = modifier
             .fillMaxWidth()
             .testTag("doomscroll_357_guard_card")
@@ -131,27 +140,33 @@ fun Doomscroll357GuardCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.2.dp, statusAccent.copy(alpha = 0.55f), RoundedCornerShape(22.dp))
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .border(1.dp, statusAccent.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Header
+            // Header (Tap to Expand / Collapse)
             ProfessionalSectionHeader(
-                title = "Free-Time 3/57 Guard",
-                infoText = "Outside your Study Schedule (Free Time), monitors Social/Chat apps & YouTube Shorts in the background while online. After 3 min of scrolling, auto-locks them for 57 min — while normal YouTube Classes stay allowed!",
+                title = "3/57 Guard",
+                infoText = "Outside Study Hours, gives ${cfg.allowanceMinutes}m scroll time on Social/Chat apps & YouTube Shorts, then auto-locks for ${cfg.cooldownMinutes}m. Normal YouTube Classes stay free.",
                 leadingIcon = Icons.Default.Shield,
                 accentColor = statusAccent,
                 badgeText = statusBadge,
-                badgeColor = statusAccent
+                badgeColor = statusAccent,
+                onHeaderClick = { isExpanded = !isExpanded },
+                trailingContent = {
+                    Icon(
+                        imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = if (isExpanded) "Collapse" else "Expand",
+                        tint = statusAccent,
+                        modifier = Modifier
+                            .size(20.dp)
+                            .clickable { isExpanded = !isExpanded }
+                    )
+                }
             )
 
-            Text(
-                text = "স্টাডি শিডিউলের বাইরে ফ্রি সময়েও অযথা স্ক্রলিং আটকাবে: ওয়াইফাই/অনলাইনে সোশ্যাল অ্যাপ বা YouTube Shorts-এ ${cfg.allowanceMinutes} মিনিট হলেই অটো ${cfg.cooldownMinutes} মিনিটের জন্য ব্লক!",
-                style = MaterialTheme.typography.bodySmall,
-                color = SteelSlate,
-                fontSize = 11.sp
-            )
-
+            AnimatedVisibility(visible = isExpanded) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             // Live Status Meter
             if (cfg.enabled) {
                 Surface(
@@ -170,30 +185,43 @@ fun Doomscroll357GuardCard(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = when {
-                                    isLocked -> "57m Anti-Doomscroll Cooldown Active"
-                                    snapshot.usedAllowanceSeconds > 0 -> "Free-Time Scroll Budget Counting"
-                                    else -> "Ready • Watching Background Free Time"
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                color = TerminalWhite,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 modifier = Modifier.weight(1f)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
+                            ) {
+                                Icon(
+                                    imageVector = when {
+                                        isLocked -> Icons.Default.Lock
+                                        snapshot.usedAllowanceSeconds > 0 -> Icons.Default.Timer
+                                        else -> Icons.Default.Shield
+                                    },
+                                    contentDescription = null,
+                                    tint = statusAccent,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = when {
+                                        isLocked -> "Locked"
+                                        snapshot.usedAllowanceSeconds > 0 -> "Counting"
+                                        else -> "Ready"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = TerminalWhite,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
                             Text(
                                 text = if (isLocked) {
-                                    "${Doomscroll357Engine.formatMinSec(coolSecLeft)} left"
+                                    Doomscroll357Engine.formatMinSec(coolSecLeft)
                                 } else {
-                                    "${Doomscroll357Engine.formatMinSec(allowSecLeft)} left"
+                                    Doomscroll357Engine.formatMinSec(allowSecLeft)
                                 },
                                 fontFamily = JetBrainsMonoFontFamily,
                                 color = statusAccent,
                                 fontWeight = FontWeight.ExtraBold,
-                                fontSize = 11.5.sp,
+                                fontSize = 12.sp,
                                 softWrap = false
                             )
                         }
@@ -218,8 +246,9 @@ fun Doomscroll357GuardCard(
 
             // 1. Master Enable Toggle
             GuardToggleRow(
-                title = "Enable Free-Time 3/57 Guard",
-                subtitle = "ব্লক টাইমের বাইরেও ৩ মিনিট পর ৫৭ মিনিট অটো-লক চালু রাখুন",
+                title = "3/57 Guard",
+                tagText = if (cfg.enabled) "ON" else "OFF",
+                icon = Icons.Default.Shield,
                 checked = cfg.enabled,
                 accent = FreeGreen,
                 tag = "switch_doomscroll_357_enabled"
@@ -231,12 +260,9 @@ fun Doomscroll357GuardCard(
             if (cfg.enabled) {
                 // 2. Wi-Fi Only vs Anytime Online
                 GuardToggleRow(
-                    title = if (cfg.wifiOnly) "Wi-Fi Connected Check (Home Wi-Fi)" else "Anytime Online (Wi-Fi + Mobile Data)",
-                    subtitle = if (cfg.wifiOnly) {
-                        "ব্যাকগ্রাউন্ডে Wi-Fi অন থাকলেই ৩/৫৭ রুল কাজ করবে"
-                    } else {
-                        "Wi-Fi বা Mobile Data যেকোনো অনলাইনে ৩/৫৭ রুল কাজ করবে"
-                    },
+                    title = if (cfg.wifiOnly) "Wi-Fi Only" else "All Online",
+                    tagText = if (cfg.wifiOnly) "Home" else "24/7",
+                    icon = if (cfg.wifiOnly) Icons.Default.Wifi else Icons.Default.Public,
                     checked = cfg.wifiOnly,
                     accent = FreeCyan,
                     tag = "switch_doomscroll_357_wifi_only"
@@ -245,86 +271,52 @@ fun Doomscroll357GuardCard(
                     Doomscroll357Engine.updateConfig(context) { it.copy(wifiOnly = wifiOnly) }
                 }
 
-                // 3. YouTube Smart Class Mode (Classes Allowed, Shorts Counted & Blocked!)
-                Surface(
-                    color = FreeCyan.copy(alpha = 0.09f),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, FreeCyan.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.PlayCircle,
-                                contentDescription = "YouTube Smart Class Mode",
-                                tint = FreeCyan,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Column {
-                                Text(
-                                    text = "YouTube Smart Class Mode",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = TerminalWhite,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                                Text(
-                                    text = if (cfg.youtubeSmartClassMode) {
-                                        "ক্লাস/লম্বা ভিডিও ফ্রি চলবে • শুধু Shorts/Reels-এ ৩/৫৭ ব্লক!"
-                                    } else {
-                                        "পুরো YouTube অ্যাপটিই (লিস্টে থাকলে) ৩/৫৭ এর আওতায় থাকবে"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (cfg.youtubeSmartClassMode) FreeGreen else WarningAmber,
-                                    fontSize = 10.sp
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Switch(
-                            checked = cfg.youtubeSmartClassMode,
-                            onCheckedChange = { smart ->
-                                SoundEngine.playAnimeTap()
-                                Doomscroll357Engine.updateConfig(context) { it.copy(youtubeSmartClassMode = smart) }
-                            },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = ObsidianBlack,
-                                checkedTrackColor = FreeCyan
-                            ),
-                            modifier = Modifier.testTag("switch_doomscroll_yt_smart_class")
-                        )
-                    }
+                // 3. YouTube Smart Class Mode
+                GuardToggleRow(
+                    title = "YouTube Class",
+                    tagText = if (cfg.youtubeSmartClassMode) "Shorts Only" else "Full App",
+                    icon = Icons.Default.PlayCircle,
+                    checked = cfg.youtubeSmartClassMode,
+                    accent = FreeCyan,
+                    tag = "switch_doomscroll_yt_smart_class"
+                ) { smart ->
+                    SoundEngine.playAnimeTap()
+                    Doomscroll357Engine.updateConfig(context) { it.copy(youtubeSmartClassMode = smart) }
                 }
 
                 // 4. Allowance & Cooldown Presets
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "Scroll Allowance (কত মিনিট পর ব্লক হবে)",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = FreeCyan,
-                        fontWeight = FontWeight.Bold
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Timer,
+                            contentDescription = "Allow",
+                            tint = FreeCyan,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "Allow",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = FreeCyan,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                     Row(
                         modifier = Modifier
-                            .fillMaxWidth()
+                            .weight(1f)
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         listOf(2, 3, 5, 10).forEach { mins ->
-                            val selected = cfg.allowanceMinutes == mins
                             PresetChipPill(
                                 text = "${mins}m",
-                                selected = selected,
+                                selected = cfg.allowanceMinutes == mins,
                                 accent = FreeCyan
                             ) {
                                 SoundEngine.playAnimeTap()
@@ -332,26 +324,40 @@ fun Doomscroll357GuardCard(
                             }
                         }
                     }
+                }
 
-                    Spacer(modifier = Modifier.height(2.dp))
-
-                    Text(
-                        text = "Auto-Lock Cooldown (কত মিনিট ব্লক থাকবে)",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = WarningAmber,
-                        fontWeight = FontWeight.Bold
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Lock,
+                            contentDescription = "Lock",
+                            tint = WarningAmber,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "Lock",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = WarningAmber,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                     Row(
                         modifier = Modifier
-                            .fillMaxWidth()
+                            .weight(1f)
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         listOf(30, 45, 57, 60).forEach { mins ->
-                            val selected = cfg.cooldownMinutes == mins
                             PresetChipPill(
-                                text = "${mins}m Lock",
-                                selected = selected,
+                                text = "${mins}m",
+                                selected = cfg.cooldownMinutes == mins,
                                 accent = WarningAmber
                             ) {
                                 SoundEngine.playAnimeTap()
@@ -372,7 +378,7 @@ fun Doomscroll357GuardCard(
                         contentColor = TerminalWhite
                     ),
                     shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 11.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .border(1.dp, FreeCyan.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
@@ -380,18 +386,19 @@ fun Doomscroll357GuardCard(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Apps,
-                        contentDescription = "Choose Social & Chat Apps",
+                        contentDescription = "Apps",
                         tint = FreeCyan,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Social, Chat & Apps (${cfg.monitoredPackages.size} Selected + YT Shorts)",
+                        text = "Apps (${cfg.monitoredPackages.size})",
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 11.5.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        fontSize = 12.sp,
+                        maxLines = 1
                     )
+                }
+            }
                 }
             }
         }
@@ -412,7 +419,8 @@ fun Doomscroll357GuardCard(
 @Composable
 private fun GuardToggleRow(
     title: String,
-    subtitle: String,
+    tagText: String,
+    icon: ImageVector,
     checked: Boolean,
     accent: Color,
     tag: String,
@@ -426,25 +434,52 @@ private fun GuardToggleRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Surface(
+                    color = accent.copy(alpha = 0.14f),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = title,
+                        tint = accent,
+                        modifier = Modifier
+                            .padding(6.dp)
+                            .size(18.dp)
+                    )
+                }
                 Text(
                     text = title,
                     style = MaterialTheme.typography.labelMedium,
                     color = TerminalWhite,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = SteelSlate,
-                    fontSize = 10.sp
-                )
+                Surface(
+                    color = accent.copy(alpha = 0.14f),
+                    shape = RoundedCornerShape(50)
+                ) {
+                    Text(
+                        text = tagText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = accent,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 9.5.sp,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                }
             }
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(6.dp))
             Switch(
                 checked = checked,
                 onCheckedChange = onCheckedChange,
@@ -544,22 +579,22 @@ private fun DoomscrollAppPickerDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Apps,
+                            contentDescription = null,
+                            tint = FreeCyan,
+                            modifier = Modifier.size(18.dp)
+                        )
                         Text(
-                            text = "3/57 Monitored Social & Chat Apps",
+                            text = "3/57 Apps",
                             style = MaterialTheme.typography.titleSmall,
                             color = TerminalWhite,
                             fontWeight = FontWeight.ExtraBold
-                        )
-                        Text(
-                            text = if (youtubeSmartClassMode) {
-                                "YouTube Shorts অটো-মনিটর হচ্ছে (ক্লাস ভিডিও সেফ) • অন্য অ্যাপ সিলেক্ট করুন"
-                            } else {
-                                "যেসব অ্যাপে ৩ মিনিট পর ৫৭ মিনিট ব্লক চান তা টিক দিন"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = SteelSlate,
-                            fontSize = 10.sp
                         )
                     }
                     IconButton(onClick = onDismiss) {
@@ -570,7 +605,7 @@ private fun DoomscrollAppPickerDialog(
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text("Search Facebook, Messenger, WhatsApp...", fontSize = 12.sp) },
+                    placeholder = { Text("Search apps...", fontSize = 12.sp) },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = FreeCyan) },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
@@ -639,17 +674,15 @@ private fun DoomscrollAppPickerDialog(
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
-                                            Text(
-                                                text = if (isYtAndSmart) {
-                                                    "Smart Mode: Shorts 3/57 • Classes Free"
-                                                } else {
-                                                    app.packageName
-                                                },
-                                                fontSize = 9.5.sp,
-                                                color = if (isYtAndSmart) FreeGreen else SteelSlate,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
+                                            if (isYtAndSmart) {
+                                                Text(
+                                                    text = "Shorts Only",
+                                                    fontSize = 9.5.sp,
+                                                    color = FreeGreen,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1
+                                                )
+                                            }
                                         }
                                     }
                                     Checkbox(

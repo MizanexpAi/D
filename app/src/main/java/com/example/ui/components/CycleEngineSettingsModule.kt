@@ -23,6 +23,10 @@ import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.LocalCafe
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.RestartAlt
@@ -109,11 +113,11 @@ fun CycleEngineSettingsModule(
         ) {
             // 1. Executive Header with `i` Info Button
             ProfessionalSectionHeader(
-                title = "57/3 Cycle Engine",
+                title = "57/3 Cycle",
                 infoText = "Choose between Clock Hour mode (unlocks a 3m break at the end of every real clock hour, e.g. XX:57–XX:00) or Continuous Session mode (runs like a 57m stopwatch followed by a 3m break).",
                 leadingIcon = Icons.Default.SettingsSuggest,
                 accentColor = FreeCyan,
-                badgeText = if (isClockAligned) "Clock Hour" else "Session Timer",
+                badgeText = if (isClockAligned) "Clock" else "Session",
                 badgeColor = FreeCyan
             )
 
@@ -294,12 +298,23 @@ fun CycleEngineSettingsModule(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "📚 Study / Focus Duration: ${config.sessionLockMinutes} mins",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = TerminalWhite,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.MenuBook,
+                                    contentDescription = "Focus",
+                                    tint = FreeCyan,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = "Focus: ${config.sessionLockMinutes}m",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = TerminalWhite,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Surface(
                                     color = ObsidianBlack,
@@ -397,12 +412,23 @@ fun CycleEngineSettingsModule(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "☕ Break Duration: ${config.sessionBreakMinutes} mins",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = TerminalWhite,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.LocalCafe,
+                                    contentDescription = "Break",
+                                    tint = FreeGreen,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = "Break: ${config.sessionBreakMinutes}m",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = TerminalWhite,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                             Button(
                                 onClick = onResetContinuousSession,
                                 colors = ButtonDefaults.buttonColors(
@@ -474,11 +500,22 @@ fun CycleEngineSettingsModule(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
-                            text = "Idle Alert",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = TerminalWhite
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.NotificationsActive,
+                                contentDescription = "Idle Alert",
+                                tint = LockdownRed,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "Idle Alert",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TerminalWhite
+                            )
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf(120 to "2m", 180 to "3m", 300 to "5m").forEach { (sec, label) ->
                                 val selected = config.guiltIdleThresholdSeconds == sec
@@ -516,12 +553,23 @@ fun CycleEngineSettingsModule(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
-                            text = "Auto-Return to PDF Reader",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = TerminalWhite,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PictureAsPdf,
+                                contentDescription = "PDF Return",
+                                tint = FreeCyan,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "PDF Return",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TerminalWhite,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                         Switch(
                             checked = config.autoForcePdfOnRelock,
                             onCheckedChange = { enabled ->

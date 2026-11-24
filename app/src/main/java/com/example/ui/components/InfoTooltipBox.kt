@@ -649,6 +649,7 @@ fun ProfessionalSectionHeader(
     accentColor: Color = FreeCyan,
     badgeText: String? = null,
     badgeColor: Color = FreeCyan,
+    onHeaderClick: (() -> Unit)? = null,
     trailingContent: (@Composable () -> Unit)? = null
 ) {
     var showInfo by remember { mutableStateOf(false) }
@@ -658,7 +659,15 @@ fun ProfessionalSectionHeader(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (onHeaderClick != null) {
+                        Modifier.clickable { onHeaderClick() }
+                    } else {
+                        Modifier
+                    }
+                ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {

@@ -157,7 +157,7 @@ fun CoraminHardcoreOsApp(
 
     // Keep Glance Home Screen Widget automatically synced with 20-day habit streaks & reading timer
     LaunchedEffect(habits, uiState.config.todayActiveReadingSeconds / 60L) {
-        CoraminGlanceAppWidget.refreshAllWidgets(context)
+        runCatching { CoraminGlanceAppWidget.refreshAllWidgets(context) }
     }
 
     // Request POST_NOTIFICATIONS on Android 13+ for scheduled Habit Reminders, and ensure persistent 57/3 notification is OFF
@@ -166,27 +166,29 @@ fun CoraminHardcoreOsApp(
     ) { _ -> }
 
     LaunchedEffect(Unit) {
-        val prefs = context.getSharedPreferences("coramin_os_prefs", android.content.Context.MODE_PRIVATE)
-        val a11yRunning = com.example.service.CoraminFocusAccessibilityService.isAccessibilityServiceEnabled(context)
-        val needsBackupShield = !a11yRunning &&
-            com.example.service.CoraminFocusAccessibilityService.isUsageStatsPermissionGranted(context) &&
-            (com.example.service.CoraminFocusAccessibilityService.isAnyLockPeriodActive(prefs, context) ||
-                com.example.service.CoraminFocusAccessibilityService.isFocusLockOrScheduleActive(prefs, context))
-        com.example.floating.FloatingBoardStore.ensureLoaded(context)
-        if (needsBackupShield) {
-            // Accessibility is OFF: automatically engage Foreground Backup Shield so app blocking & anti-tamper keep working!
-            LockdownForegroundService.startService(context)
-        } else if (a11yRunning) {
-            // Accessibility Shield is healthy: stop persistent foreground notification to preserve 0% idle battery
-            LockdownForegroundService.stopService(context)
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) {
-                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        runCatching {
+            val prefs = context.getSharedPreferences("coramin_os_prefs", android.content.Context.MODE_PRIVATE)
+            val a11yRunning = com.example.service.CoraminFocusAccessibilityService.isAccessibilityServiceEnabled(context)
+            val needsBackupShield = !a11yRunning &&
+                com.example.service.CoraminFocusAccessibilityService.isUsageStatsPermissionGranted(context) &&
+                (com.example.service.CoraminFocusAccessibilityService.isAnyLockPeriodActive(prefs, context) ||
+                    com.example.service.CoraminFocusAccessibilityService.isFocusLockOrScheduleActive(prefs, context))
+            com.example.floating.FloatingBoardStore.ensureLoaded(context)
+            if (needsBackupShield) {
+                // Accessibility is OFF: automatically engage Foreground Backup Shield so app blocking & anti-tamper keep working!
+                LockdownForegroundService.startService(context)
+            } else if (a11yRunning) {
+                // Accessibility Shield is healthy: stop persistent foreground notification to preserve 0% idle battery
+                LockdownForegroundService.stopService(context)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val granted = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+                if (!granted) {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
             }
         }
     }

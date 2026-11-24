@@ -31,8 +31,17 @@ import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -170,9 +179,9 @@ fun TopPressureCommandBar(
                     ) {
                         Text(
                             text = when (uiState.lockPhase) {
-                                LockPhase.HARD_LOCK_57M -> "57M FOCUS"
-                                LockPhase.FREE_WINDOW_3M -> "3M RECOVER"
-                                LockPhase.OUTSIDE_STUDY_HOURS -> if (!uiState.liveNetworkDetectedWifi) "OUTSIDE" else "FREE ROAM"
+                                LockPhase.HARD_LOCK_57M -> "FOCUS"
+                                LockPhase.FREE_WINDOW_3M -> "BREAK"
+                                LockPhase.OUTSIDE_STUDY_HOURS -> if (!uiState.liveNetworkDetectedWifi) "AWAY" else "FREE"
                             },
                             style = MaterialTheme.typography.titleSmall,
                             fontSize = 13.5.sp,
@@ -204,7 +213,7 @@ fun TopPressureCommandBar(
                     }
 
                     Text(
-                        text = "Objective: ${uiState.config.mainFocus}",
+                        text = uiState.config.mainFocus,
                         style = MaterialTheme.typography.bodySmall,
                         fontSize = 10.5.sp,
                         color = SteelSlate,
@@ -420,44 +429,48 @@ fun TopPressureCommandBar(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         SoftActionPill(
-                            text = if (AppThemeController.isLightMode) "☀️ Theme: Light" else "🌙 Theme: Dark",
+                            text = if (AppThemeController.isLightMode) "Light" else "Dark",
+                            icon = if (AppThemeController.isLightMode) Icons.Default.LightMode else Icons.Default.DarkMode,
                             accentColor = WarningAmber,
                             tag = "chip_toggle_theme"
                         ) {
                             com.example.audio.SoundEngine.playAnimeTap()
                             AppThemeController.toggleTheme(context)
                         }
-                        SoftActionPill("⚡ Quiz Timer", FreeGreen, "chip_open_quiz_timer") {
+                        SoftActionPill("Quiz", Icons.Default.Timer, FreeGreen, "chip_open_quiz_timer") {
                             showQuickLabDrawer = false
                             onOpenQuizTimer()
                         }
-                        SoftActionPill("Timer Settings", FreeCyan, "chip_open_cycle_engine_modal") {
+                        SoftActionPill("Cycle", Icons.Default.Tune, FreeCyan, "chip_open_cycle_engine_modal") {
                             showCycleEngineDialog = true
                         }
-                        SoftActionPill("Start 57m Focus", FreeGreen, "btn_slam_57m_lock", onTestAutoReLockSlam)
-                        SoftActionPill("Take 3m Break", FreeCyan, "btn_test_3m_break") {
+                        SoftActionPill("57m", Icons.Default.Lock, FreeGreen, "btn_slam_57m_lock", onTestAutoReLockSlam)
+                        SoftActionPill("3m", Icons.Default.LockOpen, FreeCyan, "btn_test_3m_break") {
                             onTest3MinFreeWindow(180)
                         }
-                        SoftActionPill("Test Video / Warning", WarningAmber, "btn_test_guilt_overlay", onTestGuiltOverlay)
-                        SoftActionPill("Test Tab Siren", FreeCyan, "btn_test_tab_siren", onTestTabSwitchSiren)
+                        SoftActionPill("Preview", Icons.Default.PlayArrow, WarningAmber, "btn_test_guilt_overlay", onTestGuiltOverlay)
+                        SoftActionPill("Siren", Icons.Default.NotificationsActive, FreeCyan, "btn_test_tab_siren", onTestTabSwitchSiren)
                         SoftActionPill(
-                            if (uiState.config.strictNavHardBlock) "Nav Lock: ON" else "Nav Lock: OFF",
-                            if (uiState.config.strictNavHardBlock) FreeGreen else SteelSlate,
-                            "toggle_strict_nav_button",
-                            onToggleStrictNavBlock
+                            text = "Nav",
+                            icon = if (uiState.config.strictNavHardBlock) Icons.Default.Lock else Icons.Default.LockOpen,
+                            accentColor = if (uiState.config.strictNavHardBlock) FreeGreen else SteelSlate,
+                            tag = "toggle_strict_nav_button",
+                            onClick = onToggleStrictNavBlock
                         )
                         SoftActionPill(
-                            if (uiState.config.isHomeRouterConnected) "Wi-Fi Lock: ON" else "Wi-Fi Lock: OFF",
-                            if (uiState.config.isHomeRouterConnected) FreeGreen else SteelSlate,
-                            "toggle_router_connected_button",
-                            onToggleRouterConnected
+                            text = "Wi-Fi",
+                            icon = if (uiState.config.isHomeRouterConnected) Icons.Default.Wifi else Icons.Default.WifiOff,
+                            accentColor = if (uiState.config.isHomeRouterConnected) FreeGreen else SteelSlate,
+                            tag = "toggle_router_connected_button",
+                            onClick = onToggleRouterConnected
                         )
-                        SoftActionPill("Reset Session", SteelSlate, "chip_cycle_mode", onResetContinuousSession)
+                        SoftActionPill("Reset", Icons.Default.Refresh, SteelSlate, "chip_cycle_mode", onResetContinuousSession)
                         SoftActionPill(
-                            if (uiState.isAudioSirenEnabled) "Sound: ON" else "Sound: Muted",
-                            SteelSlate,
-                            "toggle_audio_siren_button",
-                            onToggleAudioSiren
+                            text = if (uiState.isAudioSirenEnabled) "Sound" else "Mute",
+                            icon = if (uiState.isAudioSirenEnabled) Icons.Default.VolumeUp else Icons.Default.VolumeOff,
+                            accentColor = if (uiState.isAudioSirenEnabled) FreeCyan else SteelSlate,
+                            tag = "toggle_audio_siren_button",
+                            onClick = onToggleAudioSiren
                         )
                     }
                 }
@@ -536,6 +549,7 @@ fun TopPressureCommandBar(
 @Composable
 private fun SoftActionPill(
     text: String,
+    icon: ImageVector,
     accentColor: Color,
     tag: String,
     onClick: () -> Unit
@@ -549,14 +563,25 @@ private fun SoftActionPill(
             .clickable(onClick = onClick)
             .testTag(tag)
     ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            color = accentColor,
-            fontWeight = FontWeight.SemiBold,
-            softWrap = false,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = text,
+                tint = accentColor,
+                modifier = Modifier.size(13.dp)
+            )
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmall,
+                color = accentColor,
+                fontWeight = FontWeight.SemiBold,
+                softWrap = false,
+                maxLines = 1
+            )
+        }
     }
 }
