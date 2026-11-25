@@ -172,7 +172,8 @@ fun CoraminHardcoreOsApp(
             val needsBackupShield = !a11yRunning &&
                 com.example.service.CoraminFocusAccessibilityService.isUsageStatsPermissionGranted(context) &&
                 (com.example.service.CoraminFocusAccessibilityService.isAnyLockPeriodActive(prefs, context) ||
-                    com.example.service.CoraminFocusAccessibilityService.isFocusLockOrScheduleActive(prefs, context))
+                    com.example.service.CoraminFocusAccessibilityService.isFocusLockOrScheduleActive(prefs, context) ||
+                    com.example.service.Doomscroll357Engine.loadSnapshot(context).config.enabled)
             com.example.floating.FloatingBoardStore.ensureLoaded(context)
             if (needsBackupShield) {
                 // Accessibility is OFF: automatically engage Foreground Backup Shield so app blocking & anti-tamper keep working!

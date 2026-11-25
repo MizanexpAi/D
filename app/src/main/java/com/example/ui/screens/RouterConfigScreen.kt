@@ -238,6 +238,15 @@ fun RouterConfigScreen(
     var nightEndMin by remember {
         mutableIntStateOf(prefs.getInt(CoraminFocusAccessibilityService.KEY_NIGHT_END_MIN, 23 * 60))
     }
+    var morningSubject by remember {
+        mutableStateOf(prefs.getString(CoraminFocusAccessibilityService.KEY_MORNING_SUBJECT, "").orEmpty())
+    }
+    var afternoonSubject by remember {
+        mutableStateOf(prefs.getString(CoraminFocusAccessibilityService.KEY_AFTERNOON_SUBJECT, "").orEmpty())
+    }
+    var nightSubject by remember {
+        mutableStateOf(prefs.getString(CoraminFocusAccessibilityService.KEY_NIGHT_SUBJECT, "").orEmpty())
+    }
     var alwaysEnforceBlocker by remember {
         mutableStateOf(prefs.getBoolean(CoraminFocusAccessibilityService.KEY_ALWAYS_ENFORCE_BLOCKER, false))
     }
@@ -653,24 +662,36 @@ fun RouterConfigScreen(
             }
         }
 
-        // 3-Tab Segmented Switcher (Block Apps | Schedules | Strict & Lock) matching Video 1
-        val tabBarShape = RoundedCornerShape(14.dp)
+        // Flagship 3-Tab Segmented Control Dock (Block Apps | Schedules | Strict & Lock)
+        val tabBarShape = RoundedCornerShape(16.dp)
         Surface(
-            color = BunkerSurface,
+            color = ObsidianBlack.copy(alpha = 0.85f),
             shape = tabBarShape,
+            shadowElevation = 4.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, BorderHairline, tabBarShape)
+                .border(
+                    width = 1.dp,
+                    brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                        colors = listOf(
+                            FreeCyan.copy(alpha = 0.35f),
+                            BorderHairline,
+                            WarningAmber.copy(alpha = 0.35f)
+                        )
+                    ),
+                    shape = tabBarShape
+                )
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    .padding(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 BlockerSegmentTab(
                     title = "Block Apps",
                     icon = Icons.Default.Shield,
+                    accent = FreeCyan,
                     selected = selectedBlockerTab == 0,
                     onClick = { selectedBlockerTab = 0 },
                     modifier = Modifier.weight(1f)
@@ -678,6 +699,7 @@ fun RouterConfigScreen(
                 BlockerSegmentTab(
                     title = "Schedules",
                     icon = Icons.Default.Schedule,
+                    accent = FreeGreen,
                     selected = selectedBlockerTab == 1,
                     onClick = { selectedBlockerTab = 1 },
                     modifier = Modifier.weight(1f)
@@ -685,6 +707,7 @@ fun RouterConfigScreen(
                 BlockerSegmentTab(
                     title = "Strict & Lock",
                     icon = Icons.Default.Lock,
+                    accent = WarningAmber,
                     selected = selectedBlockerTab == 2,
                     onClick = { selectedBlockerTab = 2 },
                     modifier = Modifier.weight(1f)
@@ -1294,7 +1317,7 @@ fun RouterConfigScreen(
                                 AnimeArtActionButton(
                                     title = "Save Window",
                                     subtitle = "Auto Unlock",
-                                    artRes = R.drawable.img_btn_azure_raid_1794758718052,
+                                    artRes = R.drawable.img_btn_azure_raid_clean_1795603105025,
                                     accentColor = FreeGreen,
                                     emblem = AnimeEmblemType.KATANA_RAID,
                                     height = 46.dp,
@@ -1365,6 +1388,7 @@ fun RouterConfigScreen(
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 CustomizableScheduleSlotRow(
                                     title = "Morning",
+                                    subjectName = morningSubject,
                                     leadingIcon = Icons.Default.WbSunny,
                                     startMinuteOfDay = morningStartMin,
                                     endMinuteOfDay = morningEndMin,
@@ -1380,17 +1404,29 @@ fun RouterConfigScreen(
                                             .commit()
                                         CoraminFocusAccessibilityService.notifyScheduleUpdatedNow(context)
                                     },
-                                    onSaveCustomWindow = { newStart, newEnd ->
+                                    onSaveCustomWindow = { newStart, newEnd, newSubject ->
                                         morningStartMin = newStart
                                         morningEndMin = newEnd
+                                        morningSubject = newSubject.trim()
                                         morningScheduleEnabled = true
                                         alwaysEnforceBlocker = false
                                         prefs.edit()
                                             .putInt(CoraminFocusAccessibilityService.KEY_MORNING_START_MIN, newStart)
                                             .putInt(CoraminFocusAccessibilityService.KEY_MORNING_END_MIN, newEnd)
+                                            .putString(CoraminFocusAccessibilityService.KEY_MORNING_SUBJECT, morningSubject)
                                             .putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_MORNING, true)
                                             .putBoolean(CoraminFocusAccessibilityService.KEY_ALWAYS_ENFORCE_BLOCKER, false)
                                             .commit()
+                                        com.example.floating.FloatingBoardStore.syncStudySlotRoutine(
+                                            context = context,
+                                            slotKey = "MORNING",
+                                            subjectName = morningSubject,
+                                            startMinuteOfDay = newStart,
+                                            endMinuteOfDay = newEnd
+                                        )
+                                        if (com.example.floating.FloatingBoardStore.isBoardActive.value) {
+                                            com.example.floating.FloatingTaskBoardService.launchOrSync(context)
+                                        }
                                         CoraminFocusAccessibilityService.notifyScheduleUpdatedNow(context)
                                         Toast.makeText(context, "✅ Morning study schedule updated!", Toast.LENGTH_SHORT).show()
                                     }
@@ -1398,6 +1434,7 @@ fun RouterConfigScreen(
 
                                 CustomizableScheduleSlotRow(
                                     title = "Afternoon",
+                                    subjectName = afternoonSubject,
                                     leadingIcon = Icons.Default.WbTwilight,
                                     startMinuteOfDay = afternoonStartMin,
                                     endMinuteOfDay = afternoonEndMin,
@@ -1413,17 +1450,29 @@ fun RouterConfigScreen(
                                             .commit()
                                         CoraminFocusAccessibilityService.notifyScheduleUpdatedNow(context)
                                     },
-                                    onSaveCustomWindow = { newStart, newEnd ->
+                                    onSaveCustomWindow = { newStart, newEnd, newSubject ->
                                         afternoonStartMin = newStart
                                         afternoonEndMin = newEnd
+                                        afternoonSubject = newSubject.trim()
                                         afternoonScheduleEnabled = true
                                         alwaysEnforceBlocker = false
                                         prefs.edit()
                                             .putInt(CoraminFocusAccessibilityService.KEY_AFTERNOON_START_MIN, newStart)
                                             .putInt(CoraminFocusAccessibilityService.KEY_AFTERNOON_END_MIN, newEnd)
+                                            .putString(CoraminFocusAccessibilityService.KEY_AFTERNOON_SUBJECT, afternoonSubject)
                                             .putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_AFTERNOON, true)
                                             .putBoolean(CoraminFocusAccessibilityService.KEY_ALWAYS_ENFORCE_BLOCKER, false)
                                             .commit()
+                                        com.example.floating.FloatingBoardStore.syncStudySlotRoutine(
+                                            context = context,
+                                            slotKey = "AFTERNOON",
+                                            subjectName = afternoonSubject,
+                                            startMinuteOfDay = newStart,
+                                            endMinuteOfDay = newEnd
+                                        )
+                                        if (com.example.floating.FloatingBoardStore.isBoardActive.value) {
+                                            com.example.floating.FloatingTaskBoardService.launchOrSync(context)
+                                        }
                                         CoraminFocusAccessibilityService.notifyScheduleUpdatedNow(context)
                                         Toast.makeText(context, "✅ Afternoon study schedule updated!", Toast.LENGTH_SHORT).show()
                                     }
@@ -1431,6 +1480,7 @@ fun RouterConfigScreen(
 
                                 CustomizableScheduleSlotRow(
                                     title = "Night",
+                                    subjectName = nightSubject,
                                     leadingIcon = Icons.Default.NightsStay,
                                     startMinuteOfDay = nightStartMin,
                                     endMinuteOfDay = nightEndMin,
@@ -1446,17 +1496,29 @@ fun RouterConfigScreen(
                                             .commit()
                                         CoraminFocusAccessibilityService.notifyScheduleUpdatedNow(context)
                                     },
-                                    onSaveCustomWindow = { newStart, newEnd ->
+                                    onSaveCustomWindow = { newStart, newEnd, newSubject ->
                                         nightStartMin = newStart
                                         nightEndMin = newEnd
+                                        nightSubject = newSubject.trim()
                                         nightScheduleEnabled = true
                                         alwaysEnforceBlocker = false
                                         prefs.edit()
                                             .putInt(CoraminFocusAccessibilityService.KEY_NIGHT_START_MIN, newStart)
                                             .putInt(CoraminFocusAccessibilityService.KEY_NIGHT_END_MIN, newEnd)
+                                            .putString(CoraminFocusAccessibilityService.KEY_NIGHT_SUBJECT, nightSubject)
                                             .putBoolean(CoraminFocusAccessibilityService.KEY_SCHEDULE_NIGHT, true)
                                             .putBoolean(CoraminFocusAccessibilityService.KEY_ALWAYS_ENFORCE_BLOCKER, false)
                                             .commit()
+                                        com.example.floating.FloatingBoardStore.syncStudySlotRoutine(
+                                            context = context,
+                                            slotKey = "NIGHT",
+                                            subjectName = nightSubject,
+                                            startMinuteOfDay = newStart,
+                                            endMinuteOfDay = newEnd
+                                        )
+                                        if (com.example.floating.FloatingBoardStore.isBoardActive.value) {
+                                            com.example.floating.FloatingTaskBoardService.launchOrSync(context)
+                                        }
                                         CoraminFocusAccessibilityService.notifyScheduleUpdatedNow(context)
                                         Toast.makeText(context, "✅ Night study schedule updated!", Toast.LENGTH_SHORT).show()
                                     }
@@ -1609,7 +1671,7 @@ fun RouterConfigScreen(
                                     ),
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier
-                                        .weight(1f)
+                                        .fillMaxWidth()
                                         .testTag("btn_enable_anti_uninstall")
                                 ) {
                                     Icon(
@@ -1623,45 +1685,6 @@ fun RouterConfigScreen(
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1
                                     )
-                                }
-
-                                val isAnyLockPeriodRunning = is30DayHardLockActive ||
-                                    CoraminFocusAccessibilityService.isAnyLockPeriodActive(prefs, context)
-                                Button(
-                                    onClick = {
-                                        guardWithStrictMode {
-                                            com.example.service.CoraminDeviceAdminReceiver.forceUnlockAndUninstall(context)
-                                            isAntiUninstallAdminActive = false
-                                            is30DayHardLockActive = false
-                                            strictPinLockActive = false
-                                        }
-                                    },
-                                    enabled = !isAnyLockPeriodRunning,
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = ElevatedBunker,
-                                        contentColor = if (isAnyLockPeriodRunning) SteelSlate else LockdownRed,
-                                        disabledContainerColor = ElevatedBunker.copy(alpha = 0.5f),
-                                        disabledContentColor = SteelSlate
-                                    ),
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = if (isAnyLockPeriodRunning) Icons.Default.Lock else Icons.Default.LockOpen,
-                                            contentDescription = null,
-                                            tint = if (isAnyLockPeriodRunning) SteelSlate else LockdownRed,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Text(
-                                            text = if (isAnyLockPeriodRunning) "Locked" else "Uninstall",
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1
-                                        )
-                                    }
                                 }
                             }
                         }
@@ -1753,7 +1776,7 @@ fun RouterConfigScreen(
                                     AnimeArtActionButton(
                                         title = if (motivationVideoConfig.hasCustomVideoFile) "Change Clip" else "Select Clip",
                                         subtitle = "Video",
-                                        artRes = R.drawable.img_btn_azure_raid_1794758718052,
+                                        artRes = R.drawable.img_btn_azure_raid_clean_1795603105025,
                                         accentColor = FreeCyan,
                                         emblem = AnimeEmblemType.KATANA_RAID,
                                         height = 44.dp,
@@ -2541,39 +2564,68 @@ private fun QuickShieldLogoTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val activeAccent = if (blocked) LockdownRed else brandAccent
+    val tileShape = RoundedCornerShape(15.dp)
+
     Surface(
-        color = if (blocked) LockdownRed.copy(alpha = 0.14f) else ObsidianBlack.copy(alpha = 0.62f),
-        shape = RoundedCornerShape(14.dp),
+        color = Color.Transparent,
+        shape = tileShape,
         modifier = modifier
-            .height(56.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .height(54.dp)
+            .clip(tileShape)
+            .background(
+                brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                    colors = if (blocked) {
+                        listOf(
+                            LockdownRed.copy(alpha = 0.24f),
+                            ObsidianBlack.copy(alpha = 0.92f)
+                        )
+                    } else {
+                        listOf(
+                            brandAccent.copy(alpha = 0.14f),
+                            ObsidianBlack.copy(alpha = 0.85f)
+                        )
+                    }
+                )
+            )
             .border(
-                width = if (blocked) 1.3.dp else 1.dp,
-                color = if (blocked) LockdownRed.copy(alpha = 0.7f) else BorderHairline,
-                shape = RoundedCornerShape(14.dp)
+                width = if (blocked) 1.4.dp else 1.dp,
+                color = if (blocked) LockdownRed.copy(alpha = 0.85f) else brandAccent.copy(alpha = 0.35f),
+                shape = tileShape
             )
             .clickable {
                 com.example.audio.SoundEngine.playAnimeTap()
                 onClick()
             }
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = if (blocked) brandAccent else SteelSlate,
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
                 modifier = Modifier
-                    .size(26.dp)
-                    .align(Alignment.Center)
-            )
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(activeAccent.copy(alpha = 0.18f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = activeAccent,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
             if (blocked) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(5.dp)
+                        .padding(4.dp)
                         .size(15.dp)
                         .clip(CircleShape)
-                        .background(LockdownRed),
+                        .background(LockdownRed)
+                        .border(1.dp, ObsidianBlack, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -2614,17 +2666,38 @@ private fun InstalledAppLogoTile(
             else -> Icons.Default.Apps to FreeCyan
         }
     }
+    val (_, fallbackAccent) = fallbackLogo
+    val tileShape = RoundedCornerShape(16.dp)
 
     Surface(
-        color = if (app.isBlocked) LockdownRed.copy(alpha = 0.12f) else ObsidianBlack.copy(alpha = 0.62f),
-        shape = RoundedCornerShape(14.dp),
+        color = Color.Transparent,
+        shape = tileShape,
         modifier = modifier
             .aspectRatio(1f)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(tileShape)
+            .background(
+                brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                    colors = if (app.isBlocked) {
+                        listOf(
+                            LockdownRed.copy(alpha = 0.22f),
+                            ObsidianBlack.copy(alpha = 0.92f)
+                        )
+                    } else {
+                        listOf(
+                            ElevatedBunker.copy(alpha = 0.95f),
+                            ObsidianBlack.copy(alpha = 0.85f)
+                        )
+                    }
+                )
+            )
             .border(
-                width = if (app.isBlocked) 1.3.dp else 1.dp,
-                color = if (app.isOneWayLocked || app.isBlocked) LockdownRed.copy(alpha = 0.7f) else BorderHairline,
-                shape = RoundedCornerShape(14.dp)
+                width = if (app.isBlocked) 1.4.dp else 1.dp,
+                color = if (app.isOneWayLocked || app.isBlocked) {
+                    LockdownRed.copy(alpha = 0.85f)
+                } else {
+                    fallbackAccent.copy(alpha = 0.28f)
+                },
+                shape = tileShape
             )
             .clickable {
                 com.example.audio.SoundEngine.playAnimeTap()
@@ -2637,22 +2710,38 @@ private fun InstalledAppLogoTile(
                     bitmap = imageBitmap,
                     contentDescription = app.appName,
                     colorFilter = if (app.isBlocked) greyscaleFilter else null,
-                    alpha = if (app.isBlocked) 0.55f else 1f,
+                    alpha = if (app.isBlocked) 0.52f else 1f,
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(38.dp)
                         .align(Alignment.Center)
-                        .clip(RoundedCornerShape(9.dp))
+                        .clip(RoundedCornerShape(11.dp))
                 )
             } else {
                 val (fallbackIcon, fallbackTint) = fallbackLogo
-                Icon(
-                    imageVector = fallbackIcon,
-                    contentDescription = app.appName,
-                    tint = if (app.isBlocked) SteelSlate else fallbackTint,
+                Box(
                     modifier = Modifier
-                        .size(26.dp)
+                        .size(36.dp)
                         .align(Alignment.Center)
-                )
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(
+                            if (app.isBlocked) SteelSlate.copy(alpha = 0.14f)
+                            else fallbackTint.copy(alpha = 0.18f)
+                        )
+                        .border(
+                            width = 1.dp,
+                            color = if (app.isBlocked) SteelSlate.copy(alpha = 0.3f)
+                            else fallbackTint.copy(alpha = 0.45f),
+                            shape = RoundedCornerShape(11.dp)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = fallbackIcon,
+                        contentDescription = app.appName,
+                        tint = if (app.isBlocked) SteelSlate else fallbackTint,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
             }
 
             if (app.isBlocked) {
@@ -2660,33 +2749,36 @@ private fun InstalledAppLogoTile(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(4.dp)
-                        .size(15.dp)
+                        .size(16.dp)
                         .clip(CircleShape)
-                        .background(LockdownRed),
+                        .background(LockdownRed)
+                        .border(1.dp, ObsidianBlack, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Lock,
                         contentDescription = "Blocked",
                         tint = TerminalWhite,
-                        modifier = Modifier.size(9.dp)
+                        modifier = Modifier.size(9.5.dp)
                     )
                 }
             }
 
             if (app.usageMinutesToday > 0) {
                 Surface(
-                    color = ObsidianBlack.copy(alpha = 0.85f),
+                    color = ObsidianBlack.copy(alpha = 0.90f),
                     shape = RoundedCornerShape(50),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(bottom = 2.dp)
+                        .border(0.7.dp, BorderHairline, RoundedCornerShape(50))
                 ) {
                     Text(
                         text = "${app.usageMinutesToday}m",
+                        fontFamily = JetBrainsMonoFontFamily,
                         fontSize = 8.sp,
-                        color = if (app.usageMinutesToday >= 30) WarningAmber else SteelSlate,
-                        fontWeight = FontWeight.Bold,
+                        color = if (app.usageMinutesToday >= 30) WarningAmber else FreeCyan,
+                        fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                     )
@@ -2702,32 +2794,54 @@ private fun BlockerSegmentTab(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     selected: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    accent: Color = FreeCyan
 ) {
+    val pillShape = RoundedCornerShape(12.dp)
     Surface(
-        color = if (selected) ElevatedBunker else Color.Transparent,
-        shape = RoundedCornerShape(10.dp),
+        color = Color.Transparent,
+        shape = pillShape,
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
+            .clip(pillShape)
+            .then(
+                if (selected) {
+                    Modifier
+                        .background(
+                            brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                colors = listOf(
+                                    accent.copy(alpha = 0.24f),
+                                    ElevatedBunker
+                                )
+                            ),
+                            shape = pillShape
+                        )
+                        .border(1.2.dp, accent.copy(alpha = 0.75f), pillShape)
+                } else {
+                    Modifier
+                }
+            )
+            .clickable {
+                com.example.audio.SoundEngine.playAnimeTap()
+                onClick()
+            }
     ) {
         Row(
-            modifier = Modifier.padding(vertical = 8.dp, horizontal = 8.dp),
+            modifier = Modifier.padding(vertical = 9.dp, horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (selected) FreeCyan else SteelSlate,
-                modifier = Modifier.size(14.dp)
+                tint = if (selected) accent else SteelSlate,
+                modifier = Modifier.size(15.dp)
             )
             Spacer(modifier = Modifier.width(5.dp))
             Text(
                 text = title,
                 style = MaterialTheme.typography.labelSmall,
                 color = if (selected) TerminalWhite else SteelSlate,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -2901,7 +3015,7 @@ private fun InstalledAppBlockerRow(
                     listOf(7, 15, 30).forEach { days ->
                         AnimeArtActionButton(
                             title = "${days}D",
-                            artRes = R.drawable.img_btn_crimson_seal_1794758716734,
+                            artRes = R.drawable.img_btn_crimson_lock_clean_1795603221383,
                             accentColor = LockdownRed,
                             emblem = AnimeEmblemType.CRIMSON_SEAL,
                             height = 28.dp,
@@ -3228,14 +3342,16 @@ private fun BlockerOptionMenuCard(
 @Composable
 private fun CustomizableScheduleSlotRow(
     title: String,
+    subjectName: String = "",
     leadingIcon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Default.Schedule,
     startMinuteOfDay: Int,
     endMinuteOfDay: Int,
     enabled: Boolean,
     onToggle: (Boolean) -> Unit,
-    onSaveCustomWindow: (Int, Int) -> Unit
+    onSaveCustomWindow: (Int, Int, String) -> Unit
 ) {
     var showTimeEditor by remember { mutableStateOf(false) }
+    var subjectInput by remember(subjectName) { mutableStateOf(subjectName) }
     var startHrInput by remember(startMinuteOfDay) { mutableStateOf((startMinuteOfDay / 60).toString()) }
     var startMinInput by remember(startMinuteOfDay) { mutableStateOf(String.format(java.util.Locale.US, "%02d", startMinuteOfDay % 60)) }
     var endHrInput by remember(endMinuteOfDay) { mutableStateOf((endMinuteOfDay / 60).toString()) }
@@ -3243,6 +3359,7 @@ private fun CustomizableScheduleSlotRow(
 
     val formattedWindow = CoraminFocusAccessibilityService.formatMinuteWindow12h(startMinuteOfDay, endMinuteOfDay)
     val slotTint = if (enabled) FreeGreen else SteelSlate
+    val displayTitle = if (subjectName.isNotBlank()) "$title • ${subjectName.trim()}" else title
 
     Surface(
         color = ObsidianBlack.copy(alpha = 0.55f),
@@ -3273,14 +3390,14 @@ private fun CustomizableScheduleSlotRow(
                     ) {
                         Icon(
                             imageVector = leadingIcon,
-                            contentDescription = title,
+                            contentDescription = displayTitle,
                             tint = slotTint,
                             modifier = Modifier.size(16.dp)
                         )
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(
-                            text = title,
+                            text = displayTitle,
                             style = MaterialTheme.typography.titleSmall,
                             color = TerminalWhite,
                             fontWeight = FontWeight.SemiBold,
@@ -3298,7 +3415,7 @@ private fun CustomizableScheduleSlotRow(
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Edit,
-                                    contentDescription = "Edit Time",
+                                    contentDescription = "Edit Routine & Time",
                                     tint = if (enabled) FreeCyan else SteelSlate,
                                     modifier = Modifier.size(10.dp)
                                 )
@@ -3331,6 +3448,14 @@ private fun CustomizableScheduleSlotRow(
                         .padding(top = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    OutlinedTextField(
+                        value = subjectInput,
+                        onValueChange = { subjectInput = it },
+                        label = { Text("Routine / Subject Name (e.g. Physics)") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -3391,7 +3516,7 @@ private fun CustomizableScheduleSlotRow(
                                 val sM = (startMinInput.toIntOrNull() ?: 0).coerceIn(0, 59)
                                 val eH = (endHrInput.toIntOrNull() ?: 8).coerceIn(0, 23)
                                 val eM = (endMinInput.toIntOrNull() ?: 0).coerceIn(0, 59)
-                                onSaveCustomWindow(sH * 60 + sM, eH * 60 + eM)
+                                onSaveCustomWindow(sH * 60 + sM, eH * 60 + eM, subjectInput)
                                 showTimeEditor = false
                             },
                             colors = ButtonDefaults.buttonColors(

@@ -115,39 +115,31 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 if (screenOn) {
                     val prefs = applicationContext.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
                     val scheduleActive = isFocusLockOrScheduleActive(prefs, applicationContext)
+                    val root = runCatching { rootInActiveWindow }.getOrNull()
                     if (scheduleActive) {
-                        lastDoomscrollTickMs = 0L
                         runLiveAccessibilityWatchdog()
-                        nextDelayMs = BatteryPowerPolicy.computeAccessibilityHeartbeatDelayMs(
-                            screenOn = true,
-                            isStudyScheduleActive = true,
-                            isDoomscroll357Enabled = false,
-                            isDoomscrollCountingFast = false,
-                            isDoomscrollInCooldown = false
+                    }
+                    val snapBefore = Doomscroll357Engine.loadSnapshot(applicationContext)
+                    val isCountingFast = if (snapBefore.config.enabled) {
+                        evaluateFreeTimeDoomscroll357(
+                            prefs = prefs,
+                            root = root,
+                            event = null,
+                            explicitPkg = null,
+                            isHeartbeatTick = true
                         )
                     } else {
-                        val snapBefore = Doomscroll357Engine.loadSnapshot(applicationContext)
-                        val isCountingFast = if (snapBefore.config.enabled) {
-                            evaluateFreeTimeDoomscroll357(
-                                prefs = prefs,
-                                root = runCatching { rootInActiveWindow }.getOrNull(),
-                                event = null,
-                                explicitPkg = null,
-                                isHeartbeatTick = true
-                            )
-                        } else {
-                            lastDoomscrollTickMs = 0L
-                            false
-                        }
-                        val snapAfter = Doomscroll357Engine.state.value
-                        nextDelayMs = BatteryPowerPolicy.computeAccessibilityHeartbeatDelayMs(
-                            screenOn = true,
-                            isStudyScheduleActive = false,
-                            isDoomscroll357Enabled = snapAfter.config.enabled,
-                            isDoomscrollCountingFast = isCountingFast,
-                            isDoomscrollInCooldown = snapAfter.isInCooldown()
-                        )
+                        lastDoomscrollTickMs = 0L
+                        false
                     }
+                    val snapAfter = Doomscroll357Engine.state.value
+                    nextDelayMs = BatteryPowerPolicy.computeAccessibilityHeartbeatDelayMs(
+                        screenOn = true,
+                        isStudyScheduleActive = scheduleActive,
+                        isDoomscroll357Enabled = snapAfter.config.enabled,
+                        isDoomscrollCountingFast = isCountingFast,
+                        isDoomscrollInCooldown = snapAfter.isInCooldown()
+                    )
                 } else {
                     lastDoomscrollTickMs = 0L
                     nextDelayMs = BatteryPowerPolicy.SCREEN_OFF_DEEP_SLEEP_MS
@@ -361,8 +353,18 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 val matchedSite = detectBlockedWebsiteInBrowser(root, prefs)
                 if (matchedSite != null) {
                     executeImmediateAppBlock(prefs, matchedSite, BlockWarningCategory.WEBSITE_BLOCK)
+                    return
                 }
             }
+
+            // If current foreground app was NOT full-blocked by Study Shield, evaluate 3/57 Guard cleanly
+            evaluateFreeTimeDoomscroll357(
+                prefs = prefs,
+                root = root,
+                event = null,
+                explicitPkg = pkg,
+                isHeartbeatTick = false
+            )
         } catch (_: Throwable) {
         }
     }
@@ -483,7 +485,21 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 val matchedSite = detectBlockedWebsiteInBrowser(root, prefs)
                 if (matchedSite != null) {
                     executeImmediateAppBlock(prefs, matchedSite, BlockWarningCategory.WEBSITE_BLOCK)
+                    return
                 }
+            }
+
+            // 5. Evaluate 3/57 Guard if current foreground app was not full-blocked by Study Shield
+            val startedFastCounting = evaluateFreeTimeDoomscroll357(
+                prefs = prefs,
+                root = root,
+                event = event,
+                explicitPkg = pkg,
+                isHeartbeatTick = false
+            )
+            if (startedFastCounting) {
+                watchdogHandler.removeCallbacks(scheduleHeartbeatRunnable)
+                watchdogHandler.postDelayed(scheduleHeartbeatRunnable, 1000L)
             }
         } catch (_: Throwable) {
         }
@@ -1026,10 +1042,30 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         val isYoutubePkg = pkg in Doomscroll357Config.YOUTUBE_PACKAGES
         val isYtShorts = if (isYoutubePkg) isYoutubeShortsActive(root, event) else false
 
-        val deltaSec = if (isHeartbeatTick) {
-            val prev = lastDoomscrollTickMs
+        // Do not charge 3/57 budget while Study Shield is already full-blocking this package
+        if (isFocusLockOrScheduleActive(prefs, applicationContext) && shouldBlockPackageCompletely(prefs, pkg)) {
+            lastDoomscrollTickMs = 0L
+            return false
+        }
+
+        val (isTargetDistraction, _) = Doomscroll357Engine.classifyForegroundTarget(
+            config = snap.config,
+            packageName = pkg,
+            isYoutubeShortsVisible = isYtShorts
+        )
+
+        val deltaSec = if (!isOnline || snap.isInCooldown(nowMs) || !isTargetDistraction) {
+            if (!isTargetDistraction) {
+                lastDoomscrollTickMs = 0L
+            }
+            0
+        } else if (lastDoomscrollTickMs <= 0L) {
             lastDoomscrollTickMs = nowMs
-            if (prev <= 0L) 1 else ((nowMs - prev + 500L) / 1000L).toInt().coerceIn(1, 5)
+            1
+        } else if (nowMs - lastDoomscrollTickMs >= 950L || isHeartbeatTick) {
+            val elapsedMs = (nowMs - lastDoomscrollTickMs).coerceAtLeast(0L)
+            lastDoomscrollTickMs = nowMs
+            if (elapsedMs < 950L) 1 else ((elapsedMs + 300L) / 1000L).toInt().coerceIn(1, 5)
         } else {
             0
         }
@@ -1128,6 +1164,11 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             "$pkgPrefix:id/reel_player_page_container",
             "$pkgPrefix:id/reel_watch_fragment_root",
             "$pkgPrefix:id/shorts_player_container",
+            "$pkgPrefix:id/shorts_reel_recycler",
+            "$pkgPrefix:id/reel_watch_layout",
+            "$pkgPrefix:id/shorts_video_player",
+            "$pkgPrefix:id/reel_pivot_button",
+            "$pkgPrefix:id/shorts_comment_button",
             "$pkgPrefix:id/reel_multi_format_link_view",
             "$pkgPrefix:id/reel_rhs_container",
             "$pkgPrefix:id/reel_dyn_remix",
@@ -1203,11 +1244,17 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         const val KEY_AFTERNOON_END_MIN = "schedule_afternoon_end_min"
         const val KEY_NIGHT_START_MIN = "schedule_night_start_min"
         const val KEY_NIGHT_END_MIN = "schedule_night_end_min"
+        const val KEY_MORNING_SUBJECT = "schedule_morning_subject"
+        const val KEY_AFTERNOON_SUBJECT = "schedule_afternoon_subject"
+        const val KEY_NIGHT_SUBJECT = "schedule_night_subject"
         const val KEY_TOTAL_BLOCKED_INTERCEPTS = "total_blocked_intercepts"
         const val KEY_LAST_BLOCKED_APP_NAME = "last_blocked_app_name"
         const val KEY_USE_MASTER_STUDY_WINDOW = "use_master_study_window_priority"
         const val EXTRA_INTERCEPTED_PACKAGE = "extra_intercepted_package"
         const val EXTRA_INTERCEPTED_LABEL = "extra_intercepted_label"
+
+        @Volatile
+        private var lastServiceDoomscrollTickMs: Long = 0L
 
         @Volatile
         var activeServiceInstance: CoraminFocusAccessibilityService? = null
@@ -1555,14 +1602,19 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             prefs: android.content.SharedPreferences,
             wifiOnly: Boolean
         ): Boolean {
-            if (wifiOnly) {
-                return isCurrentlyAtHomeOnWifi(context, prefs)
-            }
             return try {
                 val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
-                val activeNet = cm?.activeNetwork ?: return false
-                val caps = cm.getNetworkCapabilities(activeNet) ?: return false
-                caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                val activeNet = cm?.activeNetwork
+                val caps = if (activeNet != null) cm.getNetworkCapabilities(activeNet) else null
+                if (wifiOnly) {
+                    (caps?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true) ||
+                        isCurrentlyAtHomeOnWifi(context, prefs)
+                } else {
+                    caps == null ||
+                        caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
+                        caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) ||
+                        caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR)
+                }
             } catch (_: Throwable) {
                 true
             }
@@ -2150,13 +2202,13 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 }
             }
 
-            if (!isFocusLockOrScheduleActive(prefs, context)) {
+            val scheduleActive = isFocusLockOrScheduleActive(prefs, context)
+            if (!scheduleActive) {
                 val preserve = mutableSetOf(BlockWarningCategory.ANTI_UNINSTALL_TAMPER)
                 if (Doomscroll357Engine.loadSnapshot(context).isInCooldown()) {
                     preserve.add(BlockWarningCategory.DOOMSCROLL_357_COOLDOWN)
                 }
                 dismissSystemOverlayIfNotProtected(context, preserve)
-                return
             }
 
             // Prefer live Accessibility window package if service is active, fallback to UsageStatsManager
@@ -2175,12 +2227,14 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 isSettingsOrInstallerPackage(currentPkg) ||
                 isLauncherPackage(currentPkg)
             ) {
+                lastServiceDoomscrollTickMs = 0L
                 return
             }
 
             val blockYoutubeShorts = prefs.getBoolean(KEY_BLOCK_YOUTUBE_SHORTS, true)
-            val blockFullPkg = shouldBlockPackageCompletely(prefs, currentPkg)
-            val isYoutubeShortsFallback = !blockFullPkg &&
+            val blockFullPkg = scheduleActive && shouldBlockPackageCompletely(prefs, currentPkg)
+            val isYoutubeShortsFallback = scheduleActive &&
+                !blockFullPkg &&
                 currentPkg == "com.google.android.youtube" &&
                 blockYoutubeShorts &&
                 !isAccessibilityServiceEnabled(context)
@@ -2188,7 +2242,6 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             if (blockFullPkg || isYoutubeShortsFallback) {
                 lastKnownForegroundPkg = null
                 lastUsageStatsQueryMs = 0L
-                // Always kick the blocked app to Home Screen immediately so it never stays open underneath
                 sendUserToHomeScreen(context)
                 val nowMs = System.currentTimeMillis()
                 if (nowMs - lastInterceptTimestampMs < 1100L) return
@@ -2199,6 +2252,73 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                     BlockWarningCategory.STUDY_HOUR_APP_BLOCK
                 }
                 interceptAndShowRealBlockShield(context, prefs, currentPkg, fallbackCategory)
+                return
+            }
+
+            // Fallback / Foreground-Service 3/57 Guard enforcement & counting when Accessibility is asleep or during Cooldown
+            val nowMs = System.currentTimeMillis()
+            val snap = Doomscroll357Engine.loadSnapshot(context, nowMs)
+            if (snap.config.enabled) {
+                val isOnline = isOnlineForDoomscroll357(context, prefs, snap.config.wifiOnly)
+                val (isDistraction, isYtShortsOnly) = Doomscroll357Engine.classifyForegroundTarget(
+                    config = snap.config,
+                    packageName = currentPkg,
+                    isYoutubeShortsVisible = false
+                )
+                if (snap.isInCooldown(nowMs) && isDistraction && !isYtShortsOnly) {
+                    val coolMinsLeft = ((snap.remainingCooldownSeconds(nowMs) + 59) / 60).coerceAtLeast(1)
+                    sendUserToHomeScreen(context)
+                    if (nowMs - lastInterceptTimestampMs >= 1100L) {
+                        lastInterceptTimestampMs = nowMs
+                        interceptAndShowRealBlockShield(
+                            context = context,
+                            prefs = prefs,
+                            pkg = currentPkg,
+                            category = BlockWarningCategory.DOOMSCROLL_357_COOLDOWN,
+                            customTimerLabel = "${coolMinsLeft}m"
+                        )
+                    }
+                    return
+                }
+                // If AccessibilityService instance is null, track allowance via UsageStats every ~1s
+                if (activeServiceInstance == null && isOnline && isDistraction) {
+                    val deltaSec = if (lastServiceDoomscrollTickMs <= 0L) {
+                        lastServiceDoomscrollTickMs = nowMs
+                        1
+                    } else if (nowMs - lastServiceDoomscrollTickMs >= 950L) {
+                        val elapsed = (nowMs - lastServiceDoomscrollTickMs).coerceAtLeast(0L)
+                        lastServiceDoomscrollTickMs = nowMs
+                        ((elapsed + 300L) / 1000L).toInt().coerceIn(1, 5)
+                    } else {
+                        0
+                    }
+                    if (deltaSec > 0) {
+                        val res = Doomscroll357Engine.tickAndPersist(
+                            context = context,
+                            foregroundPackage = currentPkg,
+                            isYoutubeShortsVisible = false,
+                            isOnlineConditionMet = true,
+                            deltaSeconds = deltaSec,
+                            nowMs = nowMs
+                        )
+                        if (res.action == Doomscroll357Action.SLAM_COOLDOWN_NOW ||
+                            res.action == Doomscroll357Action.ENFORCE_ACTIVE_COOLDOWN
+                        ) {
+                            val coolMinsLeft = ((res.snapshot.remainingCooldownSeconds(nowMs) + 59) / 60).coerceAtLeast(1)
+                            sendUserToHomeScreen(context)
+                            lastInterceptTimestampMs = nowMs
+                            interceptAndShowRealBlockShield(
+                                context = context,
+                                prefs = prefs,
+                                pkg = currentPkg,
+                                category = BlockWarningCategory.DOOMSCROLL_357_COOLDOWN,
+                                customTimerLabel = "${coolMinsLeft}m"
+                            )
+                        }
+                    }
+                } else if (!isDistraction) {
+                    lastServiceDoomscrollTickMs = 0L
+                }
             }
         }
 

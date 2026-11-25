@@ -43,7 +43,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -124,66 +126,50 @@ fun AnimeVectorSigil(
 
         when (type) {
             AnimeEmblemType.CRIMSON_SEAL -> {
-                // Rotating Arcane Magic Seal Circle + Hexagram + Pulsing Core Lock
-                drawCircle(
-                    color = accentColor.copy(alpha = 0.25f * pulse),
-                    radius = r * (0.92f + 0.12f * pulse),
-                    center = Offset(cx, cy)
-                )
-                rotate(degrees = spinDeg, pivot = Offset(cx, cy)) {
+                // Original Concentric Circular Ring Seal (NO hexagram star — pure concentric rings + glowing core)
+                rotate(spinDeg) {
+                    drawCircle(
+                        color = accentColor.copy(alpha = 0.30f),
+                        radius = r,
+                        center = Offset(cx, cy),
+                        style = Stroke(width = 1.4.dp.toPx())
+                    )
                     drawCircle(
                         color = accentColor,
-                        radius = r,
+                        radius = r * 0.64f,
                         center = Offset(cx, cy),
                         style = Stroke(width = 1.6.dp.toPx())
                     )
-                    val star = Path()
-                    for (i in 0 until 6) {
-                        val angle = (-PI / 2.0) + (2.0 * PI * i / 6.0)
-                        val px = cx + (r * 0.78f * cos(angle)).toFloat()
-                        val py = cy + (r * 0.78f * sin(angle)).toFloat()
-                        if (i == 0) star.moveTo(px, py) else star.lineTo(px, py)
-                    }
-                    star.close()
-                    drawPath(star, color = accentColor.copy(alpha = 0.90f), style = Stroke(width = 1.2.dp.toPx()))
                 }
-                drawCircle(color = TerminalWhite, radius = r * (0.20f + 0.08f * pulse), center = Offset(cx, cy))
+                drawCircle(color = TerminalWhite, radius = 2.4.dp.toPx() * pulse, center = Offset(cx, cy))
             }
 
             AnimeEmblemType.KATANA_RAID -> {
-                // Diagonal Anime Katana Slash + Crossguard + Traveling Blade Glint Spark
+                // Original Glowing Circular Ring + Diagonal Katana Slash (zero stars)
                 drawCircle(
-                    color = accentColor.copy(alpha = 0.38f * pulse),
-                    radius = r * pulse,
+                    color = accentColor.copy(alpha = 0.28f * pulse),
+                    radius = r * 0.85f,
                     center = Offset(cx, cy),
-                    style = Stroke(width = 1.2.dp.toPx())
+                    style = Stroke(width = 1.4.dp.toPx())
                 )
                 drawLine(
                     color = TerminalWhite,
                     start = Offset(w * 0.16f, h * 0.84f),
-                    end = Offset(w * 0.86f, h * 0.14f),
-                    strokeWidth = 2.2.dp.toPx(),
+                    end = Offset(w * 0.84f, h * 0.16f),
+                    strokeWidth = 2.6.dp.toPx(),
                     cap = StrokeCap.Round
                 )
                 drawLine(
                     color = accentColor,
-                    start = Offset(w * 0.26f, h * 0.56f),
-                    end = Offset(w * 0.48f, h * 0.78f),
-                    strokeWidth = 1.8.dp.toPx(),
+                    start = Offset(w * 0.30f, h * 0.56f),
+                    end = Offset(w * 0.44f, h * 0.70f),
+                    strokeWidth = 2.dp.toPx(),
                     cap = StrokeCap.Round
-                )
-                val sparkT = (spinDeg / 360f)
-                val sx = w * (0.16f + 0.70f * sparkT)
-                val sy = h * (0.84f - 0.70f * sparkT)
-                drawCircle(
-                    color = TerminalWhite,
-                    radius = 2.2.dp.toPx() * pulse,
-                    center = Offset(sx, sy)
                 )
             }
 
             AnimeEmblemType.AEGIS_SHIELD -> {
-                // Anime Barrier Crest Shield + Pulsing Inner Diamond Core
+                // Clean Shield Crest + Inner Core
                 val shield = Path().apply {
                     moveTo(cx, h * 0.10f)
                     lineTo(w * 0.86f, h * 0.26f)
@@ -195,19 +181,15 @@ fun AnimeVectorSigil(
                 }
                 drawPath(shield, color = accentColor.copy(alpha = 0.28f * pulse))
                 drawPath(shield, color = accentColor, style = Stroke(width = 1.6.dp.toPx()))
-                val coreScale = 0.85f + 0.20f * pulse
-                val core = Path().apply {
-                    moveTo(cx, cy - h * 0.20f * coreScale)
-                    lineTo(cx + w * 0.16f * coreScale, cy)
-                    lineTo(cx, cy + h * 0.20f * coreScale)
-                    lineTo(cx - w * 0.16f * coreScale, cy)
-                    close()
-                }
-                drawPath(core, color = TerminalWhite)
+                drawCircle(
+                    color = TerminalWhite,
+                    radius = r * (0.20f + 0.06f * pulse),
+                    center = Offset(cx, cy)
+                )
             }
 
             AnimeEmblemType.SPIRIT_FLAME -> {
-                // Living Flickering Anime Awakening Spirit Flame Crest
+                // Original Spirit Flame Aura
                 val tipY = h * (0.06f + 0.08f * (1f - pulse))
                 val flame = Path().apply {
                     moveTo(cx, tipY)
@@ -225,18 +207,19 @@ fun AnimeVectorSigil(
             }
 
             AnimeEmblemType.GRIMOIRE_RUNE -> {
-                // Rotating Arcane Grimoire Star Emblem
-                rotate(degrees = spinDeg * 0.5f, pivot = Offset(cx, cy)) {
+                // Original Rotating Crystal Diamond + Core Dot (zero stars)
+                rotate(spinDeg * 0.6f) {
                     val diamond = Path().apply {
-                        moveTo(cx, h * 0.10f)
-                        lineTo(w * 0.90f, cy)
-                        lineTo(cx, h * 0.90f)
-                        lineTo(w * 0.10f, cy)
+                        moveTo(cx, cy - r * 0.88f)
+                        lineTo(cx + r * 0.88f, cy)
+                        lineTo(cx, cy + r * 0.88f)
+                        lineTo(cx - r * 0.88f, cy)
                         close()
                     }
-                    drawPath(diamond, color = accentColor, style = Stroke(width = 1.6.dp.toPx()))
+                    drawPath(diamond, color = accentColor.copy(alpha = 0.26f * pulse))
+                    drawPath(diamond, color = accentColor, style = Stroke(width = 1.5.dp.toPx()))
                 }
-                drawCircle(color = TerminalWhite, radius = r * (0.24f + 0.07f * pulse), center = Offset(cx, cy))
+                drawCircle(color = TerminalWhite, radius = 2.dp.toPx(), center = Offset(cx, cy))
             }
 
             AnimeEmblemType.SOUND_WAVE -> {

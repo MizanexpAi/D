@@ -113,6 +113,7 @@ object Doomscroll357Engine {
     private const val KEY_LAST_TRIGGERED_PKG = "doomscroll_357_last_pkg"
     private const val KEY_WARNED_1M = "doomscroll_357_warned_1m"
     private const val KEY_WARNED_15S = "doomscroll_357_warned_15s"
+    private const val KEY_DEFAULT_WIFI_ONLY_V3 = "doomscroll_357_wifi_only_default_v3"
 
     // If user stays completely off distraction apps for 15+ minutes without hitting 3m, gently reset their 3m budget
     private const val CLEAN_DECAY_RESET_MS = 15L * 60_000L
@@ -394,6 +395,12 @@ object Doomscroll357Engine {
 
     private fun readFromPrefs(prefs: SharedPreferences, nowMs: Long): Doomscroll357Snapshot {
         val enabled = prefs.getBoolean(KEY_ENABLED, true)
+        if (!prefs.getBoolean(KEY_DEFAULT_WIFI_ONLY_V3, false)) {
+            prefs.edit()
+                .putBoolean(KEY_WIFI_ONLY, true)
+                .putBoolean(KEY_DEFAULT_WIFI_ONLY_V3, true)
+                .apply()
+        }
         val wifiOnly = prefs.getBoolean(KEY_WIFI_ONLY, true)
         val ytSmart = prefs.getBoolean(KEY_YT_SMART_CLASS, true)
         val allowMin = prefs.getInt(KEY_ALLOWANCE_MIN, 3).coerceIn(1, 30)
@@ -418,7 +425,8 @@ object Doomscroll357Engine {
             cooldownMinutes = coolMin,
             monitoredPackages = monitored
         )
-        val phase = resolvePhase(enabled, cooldownUntil, usedSec, false, nowMs)
+        val isRecentlyDistracted = lastActiveMs > 0L && (nowMs - lastActiveMs) <= 5_000L
+        val phase = resolvePhase(enabled, cooldownUntil, usedSec, isRecentlyDistracted, nowMs)
         return Doomscroll357Snapshot(
             config = cfg,
             phase = phase,

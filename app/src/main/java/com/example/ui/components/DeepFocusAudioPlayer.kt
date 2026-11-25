@@ -93,11 +93,11 @@ private fun soundModeColor(mode: FocusSoundMode): Color = when (mode) {
 }
 
 private fun soundModeArtRes(mode: FocusSoundMode): Int = when (mode) {
-    FocusSoundMode.GAMMA_40HZ -> R.drawable.img_btn_azure_raid_1794758718052
+    FocusSoundMode.GAMMA_40HZ -> R.drawable.img_btn_azure_raid_clean_1795603105025
     FocusSoundMode.BETA_14HZ -> R.drawable.img_anime_shield_guardian_1794710545722
-    FocusSoundMode.THETA_6HZ -> R.drawable.anime_grimoire_banner_1794714264098
-    FocusSoundMode.SHRINE_KOTO_ZEN -> R.drawable.img_btn_sound_sanctuary_1794758718074
-    FocusSoundMode.LOFI_BROWN_NOISE -> R.drawable.img_anime_habit_sensei_1794710545868
+    FocusSoundMode.THETA_6HZ -> R.drawable.img_btn_azure_raid_clean_1795603105025
+    FocusSoundMode.SHRINE_KOTO_ZEN -> R.drawable.img_anime_habit_sensei_clean_1795603101863
+    FocusSoundMode.LOFI_BROWN_NOISE -> R.drawable.img_btn_sound_sanctuary_1794758718074
     FocusSoundMode.CYBER_WHITE_RAIN -> R.drawable.img_anime_hero_banner_1794710543116
 }
 
@@ -276,7 +276,7 @@ fun DeepFocusAudioPlayerCard(
                         contentAlignment = Alignment.Center
                     ) {
                         Image(
-                            painter = painterResource(id = R.drawable.img_btn_azure_raid_1794758718052),
+                            painter = painterResource(id = soundModeArtRes(selectedMode)),
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.matchParentSize()
@@ -525,7 +525,7 @@ fun DeepFocusAudioPlayerCard(
                             AnimeArtActionButton(
                                 text = "Katana Slash",
                                 subtitle = "RAID CHORD",
-                                artResId = R.drawable.img_btn_azure_raid_1794758718052,
+                                artResId = R.drawable.img_btn_azure_raid_clean_1795603105025,
                                 emblemType = AnimeEmblemType.KATANA_RAID,
                                 accentColor = FreeCyan,
                                 onClick = { SoundEngine.playAnimeKatanaRaid() },
@@ -535,7 +535,7 @@ fun DeepFocusAudioPlayerCard(
                             AnimeArtActionButton(
                                 text = "Crimson Seal",
                                 subtitle = "BARRIER LOCK",
-                                artResId = R.drawable.img_btn_crimson_seal_1794758716734,
+                                artResId = R.drawable.img_btn_crimson_lock_clean_1795603221383,
                                 emblemType = AnimeEmblemType.CRIMSON_SEAL,
                                 accentColor = LockdownRed,
                                 onClick = { SoundEngine.playAnimeSealEngage() },
@@ -552,7 +552,7 @@ fun DeepFocusAudioPlayerCard(
                             AnimeArtActionButton(
                                 text = "Quest Clear",
                                 subtitle = "LEVEL UP",
-                                artResId = R.drawable.img_anime_habit_sensei_1794710545868,
+                                artResId = R.drawable.img_anime_habit_sensei_clean_1795603101863,
                                 emblemType = AnimeEmblemType.SPIRIT_FLAME,
                                 accentColor = FreeGreen,
                                 onClick = { SoundEngine.playAnimeQuestClear() },
@@ -562,7 +562,7 @@ fun DeepFocusAudioPlayerCard(
                             AnimeArtActionButton(
                                 text = "Crystal Resonance",
                                 subtitle = "HUD CHIME",
-                                artResId = R.drawable.anime_grimoire_banner_1794714264098,
+                                artResId = R.drawable.img_btn_sound_sanctuary_1794758718074,
                                 emblemType = AnimeEmblemType.GRIMOIRE_RUNE,
                                 accentColor = RoyalViolet,
                                 onClick = { SoundEngine.playAnimeTap() },

@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.coraminos.kxzpvr"
     minSdk = 24
     targetSdk = 36
-    versionCode = 104
-    versionName = "13.4"
+    versionCode = 110
+    versionName = "14.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

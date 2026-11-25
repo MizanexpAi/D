@@ -105,10 +105,11 @@ object FloatingBoardStore {
         }
     ): FloatingClockSnapshot {
         if (!item.hasTimerWindow()) {
-            val shortLabel = item.timeLabel.ifBlank { "TASK" }
+            val routineBadge = formatRoutineBadgeForClock(item.title)
+            val shortLabel = routineBadge.ifBlank { item.timeLabel.ifBlank { "TASK" } }
             return FloatingClockSnapshot(
                 remainingFraction = 1f,
-                compactText = shortLabel.take(7),
+                compactText = shortLabel,
                 detailText = if (item.timeLabel.isNotBlank()) item.timeLabel else "Tap ✓ Done when finished",
                 status = FloatingClockStatus.UNTIMED
             )
@@ -177,13 +178,20 @@ object FloatingBoardStore {
                 (86400 - normalizedNowSec) + startSec
             }
             val startLabel = CoraminFocusAccessibilityService.formatMinuteOfDay12h(item.startMinuteOfDay)
+            val routineBadge = formatRoutineBadgeForClock(item.title)
             FloatingClockSnapshot(
                 remainingFraction = 1f,
-                compactText = formatClockShort24or12(item.startMinuteOfDay),
+                compactText = if (routineBadge.isNotBlank()) routineBadge else formatClockShort24or12(item.startMinuteOfDay),
                 detailText = "Starts $startLabel (in ${formatCompactRemaining(untilStartSec)})",
                 status = FloatingClockStatus.UPCOMING
             )
         }
+    }
+
+    private fun formatRoutineBadgeForClock(rawTitle: String): String {
+        val clean = rawTitle.trim().replace(Regex("\\s+"), " ")
+        if (clean.isBlank()) return ""
+        return if (clean.length <= 18) clean else clean.take(17).trimEnd() + "…"
     }
 
     private fun formatCompactRemaining(remainingSec: Int): String {
@@ -198,7 +206,7 @@ object FloatingBoardStore {
         }
     }
 
-    private fun formatClockShort24or12(minuteOfDay: Int): String {
+    fun formatClockShort24or12(minuteOfDay: Int): String {
         val safe = minuteOfDay.coerceIn(0, 1439)
         val h24 = safe / 60
         val m = safe % 60
@@ -334,6 +342,9 @@ object FloatingBoardStore {
             linkedMicroTaskId = linkedMicroTaskId
         )
         list.add(0, item)
+        if (type != FloatingCardType.STUDY_SCHEDULE && item.hasTimerWindow()) {
+            applyRoutineTitleToMatchingSlotLocked(context, list, cleanTitle, startMinuteOfDay, endMinuteOfDay)
+        }
         saveList(context, list)
         return item
     }
@@ -370,8 +381,43 @@ object FloatingBoardStore {
             accentHex = newAccentHex
         )
         list[idx] = updated
+        if (updated.type == FloatingCardType.STUDY_SCHEDULE && updated.scheduleSlotKey != null) {
+            persistSlotSubjectPref(context, updated.scheduleSlotKey, cleanTitle)
+        } else if (hasWindow) {
+            applyRoutineTitleToMatchingSlotLocked(context, list, cleanTitle, newStartMinuteOfDay, newEndMinuteOfDay)
+        }
         saveList(context, list)
         return updated
+    }
+
+    @Synchronized
+    fun syncStudySlotRoutine(
+        context: Context,
+        slotKey: String,
+        subjectName: String,
+        startMinuteOfDay: Int,
+        endMinuteOfDay: Int
+    ) {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val cleanSubject = subjectName.trim()
+        persistSlotSubjectPref(context, slotKey, cleanSubject)
+        val deletedSlots = prefs.getStringSet(KEY_DELETED_SCHEDULE_SLOTS, emptySet()).orEmpty().toMutableSet()
+        if (deletedSlots.remove(slotKey)) {
+            prefs.edit().putStringSet(KEY_DELETED_SCHEDULE_SLOTS, deletedSlots).apply()
+        }
+        val list = ensureLoaded(context).toMutableList()
+        val idx = list.indexOfFirst { it.scheduleSlotKey == slotKey }
+        val resolvedTitle = cleanSubject.ifBlank { defaultTitleForSlot(slotKey) }
+        val formatted = CoraminFocusAccessibilityService.formatMinuteWindow12h(startMinuteOfDay, endMinuteOfDay)
+        if (idx >= 0) {
+            list[idx] = list[idx].copy(
+                title = resolvedTitle,
+                startMinuteOfDay = startMinuteOfDay,
+                endMinuteOfDay = endMinuteOfDay,
+                timeLabel = formatted
+            )
+            saveList(context, list)
+        }
     }
 
     @Synchronized
@@ -521,11 +567,23 @@ object FloatingBoardStore {
         val nStart = prefs.getInt(CoraminFocusAccessibilityService.KEY_NIGHT_START_MIN, 20 * 60)
         val nEnd = prefs.getInt(CoraminFocusAccessibilityService.KEY_NIGHT_END_MIN, 23 * 60)
 
-        data class SlotSpec(val key: String, val defaultTitle: String, val enabled: Boolean, val startMin: Int, val endMin: Int, val color: Int)
+        val mSubject = prefs.getString(CoraminFocusAccessibilityService.KEY_MORNING_SUBJECT, "").orEmpty().trim()
+        val aSubject = prefs.getString(CoraminFocusAccessibilityService.KEY_AFTERNOON_SUBJECT, "").orEmpty().trim()
+        val nSubject = prefs.getString(CoraminFocusAccessibilityService.KEY_NIGHT_SUBJECT, "").orEmpty().trim()
+
+        data class SlotSpec(
+            val key: String,
+            val defaultTitle: String,
+            val customSubject: String,
+            val enabled: Boolean,
+            val startMin: Int,
+            val endMin: Int,
+            val color: Int
+        )
         val desiredSlots = listOf(
-            SlotSpec("MORNING", "Morning Study", morningOn, mStart, mEnd, 0xFF00E5FF.toInt()),
-            SlotSpec("AFTERNOON", "Afternoon Focus", afternoonOn, aStart, aEnd, 0xFFFFC700.toInt()),
-            SlotSpec("NIGHT", "Night Revision", nightOn, nStart, nEnd, 0xFF9D4EDD.toInt())
+            SlotSpec("MORNING", "Morning Study", mSubject, morningOn, mStart, mEnd, 0xFF00E5FF.toInt()),
+            SlotSpec("AFTERNOON", "Afternoon Focus", aSubject, afternoonOn, aStart, aEnd, 0xFFFFC700.toInt()),
+            SlotSpec("NIGHT", "Night Revision", nSubject, nightOn, nStart, nEnd, 0xFF9D4EDD.toInt())
         )
 
         val activeKeys = desiredSlots.filter { it.enabled }.map { it.key }.toSet()
@@ -537,14 +595,35 @@ object FloatingBoardStore {
             if (!slot.enabled) return@forEach
             val existingIdx = list.indexOfFirst { it.scheduleSlotKey == slot.key }
             val formatted = CoraminFocusAccessibilityService.formatMinuteWindow12h(slot.startMin, slot.endMin)
+            val matchedRoutineTask = list.firstOrNull { task ->
+                task.type != FloatingCardType.STUDY_SCHEDULE &&
+                    !task.isCompleted &&
+                    task.hasTimerWindow() &&
+                    isWindowMatchingSlot(task.startMinuteOfDay, task.endMinuteOfDay, slot.startMin, slot.endMin)
+            }
+            val resolvedSlotTitle = when {
+                slot.customSubject.isNotBlank() -> slot.customSubject
+                matchedRoutineTask != null -> matchedRoutineTask.title
+                else -> slot.defaultTitle
+            }
+
             if (existingIdx >= 0) {
                 val cur = list[existingIdx]
-                // Preserve user's renamed session title! Only fill missing start/end if never set yet
-                if (!cur.hasTimerWindow()) {
+                val curIsDefault = isDefaultSlotTitle(cur.title)
+                val nextTitle = when {
+                    slot.customSubject.isNotBlank() && curIsDefault -> slot.customSubject
+                    curIsDefault && matchedRoutineTask != null -> matchedRoutineTask.title
+                    else -> cur.title
+                }
+                val nextStart = if (cur.hasTimerWindow()) cur.startMinuteOfDay else slot.startMin
+                val nextEnd = if (cur.hasTimerWindow()) cur.endMinuteOfDay else slot.endMin
+                val nextLabel = if (cur.hasTimerWindow()) cur.timeLabel else formatted
+                if (nextTitle != cur.title || nextStart != cur.startMinuteOfDay || nextEnd != cur.endMinuteOfDay) {
                     list[existingIdx] = cur.copy(
-                        startMinuteOfDay = slot.startMin,
-                        endMinuteOfDay = slot.endMin,
-                        timeLabel = formatted
+                        title = nextTitle,
+                        startMinuteOfDay = nextStart,
+                        endMinuteOfDay = nextEnd,
+                        timeLabel = nextLabel
                     )
                     changed = true
                 }
@@ -552,7 +631,7 @@ object FloatingBoardStore {
                 list.add(
                     FloatingCardItem(
                         id = "sched_${slot.key}",
-                        title = slot.defaultTitle,
+                        title = resolvedSlotTitle,
                         timeLabel = formatted,
                         startMinuteOfDay = slot.startMin,
                         endMinuteOfDay = slot.endMin,
@@ -568,6 +647,63 @@ object FloatingBoardStore {
             }
         }
         return changed
+    }
+
+    private fun isDefaultSlotTitle(title: String): Boolean {
+        val clean = title.trim()
+        return clean == "Morning Study" || clean == "Afternoon Focus" || clean == "Night Revision"
+    }
+
+    private fun defaultTitleForSlot(slotKey: String): String {
+        return when (slotKey) {
+            "MORNING" -> "Morning Study"
+            "AFTERNOON" -> "Afternoon Focus"
+            "NIGHT" -> "Night Revision"
+            else -> "Focus Session"
+        }
+    }
+
+    private fun persistSlotSubjectPref(context: Context, slotKey: String, subjectName: String) {
+        val prefKey = when (slotKey) {
+            "MORNING" -> CoraminFocusAccessibilityService.KEY_MORNING_SUBJECT
+            "AFTERNOON" -> CoraminFocusAccessibilityService.KEY_AFTERNOON_SUBJECT
+            "NIGHT" -> CoraminFocusAccessibilityService.KEY_NIGHT_SUBJECT
+            else -> return
+        }
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(prefKey, subjectName.trim())
+            .apply()
+    }
+
+    private fun isWindowMatchingSlot(taskStartMin: Int, taskEndMin: Int, slotStartMin: Int, slotEndMin: Int): Boolean {
+        if (taskStartMin !in 0..1439 || slotStartMin !in 0..1439) return false
+        val rawDiff = kotlin.math.abs(taskStartMin - slotStartMin)
+        val circularDiff = minOf(rawDiff, 1440 - rawDiff)
+        if (circularDiff <= 90) return true
+        return CoraminFocusAccessibilityService.isNowInMinuteWindow(taskStartMin, slotStartMin, slotEndMin)
+    }
+
+    private fun applyRoutineTitleToMatchingSlotLocked(
+        context: Context,
+        list: MutableList<FloatingCardItem>,
+        routineTitle: String,
+        startMin: Int,
+        endMin: Int
+    ) {
+        val clean = routineTitle.trim()
+        if (clean.isEmpty()) return
+        for (i in list.indices) {
+            val item = list[i]
+            if (item.type == FloatingCardType.STUDY_SCHEDULE &&
+                item.hasTimerWindow() &&
+                isWindowMatchingSlot(startMin, endMin, item.startMinuteOfDay, item.endMinuteOfDay) &&
+                isDefaultSlotTitle(item.title)
+            ) {
+                list[i] = item.copy(title = clean)
+                item.scheduleSlotKey?.let { persistSlotSubjectPref(context, it, clean) }
+            }
+        }
     }
 
     private fun saveList(context: Context, list: List<FloatingCardItem>) {

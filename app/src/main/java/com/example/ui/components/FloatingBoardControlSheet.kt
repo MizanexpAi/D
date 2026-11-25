@@ -525,7 +525,7 @@ fun FloatingBoardControlDialog(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = "⏱️ Add Session / Night-Before Clock",
+                                    text = "⏱️ Tomorrow's Routine / Night-Before Clock",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = FreeGreen,
                                     fontWeight = FontWeight.ExtraBold
@@ -550,7 +550,7 @@ fun FloatingBoardControlDialog(
                             OutlinedTextField(
                                 value = newSessionName,
                                 onValueChange = { newSessionName = it },
-                                placeholder = { Text("Session Name (e.g., Physics Ch.4)", fontSize = 12.sp) },
+                                placeholder = { Text("Routine / Subject Name (e.g., Physics)", fontSize = 12.sp) },
                                 singleLine = true,
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier

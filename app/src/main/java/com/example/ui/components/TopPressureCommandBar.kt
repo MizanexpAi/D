@@ -161,7 +161,7 @@ fun TopPressureCommandBar(
                     .clickable { showEditFocusDialog = true }
             ) {
                 Image(
-                    painter = painterResource(id = R.drawable.anime_launcher_icon_1794714262272),
+                    painter = painterResource(id = R.drawable.img_app_icon_1793980995039),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier

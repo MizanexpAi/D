@@ -140,23 +140,63 @@ class TransparentClockRingView(
         val sweepDeg = (360f * remainingFraction).coerceIn(10f, 360f)
         canvas.drawArc(arcRect, -90f, sweepDeg, false, arcPaint)
 
-        // 4. Crisp Monospace Countdown Text inside the transparent clock
+        // 4. Crisp Auto-Fit Text (Subject / Routine Name when Upcoming, Monospace Countdown when Running)
         if (centerText.isNotBlank()) {
-            val spSize = when {
-                !compactMode -> 9f
-                centerText.length >= 6 -> 10.5f
-                else -> 12f
+            val isRoutineLabel = status == FloatingClockStatus.UPCOMING || status == FloatingClockStatus.UNTIMED
+            textPaint.typeface = if (isRoutineLabel) {
+                Typeface.DEFAULT_BOLD
+            } else {
+                Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             }
-            textPaint.textSize = spSize * resources.displayMetrics.scaledDensity
             textPaint.color = when (status) {
                 FloatingClockStatus.OVERDUE,
                 FloatingClockStatus.RUNNING_URGENT -> Color.parseColor("#FF66B2")
                 FloatingClockStatus.RUNNING_WARNING -> Color.parseColor("#FFE066")
                 else -> Color.parseColor("#FDFBFF")
             }
-            val fm = textPaint.fontMetrics
-            val textY = cy - (fm.ascent + fm.descent) / 2f
-            canvas.drawText(centerText, cx, textY, textPaint)
+
+            val sd = resources.displayMetrics.scaledDensity
+            val maxTextWidth = radius * 1.62f
+
+            if (isRoutineLabel && centerText.contains(" ") && centerText.length > 7) {
+                val words = centerText.split(" ").filter { it.isNotBlank() }
+                val splitIdx = (words.size + 1) / 2
+                val line1 = words.take(splitIdx).joinToString(" ")
+                val line2 = words.drop(splitIdx).joinToString(" ")
+                var spSize = if (compactMode) 10.5f else 8.2f
+                val minSp = if (compactMode) 6.5f else 5.5f
+                textPaint.textSize = spSize * sd
+                while (spSize > minSp &&
+                    (textPaint.measureText(line1) > maxTextWidth || textPaint.measureText(line2) > maxTextWidth)
+                ) {
+                    spSize -= 0.5f
+                    textPaint.textSize = spSize * sd
+                }
+                val fm = textPaint.fontMetrics
+                val lineGap = (fm.descent - fm.ascent) * 0.92f
+                val centerBaseline = cy - (fm.ascent + fm.descent) / 2f
+                if (line2.isNotBlank()) {
+                    canvas.drawText(line1, cx, centerBaseline - lineGap * 0.52f, textPaint)
+                    canvas.drawText(line2, cx, centerBaseline + lineGap * 0.52f, textPaint)
+                } else {
+                    canvas.drawText(line1, cx, centerBaseline, textPaint)
+                }
+            } else {
+                var spSize = when {
+                    !compactMode -> 9f
+                    centerText.length >= 6 -> 10.5f
+                    else -> 12f
+                }
+                val minSp = if (compactMode) 6.5f else 5.5f
+                textPaint.textSize = spSize * sd
+                while (spSize > minSp && textPaint.measureText(centerText) > maxTextWidth) {
+                    spSize -= 0.5f
+                    textPaint.textSize = spSize * sd
+                }
+                val fm = textPaint.fontMetrics
+                val textY = cy - (fm.ascent + fm.descent) / 2f
+                canvas.drawText(centerText, cx, textY, textPaint)
+            }
         }
     }
 }
@@ -178,11 +218,20 @@ class FloatingTaskBoardService : Service() {
         val rootView: View,
         val params: WindowManager.LayoutParams,
         val clockRingView: TransparentClockRingView,
-        val detailTimeView: TextView?
+        val detailTimeView: TextView?,
+        val labelPillView: TextView? = null
     )
 
     private val activeWindows = LinkedHashMap<String, ActiveFloatingWindow>()
     private var quizPacerController: FloatingQuizPacerController? = null
+
+    private fun resolveCompactPillText(item: FloatingCardItem, snapshot: FloatingClockSnapshot): String {
+        return if (snapshot.status == FloatingClockStatus.UPCOMING && item.hasTimerWindow()) {
+            FloatingBoardStore.formatClockShort24or12(item.startMinuteOfDay)
+        } else {
+            item.title
+        }
+    }
 
     private val clockTickRunnable = object : Runnable {
         override fun run() {
@@ -207,6 +256,12 @@ class FloatingTaskBoardService : Service() {
                     }
                     win.clockRingView.updateClock(snap, item.accentHex, opacity)
                     win.detailTimeView?.text = snap.detailText
+                    win.labelPillView?.let { pill ->
+                        val nextPill = resolveCompactPillText(item, snap)
+                        if (pill.text?.toString() != nextPill) {
+                            pill.text = nextPill
+                        }
+                    }
                 }
 
                 val nextDelay = if (needsFastTick) 1000L else 5000L
@@ -378,8 +433,9 @@ class FloatingTaskBoardService : Service() {
         }
 
         val snapshot = FloatingBoardStore.computeSessionClockSnapshot(item)
-        val built: Triple<View, TransparentClockRingView, TextView?> = if (item.isExpanded) {
-            buildExpandedMiniCard(item, snapshot, opacityPercent, dp, params)
+        val built = if (item.isExpanded) {
+            val res = buildExpandedMiniCard(item, snapshot, opacityPercent, dp, params)
+            Triple(res.first, res.second, Pair(res.third, null as TextView?))
         } else {
             buildAppIconClockView(item, snapshot, opacityPercent, dp, params)
         }
@@ -396,7 +452,8 @@ class FloatingTaskBoardService : Service() {
                 rootView = rootView,
                 params = params,
                 clockRingView = built.second,
-                detailTimeView = built.third
+                detailTimeView = built.third.first,
+                labelPillView = built.third.second
             )
             rootView.animate()
                 .alpha(1f)
@@ -409,7 +466,7 @@ class FloatingTaskBoardService : Service() {
     }
 
     /**
-     * App-Icon Sized Transparent Circular Countdown Clock (~62dp circle + tiny crisp session label below).
+     * App-Icon Sized Transparent Circular Countdown Clock (~62dp circle + tiny crisp session/time pill below).
      * Single tap expands into the mini action popup with ✓ Done button.
      */
     @SuppressLint("ClickableViewAccessibility")
@@ -419,7 +476,7 @@ class FloatingTaskBoardService : Service() {
         opacityPercent: Int,
         dp: Float,
         params: WindowManager.LayoutParams
-    ): Triple<View, TransparentClockRingView, TextView?> {
+    ): Triple<View, TransparentClockRingView, Pair<TextView?, TextView?>> {
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -438,9 +495,10 @@ class FloatingTaskBoardService : Service() {
         }
         container.addView(clockRing)
 
-        // Crisp mini app-icon-style session name pill directly under the transparent clock
+        // Crisp mini app-icon-style pill directly under the transparent clock
+        // Shows start time (e.g. "8:00p") while routine name is inside the clock when UPCOMING, then switches to routine name when RUNNING.
         val labelPill = TextView(this).apply {
-            text = item.title
+            text = resolveCompactPillText(item, snapshot)
             setTextColor(Color.parseColor("#FDFBFF"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
             typeface = Typeface.DEFAULT_BOLD
@@ -468,7 +526,7 @@ class FloatingTaskBoardService : Service() {
             FloatingBoardStore.setWindowExpanded(applicationContext, item.id, true)
             syncAllFloatingWindows(forceRecreate = false)
         }
-        return Triple(container, clockRing, null)
+        return Triple(container, clockRing, Pair(null, labelPill))
     }
 
     /**

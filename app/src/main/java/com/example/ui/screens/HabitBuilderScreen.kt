@@ -149,7 +149,7 @@ fun HabitBuilderScreen(
                 ) {
                     Box(modifier = Modifier.fillMaxWidth()) {
                         Image(
-                            painter = painterResource(id = R.drawable.img_anime_habit_sensei_1794710545868),
+                            painter = painterResource(id = R.drawable.img_anime_habit_sensei_clean_1795603101863),
                             contentDescription = "Anime Habit Sanctuary Banner",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.matchParentSize()
@@ -248,7 +248,7 @@ fun HabitBuilderScreen(
 
                                 AnimeArtActionButton(
                                     title = "New Habit",
-                                    artRes = com.example.R.drawable.img_anime_habit_sensei_1794710545868,
+                                    artRes = com.example.R.drawable.img_anime_habit_sensei_clean_1795603101863,
                                     accentColor = FreeGreen,
                                     emblem = AnimeEmblemType.SPIRIT_FLAME,
                                     height = 36.dp,

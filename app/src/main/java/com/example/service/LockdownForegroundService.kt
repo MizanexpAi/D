@@ -159,14 +159,15 @@ class LockdownForegroundService : Service() {
                     ignoreFreeBreakWindow = true
                 )
 
+                val is357Enabled = Doomscroll357Engine.loadSnapshot(applicationContext).config.enabled
                 val loopDelayMs = BatteryPowerPolicy.computeForegroundServiceDelayMs(
                     screenOn = true,
                     isAccessibilityActive = a11yActive,
-                    isStudyScheduleEngaged = isScheduleEngaged
+                    isStudyScheduleEngaged = isScheduleEngaged || (is357Enabled && !a11yActive)
                 )
 
-                if (isScheduleEngaged && !a11yActive) {
-                    // UsageStats fallback when Accessibility is OFF during Study Hours: 500ms twice = 1s tick
+                if ((isScheduleEngaged || is357Enabled) && !a11yActive) {
+                    // UsageStats fallback when Accessibility is OFF: 500ms twice = 1s tick
                     delay(loopDelayMs)
                     runCatching {
                         CoraminFocusAccessibilityService.checkAndInterceptForegroundApp(applicationContext)
@@ -179,8 +180,8 @@ class LockdownForegroundService : Service() {
                 val stepSeconds = if (isScheduleEngaged) 1 else (loopDelayMs / 1000L).toInt().coerceAtLeast(1)
                 habitCheckAccumulatorSec += stepSeconds
 
-                // Avoid redundant foreground queries during Free Time when Accessibility Service is already handling live events
-                if (isScheduleEngaged || !a11yActive) {
+                // Run foreground check during Study Hours, when Accessibility is OFF, or when 3/57 is in cooldown
+                if (isScheduleEngaged || !a11yActive || Doomscroll357Engine.state.value.isInCooldown()) {
                     runCatching {
                         CoraminFocusAccessibilityService.checkAndInterceptForegroundApp(applicationContext)
                     }

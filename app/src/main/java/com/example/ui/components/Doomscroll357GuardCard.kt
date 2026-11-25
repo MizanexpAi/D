@@ -255,13 +255,17 @@ fun Doomscroll357GuardCard(
             ) { wantOn ->
                 SoundEngine.playAnimeTap()
                 Doomscroll357Engine.updateConfig(context) { it.copy(enabled = wantOn) }
+                if (wantOn) {
+                    com.example.service.LockdownForegroundService.startService(context)
+                }
+                CoraminFocusAccessibilityService.notifyScheduleUpdatedNow(context)
             }
 
             if (cfg.enabled) {
-                // 2. Wi-Fi Only vs Anytime Online
+                // 2. Wi-Fi Only (No Mobile Data Block) vs Wi-Fi + Mobile Data Option
                 GuardToggleRow(
-                    title = if (cfg.wifiOnly) "Wi-Fi Only" else "All Online",
-                    tagText = if (cfg.wifiOnly) "Home" else "24/7",
+                    title = if (cfg.wifiOnly) "Wi-Fi Only (No Data Block)" else "Wi-Fi + Mobile Data",
+                    tagText = if (cfg.wifiOnly) "Wi-Fi" else "Data ON",
                     icon = if (cfg.wifiOnly) Icons.Default.Wifi else Icons.Default.Public,
                     checked = cfg.wifiOnly,
                     accent = FreeCyan,
@@ -269,6 +273,7 @@ fun Doomscroll357GuardCard(
                 ) { wifiOnly ->
                     SoundEngine.playAnimeTap()
                     Doomscroll357Engine.updateConfig(context) { it.copy(wifiOnly = wifiOnly) }
+                    CoraminFocusAccessibilityService.notifyScheduleUpdatedNow(context)
                 }
 
                 // 3. YouTube Smart Class Mode
@@ -622,83 +627,93 @@ private fun DoomscrollAppPickerDialog(
                         CircularProgressIndicator(color = FreeCyan)
                     }
                 } else {
+                    val greyscaleFilter = remember {
+                        androidx.compose.ui.graphics.ColorFilter.colorMatrix(
+                            androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) }
+                        )
+                    }
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f, fill = false),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(filtered, key = { it.packageName }) { app ->
-                            val isChecked = app.packageName in selectedPackages
-                            val isYtAndSmart = youtubeSmartClassMode && app.packageName in Doomscroll357Config.YOUTUBE_PACKAGES
-                            Surface(
-                                color = if (isChecked || isYtAndSmart) ElevatedBunker else ObsidianBlack.copy(alpha = 0.55f),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable {
-                                        if (!isYtAndSmart) {
-                                            SoundEngine.playAnimeTap()
-                                            onToggleApp(app.packageName, !isChecked)
-                                        }
-                                    }
+                        items(filtered.chunked(5)) { rowApps ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        modifier = Modifier.weight(1f)
+                                rowApps.forEach { app ->
+                                    val isChecked = app.packageName in selectedPackages
+                                    val isYtAndSmart = youtubeSmartClassMode && app.packageName in Doomscroll357Config.YOUTUBE_PACKAGES
+                                    val active = isChecked || isYtAndSmart
+                                    val tileColor = if (isYtAndSmart) FreeGreen else FreeCyan
+
+                                    Surface(
+                                        color = if (active) tileColor.copy(alpha = 0.16f) else ObsidianBlack.copy(alpha = 0.75f),
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(56.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .border(
+                                                width = if (active) 1.4.dp else 1.dp,
+                                                color = if (active) tileColor else BorderHairline,
+                                                shape = RoundedCornerShape(14.dp)
+                                            )
+                                            .clickable {
+                                                if (!isYtAndSmart) {
+                                                    SoundEngine.playAnimeTap()
+                                                    onToggleApp(app.packageName, !isChecked)
+                                                }
+                                            }
                                     ) {
-                                        if (app.iconBitmap != null) {
-                                            Image(
-                                                bitmap = app.iconBitmap.asImageBitmap(),
-                                                contentDescription = app.appName,
-                                                modifier = Modifier
-                                                    .size(30.dp)
-                                                    .clip(RoundedCornerShape(8.dp))
-                                            )
-                                        }
-                                        Column {
-                                            Text(
-                                                text = app.appName,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = TerminalWhite,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            if (isYtAndSmart) {
-                                                Text(
-                                                    text = "Shorts Only",
-                                                    fontSize = 9.5.sp,
-                                                    color = FreeGreen,
-                                                    fontWeight = FontWeight.Bold,
-                                                    maxLines = 1
+                                        Box(modifier = Modifier.fillMaxWidth()) {
+                                            if (app.iconBitmap != null) {
+                                                Image(
+                                                    bitmap = app.iconBitmap.asImageBitmap(),
+                                                    contentDescription = app.appName,
+                                                    colorFilter = if (!active) greyscaleFilter else null,
+                                                    alpha = if (active) 1f else 0.55f,
+                                                    modifier = Modifier
+                                                        .size(34.dp)
+                                                        .align(Alignment.Center)
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                )
+                                            } else {
+                                                Icon(
+                                                    imageVector = Icons.Default.Apps,
+                                                    contentDescription = app.appName,
+                                                    tint = if (active) tileColor else SteelSlate,
+                                                    modifier = Modifier
+                                                        .size(24.dp)
+                                                        .align(Alignment.Center)
                                                 )
                                             }
+
+                                            if (active) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .align(Alignment.TopEnd)
+                                                        .padding(3.dp)
+                                                        .size(14.dp)
+                                                        .clip(RoundedCornerShape(50))
+                                                        .background(tileColor),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Shield,
+                                                        contentDescription = null,
+                                                        tint = ObsidianBlack,
+                                                        modifier = Modifier.size(9.dp)
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
-                                    Checkbox(
-                                        checked = isChecked || isYtAndSmart,
-                                        enabled = !isYtAndSmart,
-                                        onCheckedChange = { want ->
-                                            if (!isYtAndSmart) {
-                                                SoundEngine.playAnimeTap()
-                                                onToggleApp(app.packageName, want)
-                                            }
-                                        },
-                                        colors = CheckboxDefaults.colors(
-                                            checkedColor = if (isYtAndSmart) FreeGreen else FreeCyan,
-                                            checkmarkColor = ObsidianBlack
-                                        )
-                                    )
+                                }
+                                repeat(5 - rowApps.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
                                 }
                             }
                         }

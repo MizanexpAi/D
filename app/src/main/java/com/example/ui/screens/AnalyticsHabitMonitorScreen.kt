@@ -526,7 +526,7 @@ fun AnalyticsHabitMonitorScreen(
                                 AnimeArtActionButton(
                                     title = "Engage ${selectedPresetMins}m Raid",
                                     subtitle = "Focus Slash",
-                                    artRes = R.drawable.img_btn_azure_raid_1794758718052,
+                                    artRes = R.drawable.img_btn_azure_raid_clean_1795603105025,
                                     accentColor = FreeGreen,
                                     emblem = AnimeEmblemType.KATANA_RAID,
                                     height = 46.dp,
@@ -850,7 +850,7 @@ fun AnalyticsHabitMonitorScreen(
                     )
                     AnimeArtActionButton(
                         title = "Quest Sanctuary",
-                        artRes = R.drawable.img_anime_habit_sensei_1794710545868,
+                        artRes = R.drawable.img_anime_habit_sensei_clean_1795603101863,
                         accentColor = FreeCyan,
                         emblem = AnimeEmblemType.SPIRIT_FLAME,
                         height = 38.dp,

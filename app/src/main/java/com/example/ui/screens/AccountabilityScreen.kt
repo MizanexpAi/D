@@ -208,7 +208,7 @@ fun AccountabilityScreen(
                     AnimeArtActionButton(
                         title = "Save Study Log Entry",
                         subtitle = "Seal Daily Quest Proof",
-                        artRes = R.drawable.img_btn_azure_raid_1794758718052,
+                        artRes = R.drawable.img_btn_azure_raid_clean_1795603105025,
                         accentColor = FreeGreen,
                         emblem = AnimeEmblemType.KATANA_RAID,
                         height = 46.dp,
