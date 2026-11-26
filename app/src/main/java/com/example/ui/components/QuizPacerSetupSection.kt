@@ -91,6 +91,9 @@ fun QuizPacerSetupSection(
     var vibrateEnabled by remember(quizState.config.vibrateOnNextQuestion) {
         mutableStateOf(quizState.config.vibrateOnNextQuestion)
     }
+    var askCompletedOnTimeUp by remember(quizState.config.askCompletedOnTimeUp) {
+        mutableStateOf(quizState.config.askCompletedOnTimeUp)
+    }
 
     val parsedQuestions = (totalQuestionsText.toIntOrNull() ?: 30).coerceIn(1, 500)
     val parsedSeconds = (secondsPerQText.toIntOrNull() ?: 20).coerceIn(5, 600)
@@ -130,11 +133,11 @@ fun QuizPacerSetupSection(
                                 fontSize = 10.sp
                             )
                             Text(
-                                text = "Q ${quizState.currentQuestionNumber}/${quizState.config.totalQuestions}  •  ✓ ${quizState.completedQuestions} Done",
+                                text = "Q ${quizState.currentQuestionNumber}/${quizState.config.totalQuestions}  •  ✓ ${quizState.completedQuestions} Done  •  ✗ ${quizState.missedQuestions} Not",
                                 fontFamily = JetBrainsMonoFontFamily,
                                 color = TerminalWhite,
                                 fontWeight = FontWeight.ExtraBold,
-                                fontSize = 14.sp
+                                fontSize = 12.5.sp
                             )
                         }
                         Surface(
@@ -158,10 +161,32 @@ fun QuizPacerSetupSection(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         QuizMiniControlPill(
+                            label = "✓ Done",
+                            icon = Icons.Default.SkipNext,
+                            accent = FreeGreen,
+                            modifier = Modifier.weight(1.1f),
+                            tag = "btn_quiz_live_next"
+                        ) {
+                            SoundEngine.playQuizNextQuestionCue()
+                            QuizPacerStore.markQuestionCompleted()
+                            FloatingTaskBoardService.launchQuizPacer(context)
+                        }
+                        QuizMiniControlPill(
+                            label = "✗ Not",
+                            icon = Icons.Default.Close,
+                            accent = LockdownRed,
+                            modifier = Modifier.weight(1.1f),
+                            tag = "btn_quiz_live_not_done"
+                        ) {
+                            SoundEngine.playAnimeTap()
+                            QuizPacerStore.markQuestionNotCompleted()
+                            FloatingTaskBoardService.launchQuizPacer(context)
+                        }
+                        QuizMiniControlPill(
                             label = if (quizState.isRunning) "Pause" else "Resume",
                             icon = if (quizState.isRunning) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            accent = if (quizState.isRunning) WarningAmber else FreeGreen,
-                            modifier = Modifier.weight(1f),
+                            accent = if (quizState.isRunning) WarningAmber else FreeCyan,
+                            modifier = Modifier.weight(0.95f),
                             tag = "btn_quiz_live_pause"
                         ) {
                             SoundEngine.playAnimeTap()
@@ -169,21 +194,10 @@ fun QuizPacerSetupSection(
                             FloatingTaskBoardService.launchQuizPacer(context)
                         }
                         QuizMiniControlPill(
-                            label = "+1 Next",
-                            icon = Icons.Default.SkipNext,
-                            accent = FreeCyan,
-                            modifier = Modifier.weight(1f),
-                            tag = "btn_quiz_live_next"
-                        ) {
-                            SoundEngine.playQuizNextQuestionCue()
-                            QuizPacerStore.skipToNextQuestion()
-                            FloatingTaskBoardService.launchQuizPacer(context)
-                        }
-                        QuizMiniControlPill(
                             label = "Reset",
                             icon = Icons.Default.Refresh,
                             accent = SteelSlate,
-                            modifier = Modifier.weight(0.85f),
+                            modifier = Modifier.weight(0.8f),
                             tag = "btn_quiz_live_reset"
                         ) {
                             SoundEngine.playAnimeTap()
@@ -194,7 +208,7 @@ fun QuizPacerSetupSection(
                             label = "Stop",
                             icon = Icons.Default.Close,
                             accent = LockdownRed,
-                            modifier = Modifier.weight(0.85f),
+                            modifier = Modifier.weight(0.8f),
                             tag = "btn_quiz_live_stop"
                         ) {
                             SoundEngine.playAnimeTap()
@@ -420,6 +434,36 @@ fun QuizPacerSetupSection(
                     }
                 }
 
+                // Pause at 0s for Completed (✓ Done) vs Not Completed (✗ Not) Option
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "⏰ টাইম শেষ হলে ✓ Done / ✗ Not অপশন চাও",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TerminalWhite,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "ON থাকলে সেকেন্ড 0 হলে অটো-কমপ্লিট না হয়ে ✓ Done নাকি ✗ Not সিলেক্ট করতে দেবে",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SteelSlate,
+                            fontSize = 9.5.sp
+                        )
+                    }
+                    Switch(
+                        checked = askCompletedOnTimeUp,
+                        onCheckedChange = { askCompletedOnTimeUp = it },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = ObsidianBlack,
+                            checkedTrackColor = FreeGreen
+                        )
+                    )
+                }
+
                 // Launch Primary CTA
                 Button(
                     onClick = {
@@ -428,7 +472,8 @@ fun QuizPacerSetupSection(
                             totalQuestions = parsedQuestions,
                             secondsPerQuestion = parsedSeconds,
                             beepOnNextQuestion = beepEnabled,
-                            vibrateOnNextQuestion = vibrateEnabled
+                            vibrateOnNextQuestion = vibrateEnabled,
+                            askCompletedOnTimeUp = askCompletedOnTimeUp
                         )
                         QuizPacerStore.saveConfig(context, cfg)
                         if (!CoraminFocusAccessibilityService.isOverlayPermissionGranted(context)) {

@@ -60,9 +60,26 @@ class TransparentClockRingView(
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
     }
+    private val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val sectorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
     private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
+    }
+    private val needlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val pivotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
+    private val textBackdropPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
     }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#FDFBFF")
@@ -70,6 +87,7 @@ class TransparentClockRingView(
         typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
     }
     private val arcRect = RectF()
+    private val textPillRect = RectF()
 
     fun updateClock(
         snapshot: FloatingClockSnapshot,
@@ -116,31 +134,96 @@ class TransparentClockRingView(
         if (minDim <= 4f) return
 
         val dp = resources.displayMetrics.density
-        val strokeW = (if (compactMode) 4.2f else 3.2f) * dp
-        val pad = strokeW * 0.7f + 1.5f * dp
+        val strokeW = (if (compactMode) 3.8f else 3.0f) * dp
+        val pad = strokeW * 0.75f + 1.8f * dp
         val cx = w / 2f
         val cy = h / 2f
         val radius = (minDim / 2f) - pad
 
-        // 1. Translucent dark-glass clock face (lets wallpaper / PDF subtly show through!)
-        val bgAlpha = ((glassAlphaPercent / 100f) * 255f).toInt().coerceIn(50, 230)
+        // 1. Translucent dark-glass stopwatch face (lets wallpaper / PDF subtly show through!)
+        val bgAlpha = ((glassAlphaPercent / 100f) * 255f).toInt().coerceIn(56, 232)
         bgPaint.color = Color.argb(bgAlpha, 11, 9, 24)
         canvas.drawCircle(cx, cy, radius + strokeW * 0.35f, bgPaint)
 
-        // 2. Subtle transparent track ring
+        // 2. Subtle transparent outer stopwatch track ring
         trackPaint.strokeWidth = strokeW
-        trackPaint.color = Color.argb(72, 255, 255, 255)
+        trackPaint.color = Color.argb(68, 255, 255, 255)
         canvas.drawCircle(cx, cy, radius, trackPaint)
 
-        // 3. Depleting Circular Countdown Sweep Arc (360° -> 0° clockwise!)
+        // 3. YouTube Stopwatch Perimeter Tick Marks (12 indices around dial)
         val activeColor = resolveActiveRingColor()
-        arcPaint.strokeWidth = strokeW
-        arcPaint.color = activeColor
-        arcRect.set(cx - radius, cy - radius, cx + radius, cy + radius)
-        val sweepDeg = (360f * remainingFraction).coerceIn(10f, 360f)
-        canvas.drawArc(arcRect, -90f, sweepDeg, false, arcPaint)
+        val rRed = Color.red(activeColor)
+        val rGreen = Color.green(activeColor)
+        val rBlue = Color.blue(activeColor)
+        for (i in 0 until 12) {
+            val angleRad = Math.toRadians((i * 30 - 90).toDouble())
+            val isCardinal = (i % 3 == 0)
+            val outerR = radius - strokeW * 0.55f
+            val tickLen = (if (isCardinal) 4.2f else 2.4f) * dp
+            val innerR = (outerR - tickLen).coerceAtLeast(2f)
+            tickPaint.strokeWidth = (if (isCardinal) 1.5f else 1.0f) * dp
+            tickPaint.color = if (isCardinal) {
+                Color.argb(185, rRed, rGreen, rBlue)
+            } else {
+                Color.argb(110, 226, 232, 240)
+            }
+            val cosA = kotlin.math.cos(angleRad).toFloat()
+            val sinA = kotlin.math.sin(angleRad).toFloat()
+            canvas.drawLine(
+                cx + outerR * cosA,
+                cy + outerR * sinA,
+                cx + innerR * cosA,
+                cy + innerR * sinA,
+                tickPaint
+            )
+        }
 
-        // 4. Crisp Auto-Fit Text (Subject / Routine Name when Upcoming, Monospace Countdown when Running)
+        // 4. YouTube Stopwatch Swept Sector + Outer Ring Arc
+        arcRect.set(cx - radius, cy - radius, cx + radius, cy + radius)
+        val sweepDeg = (360f * remainingFraction).coerceIn(0f, 360f)
+        if (sweepDeg > 1f) {
+            sectorPaint.color = Color.argb(42, rRed, rGreen, rBlue)
+            canvas.drawArc(arcRect, -90f, sweepDeg, true, sectorPaint)
+
+            arcPaint.strokeWidth = strokeW
+            arcPaint.color = activeColor
+            canvas.drawArc(arcRect, -90f, sweepDeg, false, arcPaint)
+        }
+
+        // 5. YouTube Stopwatch Rotating Center Needle / Hand (কাঁটা) from Center Pivot to Perimeter!
+        val needleAngleDeg = -90f + sweepDeg
+        val needleRad = Math.toRadians(needleAngleDeg.toDouble())
+        val cosN = kotlin.math.cos(needleRad).toFloat()
+        val sinN = kotlin.math.sin(needleRad).toFloat()
+        val needleLen = radius - strokeW * 0.2f
+        val tailLen = (radius * 0.22f).coerceAtLeast(3f * dp)
+
+        // Counter-tail + Main Rotating Hand (কাঁটা)
+        needlePaint.strokeWidth = (if (compactMode) 2.2f else 1.8f) * dp
+        needlePaint.color = activeColor
+        canvas.drawLine(
+            cx - tailLen * cosN,
+            cy - tailLen * sinN,
+            cx + needleLen * cosN,
+            cy + needleLen * sinN,
+            needlePaint
+        )
+
+        // Glowing Tip Dot on the perimeter where the stopwatch needle points
+        val tipX = cx + needleLen * cosN
+        val tipY = cy + needleLen * sinN
+        pivotPaint.color = Color.parseColor("#FDFBFF")
+        canvas.drawCircle(tipX, tipY, (if (compactMode) 2.6f else 2.1f) * dp, pivotPaint)
+        pivotPaint.color = activeColor
+        canvas.drawCircle(tipX, tipY, (if (compactMode) 1.6f else 1.3f) * dp, pivotPaint)
+
+        // Center Stopwatch Pivot Hub (কেন্দ্র)
+        pivotPaint.color = activeColor
+        canvas.drawCircle(cx, cy, (if (compactMode) 3.4f else 2.8f) * dp, pivotPaint)
+        pivotPaint.color = Color.parseColor("#070612")
+        canvas.drawCircle(cx, cy, (if (compactMode) 1.5f else 1.2f) * dp, pivotPaint)
+
+        // 6. Crisp Auto-Fit Digital Readout with subtle dark pill backdrop so text is 100% readable over the needle
         if (centerText.isNotBlank()) {
             val isRoutineLabel = status == FloatingClockStatus.UPCOMING || status == FloatingClockStatus.UNTIMED
             textPaint.typeface = if (isRoutineLabel) {
@@ -156,14 +239,14 @@ class TransparentClockRingView(
             }
 
             val sd = resources.displayMetrics.scaledDensity
-            val maxTextWidth = radius * 1.62f
+            val maxTextWidth = radius * 1.54f
 
             if (isRoutineLabel && centerText.contains(" ") && centerText.length > 7) {
                 val words = centerText.split(" ").filter { it.isNotBlank() }
                 val splitIdx = (words.size + 1) / 2
                 val line1 = words.take(splitIdx).joinToString(" ")
                 val line2 = words.drop(splitIdx).joinToString(" ")
-                var spSize = if (compactMode) 10.5f else 8.2f
+                var spSize = if (compactMode) 10.0f else 8.0f
                 val minSp = if (compactMode) 6.5f else 5.5f
                 textPaint.textSize = spSize * sd
                 while (spSize > minSp &&
@@ -175,6 +258,13 @@ class TransparentClockRingView(
                 val fm = textPaint.fontMetrics
                 val lineGap = (fm.descent - fm.ascent) * 0.92f
                 val centerBaseline = cy - (fm.ascent + fm.descent) / 2f
+                val maxW = maxOf(textPaint.measureText(line1), textPaint.measureText(line2))
+                val pillHalfW = (maxW / 2f + 4f * dp).coerceAtMost(radius * 0.86f)
+                val pillHalfH = (lineGap + 3f * dp).coerceAtMost(radius * 0.72f)
+                textBackdropPaint.color = Color.argb(175, 7, 6, 18)
+                textPillRect.set(cx - pillHalfW, cy - pillHalfH, cx + pillHalfW, cy + pillHalfH)
+                canvas.drawRoundRect(textPillRect, 6f * dp, 6f * dp, textBackdropPaint)
+
                 if (line2.isNotBlank()) {
                     canvas.drawText(line1, cx, centerBaseline - lineGap * 0.52f, textPaint)
                     canvas.drawText(line2, cx, centerBaseline + lineGap * 0.52f, textPaint)
@@ -183,9 +273,9 @@ class TransparentClockRingView(
                 }
             } else {
                 var spSize = when {
-                    !compactMode -> 9f
-                    centerText.length >= 6 -> 10.5f
-                    else -> 12f
+                    !compactMode -> 8.8f
+                    centerText.length >= 6 -> 10.0f
+                    else -> 11.2f
                 }
                 val minSp = if (compactMode) 6.5f else 5.5f
                 textPaint.textSize = spSize * sd
@@ -194,6 +284,14 @@ class TransparentClockRingView(
                     textPaint.textSize = spSize * sd
                 }
                 val fm = textPaint.fontMetrics
+                val textW = textPaint.measureText(centerText)
+                val textH = fm.descent - fm.ascent
+                val pillHalfW = (textW / 2f + 4.5f * dp).coerceAtMost(radius * 0.86f)
+                val pillHalfH = (textH / 2f + 1.5f * dp).coerceAtMost(radius * 0.55f)
+                textBackdropPaint.color = Color.argb(182, 7, 6, 18)
+                textPillRect.set(cx - pillHalfW, cy - pillHalfH, cx + pillHalfW, cy + pillHalfH)
+                canvas.drawRoundRect(textPillRect, 50f * dp, 50f * dp, textBackdropPaint)
+
                 val textY = cy - (fm.ascent + fm.descent) / 2f
                 canvas.drawText(centerText, cx, textY, textPaint)
             }

@@ -339,6 +339,7 @@ class HeavyPressureSimulationTest {
             when (ev) {
                 QuizTickEvent.QUESTION_ADVANCED -> advancedEvents++
                 QuizTickEvent.URGENT_SECOND_TICK -> urgentTicks++
+                QuizTickEvent.TIME_UP_AWAITING_CHOICE -> Unit
                 QuizTickEvent.QUIZ_ALL_COMPLETED -> completedEvents++
                 QuizTickEvent.NONE -> Unit
             }

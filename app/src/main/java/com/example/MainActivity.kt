@@ -538,7 +538,7 @@ fun CoraminHardcoreOsApp(
         // Real-Time OS App Blocker Intercept Modal + Custom Motivational Video Player
         if (interceptedAppName != null) {
             val videoConfig = androidx.compose.runtime.remember(interceptedAppName) {
-                com.example.video.MotivationVideoManager.loadConfig(context)
+                com.example.video.MotivationVideoManager.consumeNextVideoForIntercept(context)
             }
             LaunchedEffect(interceptedAppName) {
                 if (videoConfig.voiceWarningEnabled) {

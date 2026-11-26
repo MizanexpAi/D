@@ -262,10 +262,10 @@ fun Doomscroll357GuardCard(
             }
 
             if (cfg.enabled) {
-                // 2. Wi-Fi Only (No Mobile Data Block) vs Wi-Fi + Mobile Data Option
+                // 2. Home Presence Guard (Wi-Fi + Anti-Bypass Mobile Data at Home, Free Outside) vs 24/7 Everywhere
                 GuardToggleRow(
-                    title = if (cfg.wifiOnly) "Wi-Fi Only (No Data Block)" else "Wi-Fi + Mobile Data",
-                    tagText = if (cfg.wifiOnly) "Wi-Fi" else "Data ON",
+                    title = if (cfg.wifiOnly) "Home Guard (Free Outside)" else "24/7 Everywhere (Home + Outside)",
+                    tagText = if (cfg.wifiOnly) "At Home" else "24/7",
                     icon = if (cfg.wifiOnly) Icons.Default.Wifi else Icons.Default.Public,
                     checked = cfg.wifiOnly,
                     accent = FreeCyan,

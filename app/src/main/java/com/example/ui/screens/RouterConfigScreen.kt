@@ -302,16 +302,53 @@ fun RouterConfigScreen(
     var showWarningTextEditor by remember { mutableStateOf(false) }
     var showAdvancedNetworkConfig by remember { mutableStateOf(false) }
 
+    var previewSpecificVideoPath by remember { mutableStateOf<String?>(null) }
+    var preventWifiOffHomeBypass by remember {
+        mutableStateOf(prefs.getBoolean(CoraminFocusAccessibilityService.KEY_PREVENT_WIFI_OFF_HOME_BYPASS, true))
+    }
+    var isLocationWifiScanGranted by remember {
+        mutableStateOf(
+            androidx.core.content.ContextCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.ACCESS_FINE_LOCATION
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED ||
+                androidx.core.content.ContextCompat.checkSelfPermission(
+                    context,
+                    android.Manifest.permission.ACCESS_COARSE_LOCATION
+                ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        )
+    }
+
+    val wifiScanPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        val granted = grants[android.Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[android.Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        isLocationWifiScanGranted = granted
+        if (granted) {
+            CoraminFocusAccessibilityService.saveHomeWifiNameAndBindCurrentNetwork(context)
+            Toast.makeText(
+                context,
+                "✅ Home vs. Outside Wi-Fi Scan Permission Activated!",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
     val pickMotivationVideoLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
-        contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            val ok = com.example.video.MotivationVideoManager.importCustomVideoFromUri(context, uri)
-            if (ok) {
+        contract = androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            val addedCount = com.example.video.MotivationVideoManager.importMultipleVideosFromUris(context, uris)
+            if (addedCount > 0) {
                 videoRefreshTick++
-                Toast.makeText(context, "✅ Motivation video saved!", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    context,
+                    "✅ $addedCount video(s) added to Motivation Playlist!",
+                    Toast.LENGTH_SHORT
+                ).show()
             } else {
-                Toast.makeText(context, "Could not load video file", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "Could not load video file(s)", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -1707,11 +1744,15 @@ fun RouterConfigScreen(
                     ) {
                         ProfessionalSectionHeader(
                             title = "Motivation",
-                            infoText = "Automatically plays your selected motivational video and speaks a warning message whenever a blocked app is opened or idle time is detected.",
+                            infoText = "Add multiple motivational videos! Choose Every Entry (1st block shows Video #1, 2nd block shows Video #2...) or Hourly Rotation so a fresh video appears over time.",
                             leadingIcon = Icons.Default.Movie,
                             accentColor = FreeCyan,
-                            badgeText = if (motivationVideoConfig.hasCustomVideoFile) "Ready" else "Default",
-                            badgeColor = if (motivationVideoConfig.hasCustomVideoFile) FreeGreen else SteelSlate,
+                            badgeText = if (motivationVideoConfig.playlist.isNotEmpty()) {
+                                "${motivationVideoConfig.playlist.size} Clips"
+                            } else {
+                                "Default"
+                            },
+                            badgeColor = if (motivationVideoConfig.playlist.isNotEmpty()) FreeGreen else SteelSlate,
                             onHeaderClick = { motivationExpanded = !motivationExpanded },
                             trailingContent = {
                                 Icon(
@@ -1730,10 +1771,10 @@ fun RouterConfigScreen(
                                 FullWidthBlockerToggleRow(
                                     title = "Video Alert",
                                     leadingIcon = Icons.Default.Movie,
-                                    infoDetail = if (motivationVideoConfig.hasCustomVideoFile) {
-                                        "Active file: ${motivationVideoConfig.displayName}"
+                                    infoDetail = if (motivationVideoConfig.playlist.isNotEmpty()) {
+                                        "${motivationVideoConfig.playlist.size} video(s) queued • Next: ${motivationVideoConfig.displayName}"
                                     } else {
-                                        "Select a video file from your phone below."
+                                        "Add one or more motivational videos from your phone below."
                                     },
                                     enabled = videoMotivationEnabled,
                                     isPermissionReady = true,
@@ -1769,13 +1810,120 @@ fun RouterConfigScreen(
                                     }
                                 )
 
+                                // Rotation Schedule Selector: Every Entry (1 -> 2 -> 3) vs Hourly Rotation
+                                Surface(
+                                    color = ObsidianBlack.copy(alpha = 0.78f),
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .border(1.dp, FreeCyan.copy(alpha = 0.38f), RoundedCornerShape(14.dp))
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = "🔄 ভিডিও রোটেশন সিস্টেম (Video Rotation Mode)",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = FreeCyan,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            val isEveryEntry = motivationVideoConfig.rotationMode ==
+                                                com.example.video.MotivationRotationMode.EVERY_ENTRY
+                                            Surface(
+                                                color = if (isEveryEntry) FreeCyan.copy(alpha = 0.22f) else ElevatedBunker,
+                                                shape = RoundedCornerShape(10.dp),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .border(
+                                                        1.dp,
+                                                        if (isEveryEntry) FreeCyan else BorderHairline,
+                                                        RoundedCornerShape(10.dp)
+                                                    )
+                                                    .clickable {
+                                                        com.example.video.MotivationVideoManager.setRotationMode(
+                                                            context,
+                                                            com.example.video.MotivationRotationMode.EVERY_ENTRY
+                                                        )
+                                                        videoRefreshTick++
+                                                    }
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+                                                    horizontalAlignment = Alignment.CenterHorizontally
+                                                ) {
+                                                    Text(
+                                                        text = "Every Entry (1→2→3)",
+                                                        color = if (isEveryEntry) FreeCyan else TerminalWhite,
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        fontSize = 10.5.sp,
+                                                        maxLines = 1
+                                                    )
+                                                    Text(
+                                                        text = "১ম বার ১টা, পরের বার আরেকটা",
+                                                        color = SteelSlate,
+                                                        fontSize = 9.sp,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                            }
+
+                                            val isHourly = motivationVideoConfig.rotationMode ==
+                                                com.example.video.MotivationRotationMode.HOURLY
+                                            Surface(
+                                                color = if (isHourly) FreeGreen.copy(alpha = 0.22f) else ElevatedBunker,
+                                                shape = RoundedCornerShape(10.dp),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .border(
+                                                        1.dp,
+                                                        if (isHourly) FreeGreen else BorderHairline,
+                                                        RoundedCornerShape(10.dp)
+                                                    )
+                                                    .clickable {
+                                                        com.example.video.MotivationVideoManager.setRotationMode(
+                                                            context,
+                                                            com.example.video.MotivationRotationMode.HOURLY
+                                                        )
+                                                        videoRefreshTick++
+                                                    }
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+                                                    horizontalAlignment = Alignment.CenterHorizontally
+                                                ) {
+                                                    Text(
+                                                        text = "Hourly (ঘণ্টা অনুযায়ী)",
+                                                        color = if (isHourly) FreeGreen else TerminalWhite,
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        fontSize = 10.5.sp,
+                                                        maxLines = 1
+                                                    )
+                                                    Text(
+                                                        text = "প্রতি ঘণ্টায় পরের ভিডিও আসবে",
+                                                        color = SteelSlate,
+                                                        fontSize = 9.sp,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     AnimeArtActionButton(
-                                        title = if (motivationVideoConfig.hasCustomVideoFile) "Change Clip" else "Select Clip",
-                                        subtitle = "Video",
+                                        title = "+ Add Videos",
+                                        subtitle = if (motivationVideoConfig.playlist.isEmpty()) "Select Multiple" else "${motivationVideoConfig.playlist.size} in Queue",
                                         artRes = R.drawable.img_btn_azure_raid_clean_1795603105025,
                                         accentColor = FreeCyan,
                                         emblem = AnimeEmblemType.KATANA_RAID,
@@ -1789,13 +1937,14 @@ fun RouterConfigScreen(
                                     )
 
                                     AnimeArtActionButton(
-                                        title = "Preview",
-                                        subtitle = "Test",
+                                        title = "Preview Next",
+                                        subtitle = "Test Rotation",
                                         artRes = R.drawable.img_btn_sound_sanctuary_1794758718074,
                                         accentColor = WarningAmber,
                                         emblem = AnimeEmblemType.SOUND_WAVE,
                                         height = 44.dp,
                                         onClick = {
+                                            previewSpecificVideoPath = null
                                             com.example.audio.VoiceReminderEngine.speakMotivationWarningNow(
                                                 context,
                                                 motivationWarningText
@@ -1806,6 +1955,165 @@ fun RouterConfigScreen(
                                             .weight(1f)
                                             .testTag("btn_preview_motivation_video")
                                     )
+                                }
+
+                                // Ordered Multi-Video Playlist Queue (Reorder ↑/↓, Preview ▶, Delete ✕)
+                                if (motivationVideoConfig.playlist.isNotEmpty()) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = "🎬 Video Playlist Queue (${motivationVideoConfig.playlist.size})",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = TerminalWhite,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        motivationVideoConfig.playlist.forEachIndexed { idx, clip ->
+                                            val isNextUp = idx == motivationVideoConfig.nextUpIndex
+                                            Surface(
+                                                color = if (isNextUp) FreeCyan.copy(alpha = 0.14f) else ObsidianBlack.copy(alpha = 0.72f),
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .border(
+                                                        1.dp,
+                                                        if (isNextUp) FreeCyan.copy(alpha = 0.65f) else BorderHairline,
+                                                        RoundedCornerShape(12.dp)
+                                                    )
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.SpaceBetween
+                                                ) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                                        modifier = Modifier.weight(1f)
+                                                    ) {
+                                                        Surface(
+                                                            color = if (isNextUp) FreeCyan else ElevatedBunker,
+                                                            shape = RoundedCornerShape(6.dp)
+                                                        ) {
+                                                            Text(
+                                                                text = "#${idx + 1}",
+                                                                fontFamily = JetBrainsMonoFontFamily,
+                                                                color = if (isNextUp) ObsidianBlack else FreeCyan,
+                                                                fontWeight = FontWeight.ExtraBold,
+                                                                fontSize = 10.sp,
+                                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                            )
+                                                        }
+                                                        Column(modifier = Modifier.weight(1f)) {
+                                                            Text(
+                                                                text = clip.displayName,
+                                                                style = MaterialTheme.typography.labelMedium,
+                                                                color = TerminalWhite,
+                                                                fontWeight = FontWeight.Bold,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis
+                                                            )
+                                                            Text(
+                                                                text = if (isNextUp) {
+                                                                    "NEXT UP • Hour Slot #${idx + 1}"
+                                                                } else {
+                                                                    "Queue Slot #${idx + 1}"
+                                                                },
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = if (isNextUp) FreeGreen else SteelSlate,
+                                                                fontSize = 9.5.sp
+                                                            )
+                                                        }
+                                                    }
+
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                    ) {
+                                                        if (idx > 0) {
+                                                            Surface(
+                                                                color = ElevatedBunker,
+                                                                shape = RoundedCornerShape(6.dp),
+                                                                modifier = Modifier
+                                                                    .clip(RoundedCornerShape(6.dp))
+                                                                    .clickable {
+                                                                        com.example.video.MotivationVideoManager.moveClipOrder(context, clip.id, -1)
+                                                                        videoRefreshTick++
+                                                                    }
+                                                            ) {
+                                                                Text(
+                                                                    text = "↑",
+                                                                    color = FreeCyan,
+                                                                    fontWeight = FontWeight.ExtraBold,
+                                                                    fontSize = 11.sp,
+                                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                                                )
+                                                            }
+                                                        }
+                                                        if (idx < motivationVideoConfig.playlist.lastIndex) {
+                                                            Surface(
+                                                                color = ElevatedBunker,
+                                                                shape = RoundedCornerShape(6.dp),
+                                                                modifier = Modifier
+                                                                    .clip(RoundedCornerShape(6.dp))
+                                                                    .clickable {
+                                                                        com.example.video.MotivationVideoManager.moveClipOrder(context, clip.id, 1)
+                                                                        videoRefreshTick++
+                                                                    }
+                                                            ) {
+                                                                Text(
+                                                                    text = "↓",
+                                                                    color = FreeCyan,
+                                                                    fontWeight = FontWeight.ExtraBold,
+                                                                    fontSize = 11.sp,
+                                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                                                )
+                                                            }
+                                                        }
+                                                        Surface(
+                                                            color = FreeGreen.copy(alpha = 0.18f),
+                                                            shape = RoundedCornerShape(6.dp),
+                                                            modifier = Modifier
+                                                                .clip(RoundedCornerShape(6.dp))
+                                                                .clickable {
+                                                                    previewSpecificVideoPath = clip.localFilePath
+                                                                    showVideoPreviewDialog = true
+                                                                }
+                                                        ) {
+                                                            Text(
+                                                                text = "▶",
+                                                                color = FreeGreen,
+                                                                fontWeight = FontWeight.ExtraBold,
+                                                                fontSize = 10.5.sp,
+                                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                                            )
+                                                        }
+                                                        Surface(
+                                                            color = LockdownRed.copy(alpha = 0.2f),
+                                                            shape = RoundedCornerShape(6.dp),
+                                                            modifier = Modifier
+                                                                .clip(RoundedCornerShape(6.dp))
+                                                                .clickable {
+                                                                    com.example.video.MotivationVideoManager.removeVideoClip(context, clip.id)
+                                                                    videoRefreshTick++
+                                                                }
+                                                        ) {
+                                                            Text(
+                                                                text = "✕",
+                                                                color = LockdownRed,
+                                                                fontWeight = FontWeight.ExtraBold,
+                                                                fontSize = 10.5.sp,
+                                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
 
                                 TextButton(
@@ -2010,9 +2318,9 @@ fun RouterConfigScreen(
                                 }
 
                                 FullWidthBlockerToggleRow(
-                                    title = "Home Wi-Fi",
+                                    title = "Home Wi-Fi Guard (Home vs Outside)",
                                     leadingIcon = Icons.Default.Wifi,
-                                    infoDetail = "When enabled, distracting apps are blocked only while connected to your Home Wi-Fi and automatically unlock when you go outside.",
+                                    infoDetail = "Verifies in background if you are AT HOME or OUTSIDE. Blocks apps at home (even if you switch to Mobile Data!) and unlocks automatically when verified outside.",
                                     enabled = homeWifiOnlyMode,
                                     isPermissionReady = true,
                                     activeColor = FreeGreen,
@@ -2048,6 +2356,85 @@ fun RouterConfigScreen(
                                         }
                                     }
                                 )
+
+                                FullWidthBlockerToggleRow(
+                                    title = "Prevent Mobile Data Bypass at Home",
+                                    leadingIcon = Icons.Default.Shield,
+                                    infoDetail = "If you turn OFF Wi-Fi at home to use Mobile Data, Coramin auto-scans/enables Wi-Fi in background to verify if your Home Router is nearby and keeps blocking active at home!",
+                                    enabled = preventWifiOffHomeBypass,
+                                    isPermissionReady = true,
+                                    activeColor = FreeCyan,
+                                    onToggle = { wantEnabled ->
+                                        val applyChange = {
+                                            preventWifiOffHomeBypass = wantEnabled
+                                            prefs.edit()
+                                                .putBoolean(CoraminFocusAccessibilityService.KEY_PREVENT_WIFI_OFF_HOME_BYPASS, wantEnabled)
+                                                .apply()
+                                            installedAppsRefreshTick++
+                                        }
+                                        if (!wantEnabled) {
+                                            guardWithStrictMode { applyChange() }
+                                        } else {
+                                            applyChange()
+                                        }
+                                    }
+                                )
+
+                                if (!isLocationWifiScanGranted) {
+                                    Surface(
+                                        color = ObsidianBlack.copy(alpha = 0.85f),
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .border(1.dp, WarningAmber.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "📡 Background Wi-Fi Router Scan Permission",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = WarningAmber,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                Text(
+                                                    text = "Allow Location/Wi-Fi Scan so Coramin can detect if your Home Router is in range even when Mobile Data is on.",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = SteelSlate,
+                                                    fontSize = 10.sp
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Button(
+                                                onClick = {
+                                                    wifiScanPermissionLauncher.launch(
+                                                        arrayOf(
+                                                            android.Manifest.permission.ACCESS_FINE_LOCATION,
+                                                            android.Manifest.permission.ACCESS_COARSE_LOCATION
+                                                        )
+                                                    )
+                                                },
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = WarningAmber,
+                                                    contentColor = ObsidianBlack
+                                                ),
+                                                shape = RoundedCornerShape(10.dp),
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                            ) {
+                                                Text(
+                                                    text = "Allow Scan",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.ExtraBold
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
 
                                 FullWidthBlockerToggleRow(
                                     title = "Strict Mode",
@@ -2415,11 +2802,23 @@ fun RouterConfigScreen(
         }
     }
 
-    // Live Custom Motivational Video + Warning Preview Modal
+    // Live Custom Motivational Video + Warning Preview Modal (Rotates playlist on each preview!)
     if (showVideoPreviewDialog) {
-        val currentCfg = com.example.video.MotivationVideoManager.loadConfig(context)
+        val currentCfg = remember(showVideoPreviewDialog, previewSpecificVideoPath) {
+            if (previewSpecificVideoPath != null) {
+                com.example.video.MotivationVideoManager.loadConfig(context)
+            } else {
+                com.example.video.MotivationVideoManager.consumeNextVideoForIntercept(context).also {
+                    videoRefreshTick++
+                }
+            }
+        }
+        val pathToPlay = previewSpecificVideoPath ?: currentCfg.localFilePath
         AlertDialog(
-            onDismissRequest = { showVideoPreviewDialog = false },
+            onDismissRequest = {
+                showVideoPreviewDialog = false
+                previewSpecificVideoPath = null
+            },
             containerColor = BunkerSurface,
             shape = RoundedCornerShape(22.dp),
             title = {
@@ -2437,7 +2836,18 @@ fun RouterConfigScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = TerminalWhite
                     )
-                    if (currentCfg.hasCustomVideoFile && !currentCfg.localFilePath.isNullOrBlank()) {
+                    if (currentCfg.playlist.size > 1 && !pathToPlay.isNullOrBlank()) {
+                        val activeClipIdx = (currentCfg.playlist.indexOfFirst { it.localFilePath == pathToPlay } + 1)
+                            .coerceAtLeast(1)
+                        Text(
+                            text = "🎬 Playing Clip #$activeClipIdx of ${currentCfg.playlist.size} (${if (currentCfg.rotationMode == com.example.video.MotivationRotationMode.HOURLY) "Hourly Rotation" else "Sequential 1→2→3"})",
+                            fontFamily = JetBrainsMonoFontFamily,
+                            color = FreeCyan,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp
+                        )
+                    }
+                    if (currentCfg.hasCustomVideoFile && !pathToPlay.isNullOrBlank()) {
                         Surface(
                             color = ObsidianBlack,
                             shape = RoundedCornerShape(14.dp),
@@ -2449,7 +2859,7 @@ fun RouterConfigScreen(
                             androidx.compose.ui.viewinterop.AndroidView(
                                 factory = { ctx ->
                                     android.widget.VideoView(ctx).apply {
-                                        setVideoPath(currentCfg.localFilePath)
+                                        setVideoPath(pathToPlay)
                                         setOnPreparedListener { mp ->
                                             mp.isLooping = true
                                             start()
@@ -2469,7 +2879,7 @@ fun RouterConfigScreen(
                                 .border(1.dp, WarningAmber, RoundedCornerShape(14.dp))
                         ) {
                             Text(
-                                text = "No custom video selected yet. Tap 'Select Video' to pick a motivational video from your phone.",
+                                text = "No custom video selected yet. Tap '+ Add Videos' to pick one or more motivational videos from your phone.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = WarningAmber,
                                 modifier = Modifier.padding(14.dp)
@@ -2480,7 +2890,10 @@ fun RouterConfigScreen(
             },
             confirmButton = {
                 Button(
-                    onClick = { showVideoPreviewDialog = false },
+                    onClick = {
+                        showVideoPreviewDialog = false
+                        previewSpecificVideoPath = null
+                    },
                     colors = ButtonDefaults.buttonColors(containerColor = FreeGreen, contentColor = ObsidianBlack),
                     shape = RoundedCornerShape(12.dp)
                 ) {

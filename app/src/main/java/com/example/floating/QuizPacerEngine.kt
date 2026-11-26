@@ -10,6 +10,7 @@ enum class QuizTickEvent {
     NONE,
     URGENT_SECOND_TICK,
     QUESTION_ADVANCED,
+    TIME_UP_AWAITING_CHOICE,
     QUIZ_ALL_COMPLETED
 }
 
@@ -18,7 +19,8 @@ data class QuizPacerConfig(
     val totalQuestions: Int = 30,
     val secondsPerQuestion: Int = 20,
     val beepOnNextQuestion: Boolean = true,
-    val vibrateOnNextQuestion: Boolean = true
+    val vibrateOnNextQuestion: Boolean = true,
+    val askCompletedOnTimeUp: Boolean = false
 ) {
     fun sanitized(): QuizPacerConfig = copy(
         title = title.trim().ifEmpty { "MCQ Quiz" }.take(28),
@@ -36,15 +38,20 @@ data class QuizPacerState(
     val isFinished: Boolean = false,
     val isExpanded: Boolean = false,
     val completedQuestions: Int = 0,
+    val missedQuestions: Int = 0,
+    val awaitingTimeUpChoice: Boolean = false,
     val remainingMillis: Long = 20_000L,
     val posX: Int = -1,
     val posY: Int = -1
 ) {
+    val answeredQuestions: Int
+        get() = (completedQuestions + missedQuestions).coerceIn(0, config.totalQuestions)
+
     val currentQuestionNumber: Int
         get() = if (isFinished) {
             config.totalQuestions
         } else {
-            (completedQuestions + 1).coerceIn(1, config.totalQuestions)
+            (answeredQuestions + 1).coerceIn(1, config.totalQuestions)
         }
 
     val remainingWholeSeconds: Int
@@ -59,12 +66,13 @@ data class QuizPacerState(
     val totalRemainingSeconds: Int
         get() {
             if (isFinished) return 0
-            val futureQuestions = (config.totalQuestions - completedQuestions - 1).coerceAtLeast(0)
+            val futureQuestions = (config.totalQuestions - answeredQuestions - 1).coerceAtLeast(0)
             return remainingWholeSeconds + (futureQuestions * config.secondsPerQuestion)
         }
 
     fun compactRingLabel(): String {
         if (isFinished) return "DONE"
+        if (awaitingTimeUpChoice) return "0s?"
         val sec = remainingWholeSeconds
         return if (sec >= 60) {
             String.format(Locale.US, "%d:%02d", sec / 60, sec % 60)
@@ -75,6 +83,7 @@ data class QuizPacerState(
 
     fun clockStatus(): FloatingClockStatus {
         if (isFinished) return FloatingClockStatus.UNTIMED
+        if (awaitingTimeUpChoice) return FloatingClockStatus.OVERDUE
         val frac = remainingFraction
         val sec = remainingWholeSeconds
         return when {
@@ -88,11 +97,12 @@ data class QuizPacerState(
 /**
  * Custom Floating Quiz Pacer Engine:
  * - User sets Total Questions (e.g. 30 or 40) and Custom Seconds per Question (e.g. 20s / 30s).
- * - Counts down smoothly per question.
- * - The instant a question's timer reaches 0:
- *     1. Completed counter increments (+1)
- *     2. Next question begins automatically and the countdown restarts from full custom seconds!
- * - Repeats cleanly until all N questions are completed.
+ * - Counts down smoothly per question with a YouTube Stopwatch rotating needle.
+ * - Supports explicit two-option outcome tracking for every MCQ:
+ *     1. "✓ Done" (Completed) -> increments [QuizPacerState.completedQuestions]
+ *     2. "✗ Not" (Not Completed / Missed) -> increments [QuizPacerState.missedQuestions]
+ * - When [QuizPacerConfig.askCompletedOnTimeUp] is true and the timer reaches 0s, pauses at 0s and
+ *   auto-expands the floating overlay so the user can choose "✓ Done" or "✗ Not".
  */
 object QuizPacerStore {
     private const val PREFS_NAME = "coramin_os_prefs"
@@ -101,6 +111,7 @@ object QuizPacerStore {
     private const val KEY_QUIZ_SEC_PER_Q = "quiz_pacer_sec_per_q"
     private const val KEY_QUIZ_BEEP = "quiz_pacer_beep"
     private const val KEY_QUIZ_VIBRATE = "quiz_pacer_vibrate"
+    private const val KEY_QUIZ_ASK_ON_TIME_UP = "quiz_pacer_ask_on_time_up"
     private const val KEY_QUIZ_POS_X = "quiz_pacer_pos_x"
     private const val KEY_QUIZ_POS_Y = "quiz_pacer_pos_y"
 
@@ -119,7 +130,8 @@ object QuizPacerStore {
             totalQuestions = prefs.getInt(KEY_QUIZ_TOTAL_Q, 30),
             secondsPerQuestion = prefs.getInt(KEY_QUIZ_SEC_PER_Q, 20),
             beepOnNextQuestion = prefs.getBoolean(KEY_QUIZ_BEEP, true),
-            vibrateOnNextQuestion = prefs.getBoolean(KEY_QUIZ_VIBRATE, true)
+            vibrateOnNextQuestion = prefs.getBoolean(KEY_QUIZ_VIBRATE, true),
+            askCompletedOnTimeUp = prefs.getBoolean(KEY_QUIZ_ASK_ON_TIME_UP, true)
         ).sanitized()
         val posX = prefs.getInt(KEY_QUIZ_POS_X, -1)
         val posY = prefs.getInt(KEY_QUIZ_POS_Y, -1)
@@ -143,6 +155,7 @@ object QuizPacerStore {
             .putInt(KEY_QUIZ_SEC_PER_Q, clean.secondsPerQuestion)
             .putBoolean(KEY_QUIZ_BEEP, clean.beepOnNextQuestion)
             .putBoolean(KEY_QUIZ_VIBRATE, clean.vibrateOnNextQuestion)
+            .putBoolean(KEY_QUIZ_ASK_ON_TIME_UP, clean.askCompletedOnTimeUp)
             .apply()
         initialized = true
         val cur = _state.value
@@ -150,16 +163,21 @@ object QuizPacerStore {
             _state.value = cur.copy(
                 config = clean,
                 completedQuestions = 0,
+                missedQuestions = 0,
+                awaitingTimeUpChoice = false,
                 remainingMillis = clean.secondsPerQuestion * 1000L,
                 isFinished = false
             )
         } else {
             val maxMs = clean.secondsPerQuestion * 1000L
             val clampedCompleted = cur.completedQuestions.coerceIn(0, clean.totalQuestions)
-            val nowFinished = clampedCompleted >= clean.totalQuestions
+            val clampedMissed = cur.missedQuestions.coerceIn(0, (clean.totalQuestions - clampedCompleted).coerceAtLeast(0))
+            val nowFinished = (clampedCompleted + clampedMissed) >= clean.totalQuestions
             _state.value = cur.copy(
                 config = clean,
                 completedQuestions = clampedCompleted,
+                missedQuestions = clampedMissed,
+                awaitingTimeUpChoice = if (nowFinished) false else cur.awaitingTimeUpChoice,
                 remainingMillis = if (nowFinished) 0L else cur.remainingMillis.coerceIn(0L, maxMs),
                 isFinished = nowFinished,
                 isRunning = if (nowFinished) false else cur.isRunning
@@ -177,8 +195,10 @@ object QuizPacerStore {
             isFloatingVisible = true,
             isRunning = true,
             isFinished = false,
-            isExpanded = false,
+            isExpanded = true,
             completedQuestions = 0,
+            missedQuestions = 0,
+            awaitingTimeUpChoice = false,
             remainingMillis = clean.secondsPerQuestion * 1000L
         )
         _state.value = next
@@ -189,6 +209,11 @@ object QuizPacerStore {
     fun togglePause(): QuizPacerState {
         val cur = _state.value
         if (cur.isFinished) return restartCurrent()
+        if (cur.awaitingTimeUpChoice) {
+            // If paused at 0s awaiting Completed/Not choice, pressing Play defaults to marking Not Completed & advancing
+            val (nextState, _) = markQuestionNotCompleted()
+            return nextState
+        }
         val next = cur.copy(isRunning = !cur.isRunning)
         _state.value = next
         return next
@@ -201,8 +226,10 @@ object QuizPacerStore {
             isFloatingVisible = true,
             isRunning = true,
             isFinished = false,
-            isExpanded = false,
+            isExpanded = cur.isExpanded,
             completedQuestions = 0,
+            missedQuestions = 0,
+            awaitingTimeUpChoice = false,
             remainingMillis = cur.config.secondsPerQuestion * 1000L
         )
         _state.value = next
@@ -210,11 +237,24 @@ object QuizPacerStore {
     }
 
     @Synchronized
-    fun skipToNextQuestion(): Pair<QuizPacerState, QuizTickEvent> {
+    fun markQuestionCompleted(): Pair<QuizPacerState, QuizTickEvent> {
         val cur = _state.value
-        val result = computeSkipToNext(cur)
+        val result = computeMarkQuestionOutcome(cur, completed = true)
         _state.value = result.first
         return result
+    }
+
+    @Synchronized
+    fun markQuestionNotCompleted(): Pair<QuizPacerState, QuizTickEvent> {
+        val cur = _state.value
+        val result = computeMarkQuestionOutcome(cur, completed = false)
+        _state.value = result.first
+        return result
+    }
+
+    @Synchronized
+    fun skipToNextQuestion(): Pair<QuizPacerState, QuizTickEvent> {
+        return markQuestionCompleted()
     }
 
     @Synchronized
@@ -248,7 +288,8 @@ object QuizPacerStore {
         val next = cur.copy(
             isFloatingVisible = false,
             isRunning = false,
-            isExpanded = false
+            isExpanded = false,
+            awaitingTimeUpChoice = false
         )
         _state.value = next
         return next
@@ -261,7 +302,7 @@ object QuizPacerStore {
         current: QuizPacerState,
         deltaMillis: Long
     ): Pair<QuizPacerState, QuizTickEvent> {
-        if (!current.isFloatingVisible || !current.isRunning || current.isFinished || deltaMillis <= 0L) {
+        if (!current.isFloatingVisible || !current.isRunning || current.isFinished || current.awaitingTimeUpChoice || deltaMillis <= 0L) {
             return current to QuizTickEvent.NONE
         }
 
@@ -271,10 +312,21 @@ object QuizPacerStore {
         val newRemaining = current.remainingMillis - safeDelta
 
         if (newRemaining <= 0L) {
-            val nextCompleted = (current.completedQuestions + 1).coerceAtMost(current.config.totalQuestions)
-            return if (nextCompleted >= current.config.totalQuestions) {
+            if (current.config.askCompletedOnTimeUp) {
+                return current.copy(
+                    remainingMillis = 0L,
+                    isRunning = false,
+                    awaitingTimeUpChoice = true,
+                    isExpanded = true
+                ) to QuizTickEvent.TIME_UP_AWAITING_CHOICE
+            }
+
+            val nextCompleted = (current.completedQuestions + 1).coerceAtMost(current.config.totalQuestions - current.missedQuestions)
+            val totalAnswered = nextCompleted + current.missedQuestions
+            return if (totalAnswered >= current.config.totalQuestions) {
                 current.copy(
-                    completedQuestions = current.config.totalQuestions,
+                    completedQuestions = nextCompleted,
+                    awaitingTimeUpChoice = false,
                     remainingMillis = 0L,
                     isRunning = false,
                     isFinished = true,
@@ -285,6 +337,7 @@ object QuizPacerStore {
                 val carryMs = (-newRemaining).coerceIn(0L, fullMs - 100L)
                 current.copy(
                     completedQuestions = nextCompleted,
+                    awaitingTimeUpChoice = false,
                     remainingMillis = (fullMs - carryMs).coerceAtLeast(100L)
                 ) to QuizTickEvent.QUESTION_ADVANCED
             }
@@ -301,14 +354,21 @@ object QuizPacerStore {
     }
 
     /**
-     * Pure deterministic manual "+1 Next Question" skip transition.
+     * Pure deterministic outcome transition for "✓ Done" (completed = true) vs "✗ Not" (completed = false).
      */
-    fun computeSkipToNext(current: QuizPacerState): Pair<QuizPacerState, QuizTickEvent> {
+    fun computeMarkQuestionOutcome(
+        current: QuizPacerState,
+        completed: Boolean
+    ): Pair<QuizPacerState, QuizTickEvent> {
         if (current.isFinished) return current to QuizTickEvent.NONE
-        val nextCompleted = (current.completedQuestions + 1).coerceAtMost(current.config.totalQuestions)
-        return if (nextCompleted >= current.config.totalQuestions) {
+        val nextCompleted = if (completed) current.completedQuestions + 1 else current.completedQuestions
+        val nextMissed = if (!completed) current.missedQuestions + 1 else current.missedQuestions
+        val totalAnswered = nextCompleted + nextMissed
+        return if (totalAnswered >= current.config.totalQuestions) {
             current.copy(
-                completedQuestions = current.config.totalQuestions,
+                completedQuestions = nextCompleted.coerceAtMost(current.config.totalQuestions),
+                missedQuestions = nextMissed.coerceAtMost(current.config.totalQuestions - nextCompleted.coerceAtMost(current.config.totalQuestions)),
+                awaitingTimeUpChoice = false,
                 remainingMillis = 0L,
                 isRunning = false,
                 isFinished = true,
@@ -317,9 +377,19 @@ object QuizPacerStore {
         } else {
             current.copy(
                 completedQuestions = nextCompleted,
+                missedQuestions = nextMissed,
+                awaitingTimeUpChoice = false,
+                isRunning = true,
                 remainingMillis = current.config.secondsPerQuestion * 1000L
             ) to QuizTickEvent.QUESTION_ADVANCED
         }
+    }
+
+    /**
+     * Pure deterministic manual "+1 Next Question" skip transition.
+     */
+    fun computeSkipToNext(current: QuizPacerState): Pair<QuizPacerState, QuizTickEvent> {
+        return computeMarkQuestionOutcome(current, completed = true)
     }
 
     fun formatDurationMmSs(totalSeconds: Int): String {
