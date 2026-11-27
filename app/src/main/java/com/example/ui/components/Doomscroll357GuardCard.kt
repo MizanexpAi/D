@@ -116,6 +116,12 @@ fun Doomscroll357GuardCard(
     val isLocked = snapshot.isInCooldown(nowMs)
     val coolSecLeft = snapshot.remainingCooldownSeconds(nowMs)
     val allowSecLeft = snapshot.remainingAllowanceSeconds()
+    val isShieldLockedBySystem = remember(nowMs, snapshot) {
+        Doomscroll357Engine.is357ShieldLockedBySystem(context, nowMs)
+    }
+    val shieldLockLabel = remember(nowMs, snapshot) {
+        Doomscroll357Engine.get357ShieldLockStatusLabel(context, nowMs)
+    }
 
     val statusAccent = when {
         !cfg.enabled -> SteelSlate
@@ -130,9 +136,17 @@ fun Doomscroll357GuardCard(
         else -> "${cfg.allowanceMinutes}m / ${cfg.cooldownMinutes}m"
     }
 
+    val showLockToast = {
+        android.widget.Toast.makeText(
+            context,
+            "🔒 3/57 Shield Locked ($shieldLockLabel) • Only unlocks Outside Home with Wi-Fi ON",
+            android.widget.Toast.LENGTH_SHORT
+        ).show()
+    }
+
     Surface(
         color = BunkerSurface,
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(10.dp),
         modifier = modifier
             .fillMaxWidth()
             .testTag("doomscroll_357_guard_card")
@@ -140,28 +154,63 @@ fun Doomscroll357GuardCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, statusAccent.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+                .border(1.dp, BorderHairline, RoundedCornerShape(10.dp))
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // Header (Tap to Expand / Collapse)
             ProfessionalSectionHeader(
                 title = "3/57 Guard",
-                infoText = "Outside Study Hours, gives ${cfg.allowanceMinutes}m scroll time on Social/Chat apps & YouTube Shorts, then auto-locks for ${cfg.cooldownMinutes}m. Normal YouTube Classes stay free.",
+                infoText = "Auto-Enabled when Wi-Fi is OFF or At Home. Unblocks ONLY when verified Outside Home (Wi-Fi ON & away from Home Router). Normal YouTube Classes stay free.",
                 leadingIcon = Icons.Default.Shield,
                 accentColor = statusAccent,
                 badgeText = statusBadge,
                 badgeColor = statusAccent,
                 onHeaderClick = { isExpanded = !isExpanded },
                 trailingContent = {
-                    Icon(
-                        imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                        contentDescription = if (isExpanded) "Collapse" else "Expand",
-                        tint = statusAccent,
-                        modifier = Modifier
-                            .size(20.dp)
-                            .clickable { isExpanded = !isExpanded }
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Surface(
+                            color = (if (isShieldLockedBySystem) LockdownRed else FreeGreen).copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.border(
+                                1.dp,
+                                (if (isShieldLockedBySystem) LockdownRed else FreeGreen).copy(alpha = 0.55f),
+                                RoundedCornerShape(50)
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Lock,
+                                    contentDescription = null,
+                                    tint = if (isShieldLockedBySystem) LockdownRed else FreeGreen,
+                                    modifier = Modifier.size(10.dp)
+                                )
+                                Text(
+                                    text = shieldLockLabel,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    color = if (isShieldLockedBySystem) LockdownRed else FreeGreen,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 8.5.sp,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            contentDescription = if (isExpanded) "Collapse" else "Expand",
+                            tint = statusAccent,
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clickable { isExpanded = !isExpanded }
+                        )
+                    }
                 }
             )
 
@@ -202,14 +251,15 @@ fun Doomscroll357GuardCard(
                                 )
                                 Text(
                                     text = when {
-                                        isLocked -> "Locked"
-                                        snapshot.usedAllowanceSeconds > 0 -> "Counting"
-                                        else -> "Ready"
+                                        isLocked -> "Locked • $shieldLockLabel"
+                                        snapshot.usedAllowanceSeconds > 0 -> "Counting • $shieldLockLabel"
+                                        else -> "Active • $shieldLockLabel"
                                     },
                                     style = MaterialTheme.typography.labelMedium,
                                     color = TerminalWhite,
                                     fontWeight = FontWeight.Bold,
-                                    maxLines = 1
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             Text(
@@ -244,16 +294,20 @@ fun Doomscroll357GuardCard(
                 }
             }
 
-            // 1. Master Enable Toggle
+            // 1. Master Enable Toggle (Locked ON when Wi-Fi is OFF, At Home, or during Lock Period!)
             GuardToggleRow(
                 title = "3/57 Guard",
-                tagText = if (cfg.enabled) "ON" else "OFF",
-                icon = Icons.Default.Shield,
+                tagText = if (isShieldLockedBySystem) "LOCKED ON" else if (cfg.enabled) "ON" else "OFF",
+                icon = if (isShieldLockedBySystem) Icons.Default.Lock else Icons.Default.Shield,
                 checked = cfg.enabled,
-                accent = FreeGreen,
+                accent = if (isShieldLockedBySystem) LockdownRed else FreeGreen,
                 tag = "switch_doomscroll_357_enabled"
             ) { wantOn ->
                 SoundEngine.playAnimeTap()
+                if (!wantOn && isShieldLockedBySystem) {
+                    showLockToast()
+                    return@GuardToggleRow
+                }
                 Doomscroll357Engine.updateConfig(context) { it.copy(enabled = wantOn) }
                 if (wantOn) {
                     com.example.service.LockdownForegroundService.startService(context)
@@ -262,16 +316,20 @@ fun Doomscroll357GuardCard(
             }
 
             if (cfg.enabled) {
-                // 2. Home Presence Guard (Wi-Fi + Anti-Bypass Mobile Data at Home, Free Outside) vs 24/7 Everywhere
+                // 2. Home Presence Guard (Wi-Fi OFF = Active, Home Wi-Fi = Active, Verified Outside = Unblocked) vs 24/7 Everywhere
                 GuardToggleRow(
-                    title = if (cfg.wifiOnly) "Home Guard (Free Outside)" else "24/7 Everywhere (Home + Outside)",
-                    tagText = if (cfg.wifiOnly) "At Home" else "24/7",
+                    title = if (cfg.wifiOnly) "Home + Wi-Fi OFF Guard (Unblocks Outside)" else "24/7 Everywhere (Home + Outside)",
+                    tagText = if (cfg.wifiOnly) "Home/Wi-Fi OFF" else "24/7",
                     icon = if (cfg.wifiOnly) Icons.Default.Wifi else Icons.Default.Public,
                     checked = cfg.wifiOnly,
                     accent = FreeCyan,
                     tag = "switch_doomscroll_357_wifi_only"
                 ) { wifiOnly ->
                     SoundEngine.playAnimeTap()
+                    if (wifiOnly && !cfg.wifiOnly && isShieldLockedBySystem) {
+                        showLockToast()
+                        return@GuardToggleRow
+                    }
                     Doomscroll357Engine.updateConfig(context) { it.copy(wifiOnly = wifiOnly) }
                     CoraminFocusAccessibilityService.notifyScheduleUpdatedNow(context)
                 }
@@ -325,6 +383,10 @@ fun Doomscroll357GuardCard(
                                 accent = FreeCyan
                             ) {
                                 SoundEngine.playAnimeTap()
+                                if (mins > cfg.allowanceMinutes && isShieldLockedBySystem) {
+                                    showLockToast()
+                                    return@PresetChipPill
+                                }
                                 Doomscroll357Engine.updateConfig(context) { it.copy(allowanceMinutes = mins) }
                             }
                         }
@@ -366,6 +428,10 @@ fun Doomscroll357GuardCard(
                                 accent = WarningAmber
                             ) {
                                 SoundEngine.playAnimeTap()
+                                if (mins < cfg.cooldownMinutes && isShieldLockedBySystem) {
+                                    showLockToast()
+                                    return@PresetChipPill
+                                }
                                 Doomscroll357Engine.updateConfig(context) { it.copy(cooldownMinutes = mins) }
                             }
                         }
@@ -413,8 +479,13 @@ fun Doomscroll357GuardCard(
         DoomscrollAppPickerDialog(
             selectedPackages = cfg.monitoredPackages,
             youtubeSmartClassMode = cfg.youtubeSmartClassMode,
+            isLockedBySystem = isShieldLockedBySystem,
             onToggleApp = { pkg, checked ->
-                Doomscroll357Engine.toggleMonitoredPackage(context, pkg, checked)
+                if (!checked && isShieldLockedBySystem) {
+                    showLockToast()
+                } else {
+                    Doomscroll357Engine.toggleMonitoredPackage(context, pkg, checked)
+                }
             },
             onDismiss = { showAppPicker = false }
         )
@@ -534,6 +605,7 @@ private fun PresetChipPill(
 private fun DoomscrollAppPickerDialog(
     selectedPackages: Set<String>,
     youtubeSmartClassMode: Boolean,
+    isLockedBySystem: Boolean = false,
     onToggleApp: (String, Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {

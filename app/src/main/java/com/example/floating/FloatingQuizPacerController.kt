@@ -28,13 +28,10 @@ import kotlin.math.abs
 
 /**
  * Manages the Floating Transparent Quiz Pacer Side Window inside [FloatingTaskBoardService].
- * - Left side: YouTube Stopwatch-style circular countdown dial with rotating needle (`কাঁটা`)
- *   and digital countdown per question (e.g. 20s -> 0s).
- * - Right side: Live Question Counter (Q 1/30 -> Q 2/30) + dual Completed (`✓ X DONE`) and
- *   Not Completed (`✗ Y NOT`) tallies.
- * - Explicit Two-Option Question Outcome Controls:
- *     1. `✓ Done` (Completed) — adds +1 to Done and starts the next question timer.
- *     2. `✗ Not` (Not Completed) — adds +1 to Not Completed and starts the next question timer.
+ * - Left side: YouTube Stopwatch-style circular countdown dial with rotating needle
+ *   and digital countdown per question (e.g. 20s -> 0s, then +1s, +2s extra time).
+ * - Right side: Live Question Counter (Q 1/30) + dual Completed (✓ X) and
+ *   Not Completed (✗ Y) tallies + live Extra Time counter & recent question log strip below!
  */
 class FloatingQuizPacerController(
     private val context: Context,
@@ -48,7 +45,9 @@ class FloatingQuizPacerController(
     private var questionTitleView: TextView? = null
     private var completedBadgeView: TextView? = null
     private var missedBadgeView: TextView? = null
+    private var extraBadgeView: TextView? = null
     private var subMetaView: TextView? = null
+    private var recentLogStripView: TextView? = null
     private var pauseBtnView: TextView? = null
     private var renderedExpanded: Boolean = false
     private var lastTickElapsedMs: Long = 0L
@@ -73,7 +72,6 @@ class FloatingQuizPacerController(
             )
 
             if (nextDelay < 0L) {
-                // Paused or finished: bind latest visual once and STOP runnable (0% idle CPU/GPU drain!)
                 bindLiveWidgets(state)
                 return
             }
@@ -145,7 +143,9 @@ class FloatingQuizPacerController(
         questionTitleView = null
         completedBadgeView = null
         missedBadgeView = null
+        extraBadgeView = null
         subMetaView = null
+        recentLogStripView = null
         pauseBtnView = null
     }
 
@@ -184,7 +184,7 @@ class FloatingQuizPacerController(
                 }
                 Toast.makeText(
                     context.applicationContext,
-                    "🎉 Quiz Finished! ✓ ${state.completedQuestions} Done • ✗ ${state.missedQuestions} Not (${state.config.totalQuestions} Q)",
+                    "🎉 Quiz Finished! ✓ ${state.completedQuestions} Done • ✗ ${state.missedQuestions} Not • Extra +${state.totalExtraWholeSeconds}s",
                     Toast.LENGTH_LONG
                 ).show()
                 onStateChanged()
@@ -261,12 +261,12 @@ class FloatingQuizPacerController(
         }
 
         val widthPx = if (state.isExpanded) {
-            (226f * dp).toInt().coerceAtMost((screenW * 0.74f).toInt())
+            (236f * dp).toInt().coerceAtMost((screenW * 0.78f).toInt())
         } else {
-            (158f * dp).toInt()
+            (168f * dp).toInt()
         }
 
-        val defaultX = (12f * dp).toInt() // Left side of screen by default so it stays clear of right-side clocks!
+        val defaultX = (12f * dp).toInt()
         val defaultY = (118f * dp).toInt()
         val safeMaxX = (screenW - widthPx).coerceAtLeast(0)
         val safeMaxY = (screenH - (130f * dp).toInt()).coerceAtLeast((80f * dp).toInt())
@@ -312,14 +312,39 @@ class FloatingQuizPacerController(
             val padV = (7f * dp).toInt()
             setPadding(padH, padV, padH, padV)
             background = GradientDrawable().apply {
-                setColor(Color.argb(bgAlpha, 12, 10, 28))
+                setColor(Color.argb(bgAlpha, 8, 7, 20))
                 cornerRadius = (if (state.isExpanded) 18f else 28f) * dp
-                setStroke((1.3f * dp).toInt().coerceAtLeast(2), applyAlpha(accentColor, 0.82f))
+                setStroke((1.4f * dp).toInt().coerceAtLeast(2), applyAlpha(accentColor, 0.88f))
             }
-            elevation = 12f * dp
+            elevation = 14f * dp
         }
 
-        // Top Dual-Side Row: [YouTube Stopwatch Circular Dial]  |  [Q Counter + ✓ Done / ✗ Not Tallies]
+        // 7-Color Prismatic Top Micro-Aurora Bar inside Floating MCQ Overlay
+        val prismaticTopStrip = View(context).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(
+                    Color.parseColor("#FF2E63"),
+                    Color.parseColor("#FF8811"),
+                    Color.parseColor("#FFD60A"),
+                    Color.parseColor("#00F59B"),
+                    Color.parseColor("#00E5FF"),
+                    Color.parseColor("#6366F1"),
+                    Color.parseColor("#B5179E")
+                )
+            ).apply {
+                cornerRadius = 50f * dp
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                (2.2f * dp).toInt().coerceAtLeast(3)
+            ).apply {
+                bottomMargin = (5f * dp).toInt()
+            }
+        }
+        container.addView(prismaticTopStrip)
+
+        // Top Dual-Side Row: [YouTube Stopwatch Circular Dial]  |  [Q Counter + ✓ Done / ✗ Not / +Extra Tallies]
         val topRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -351,7 +376,7 @@ class FloatingQuizPacerController(
 
         val qTitle = TextView(context).apply {
             setTextColor(Color.parseColor("#FDFBFF"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.2f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.0f)
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -359,7 +384,7 @@ class FloatingQuizPacerController(
         counterCol.addView(qTitle)
         questionTitleView = qTitle
 
-        // Dual Tally Badges Row: [✓ X DONE]  [✗ Y NOT]
+        // Tally Badges Row: [✓ X]  [✗ Y]  [+Zs]
         val badgesRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -373,10 +398,10 @@ class FloatingQuizPacerController(
 
         val donePill = TextView(context).apply {
             setTextColor(Color.parseColor("#00F59B"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.2f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.0f)
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             maxLines = 1
-            setPadding((5.5f * dp).toInt(), (1.5f * dp).toInt(), (5.5f * dp).toInt(), (1.5f * dp).toInt())
+            setPadding((5f * dp).toInt(), (1.5f * dp).toInt(), (5f * dp).toInt(), (1.5f * dp).toInt())
             background = GradientDrawable().apply {
                 setColor(Color.argb(46, 0, 245, 155))
                 cornerRadius = 50f * dp
@@ -386,7 +411,7 @@ class FloatingQuizPacerController(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                marginEnd = (4f * dp).toInt()
+                marginEnd = (3.5f * dp).toInt()
             }
         }
         badgesRow.addView(donePill)
@@ -394,10 +419,10 @@ class FloatingQuizPacerController(
 
         val notPill = TextView(context).apply {
             setTextColor(Color.parseColor("#FF66B2"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.2f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.0f)
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             maxLines = 1
-            setPadding((5.5f * dp).toInt(), (1.5f * dp).toInt(), (5.5f * dp).toInt(), (1.5f * dp).toInt())
+            setPadding((5f * dp).toInt(), (1.5f * dp).toInt(), (5f * dp).toInt(), (1.5f * dp).toInt())
             background = GradientDrawable().apply {
                 setColor(Color.argb(46, 255, 46, 147))
                 cornerRadius = 50f * dp
@@ -406,17 +431,38 @@ class FloatingQuizPacerController(
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            )
+            ).apply {
+                marginEnd = (3.5f * dp).toInt()
+            }
         }
         badgesRow.addView(notPill)
         missedBadgeView = notPill
+
+        val extraPill = TextView(context).apply {
+            setTextColor(Color.parseColor("#FFC700"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.0f)
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            maxLines = 1
+            setPadding((5f * dp).toInt(), (1.5f * dp).toInt(), (5f * dp).toInt(), (1.5f * dp).toInt())
+            background = GradientDrawable().apply {
+                setColor(Color.argb(46, 255, 199, 0))
+                cornerRadius = 50f * dp
+                setStroke((0.8f * dp).toInt().coerceAtLeast(1), Color.argb(135, 255, 199, 0))
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        badgesRow.addView(extraPill)
+        extraBadgeView = extraPill
 
         counterCol.addView(badgesRow)
 
         val subMeta = TextView(context).apply {
             setTextColor(Color.parseColor("#9DA8C6"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.6f)
-            typeface = Typeface.DEFAULT_BOLD
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             layoutParams = LinearLayout.LayoutParams(
@@ -476,7 +522,7 @@ class FloatingQuizPacerController(
                 dp = dp,
                 weight = 1.15f
             ) {
-                val (updated, ev) = QuizPacerStore.markQuestionCompleted()
+                val (updated, ev) = QuizPacerStore.markQuestionCompleted(context)
                 lastTickElapsedMs = SystemClock.elapsedRealtime()
                 handleTickEvent(updated, ev)
                 if (updated.isExpanded != renderedExpanded) {
@@ -496,7 +542,7 @@ class FloatingQuizPacerController(
                 dp = dp,
                 weight = 1.15f
             ) {
-                val (updated, ev) = QuizPacerStore.markQuestionNotCompleted()
+                val (updated, ev) = QuizPacerStore.markQuestionNotCompleted(context)
                 lastTickElapsedMs = SystemClock.elapsedRealtime()
                 if (updated.config.beepOnNextQuestion) {
                     SoundEngine.playAnimeTap()
@@ -543,6 +589,7 @@ class FloatingQuizPacerController(
                 weight = 0.65f
             ) {
                 SoundEngine.playAnimeTap()
+                QuizPacerStore.clearLogs(context)
                 val updated = QuizPacerStore.restartCurrent()
                 lastTickElapsedMs = SystemClock.elapsedRealtime()
                 if (updated.isExpanded != renderedExpanded) {
@@ -571,8 +618,31 @@ class FloatingQuizPacerController(
             outcomeRow.addView(closeBtn)
 
             container.addView(outcomeRow)
+
+            // Row 2: Live Extra Time & Recent Question Log Strip underneath the buttons
+            val logStrip = TextView(context).apply {
+                setTextColor(Color.parseColor("#CBD5E1"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.5f)
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding((6f * dp).toInt(), (3.5f * dp).toInt(), (6f * dp).toInt(), (3.5f * dp).toInt())
+                background = GradientDrawable().apply {
+                    setColor(Color.argb(120, 7, 6, 18))
+                    cornerRadius = 8f * dp
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    topMargin = (5f * dp).toInt()
+                }
+            }
+            recentLogStripView = logStrip
+            container.addView(logStrip)
         } else {
             pauseBtnView = null
+            recentLogStripView = null
         }
 
         attachDragAndTap(container, params)
@@ -624,8 +694,14 @@ class FloatingQuizPacerController(
             state.awaitingTimeUpChoice -> Color.parseColor("#FF2E93")
             else -> Color.parseColor("#00E5FF")
         }
+        val ringFrac = if (state.awaitingTimeUpChoice) {
+            val cycleSec = (state.currentOvertimeMillis % 60_000L).toFloat() / 60_000f
+            cycleSec.coerceIn(0.04f, 1f)
+        } else {
+            state.remainingFraction
+        }
         val snap = FloatingClockSnapshot(
-            remainingFraction = state.remainingFraction,
+            remainingFraction = ringFrac,
             compactText = state.compactRingLabel(),
             detailText = "",
             status = state.clockStatus()
@@ -634,19 +710,45 @@ class FloatingQuizPacerController(
 
         questionTitleView?.text = when {
             state.isFinished -> "DONE ${state.config.totalQuestions}/${state.config.totalQuestions}"
-            state.awaitingTimeUpChoice -> "⏰ Q ${state.currentQuestionNumber}/${state.config.totalQuestions} TIME UP!"
+            state.awaitingTimeUpChoice -> "Q ${state.currentQuestionNumber}/${state.config.totalQuestions} • +${state.currentOvertimeWholeSeconds}s"
             else -> "Q ${state.currentQuestionNumber}/${state.config.totalQuestions}"
         }
 
         completedBadgeView?.text = "✓ ${state.completedQuestions}"
         missedBadgeView?.text = "✗ ${state.missedQuestions}"
+        extraBadgeView?.text = "+${state.totalExtraWholeSeconds}s"
 
         subMetaView?.text = when {
-            state.isFinished -> "🎉 ✓ ${state.completedQuestions} Done • ✗ ${state.missedQuestions} Not"
-            state.awaitingTimeUpChoice -> "Tap ✓ Done or ✗ Not below!"
-            !state.isRunning -> "⏸ PAUSED • ${QuizPacerStore.formatDurationMmSs(state.totalRemainingSeconds)}"
-            state.isExpanded -> "${QuizPacerStore.formatDurationMmSs(state.totalRemainingSeconds)} left • ${state.config.secondsPerQuestion}s/Q"
-            else -> "${state.config.secondsPerQuestion}s/Q • Tap ✓/✗"
+            state.isFinished -> "Total Extra: +${state.totalExtraWholeSeconds}s"
+            state.awaitingTimeUpChoice -> {
+                subMetaView?.setTextColor(Color.parseColor("#FF66B2"))
+                "Extra: +${state.currentOvertimeWholeSeconds}s (Total +${state.totalExtraWholeSeconds}s)"
+            }
+            !state.isRunning -> {
+                subMetaView?.setTextColor(Color.parseColor("#FFC700"))
+                "PAUSED • Extra +${state.totalExtraWholeSeconds}s"
+            }
+            else -> {
+                subMetaView?.setTextColor(Color.parseColor("#9DA8C6"))
+                "${QuizPacerStore.formatDurationMmSs(state.totalRemainingSeconds)} left • Extra +${state.totalExtraWholeSeconds}s"
+            }
+        }
+
+        recentLogStripView?.let { strip ->
+            if (state.questionLogs.isEmpty()) {
+                strip.text = if (state.awaitingTimeUpChoice) {
+                    "⏱ Counting extra time: +${state.currentOvertimeWholeSeconds}s"
+                } else {
+                    "LOG: No completed questions yet"
+                }
+            } else {
+                val recent = state.questionLogs.takeLast(3).reversed().joinToString("  |  ") { log ->
+                    val mark = if (log.completed) "✓" else "✗"
+                    val extraStr = if (log.extraWholeSeconds > 0) "(+${log.extraWholeSeconds}s)" else ""
+                    "Q${log.questionNumber}$mark ${log.spentWholeSeconds}s$extraStr"
+                }
+                strip.text = "LOG: $recent"
+            }
         }
 
         pauseBtnView?.apply {

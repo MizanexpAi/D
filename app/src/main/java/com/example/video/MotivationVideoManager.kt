@@ -21,15 +21,15 @@ data class MotivationVideoClip(
 
 enum class MotivationRotationMode(
     val title: String,
-    val bengaliSubtitle: String
+    val subtitle: String
 ) {
     EVERY_ENTRY(
         title = "Every Entry (1 → 2 → 3)",
-        bengaliSubtitle = "একবার ঢুকলে ১ম ভিডিও, পরের বার ঢুকলে পরের ভিডিও আসবে"
+        subtitle = "Plays next video clip on each block entry"
     ),
     HOURLY(
         title = "Hourly Rotation (1h → Next)",
-        bengaliSubtitle = "প্রতি ঘন্টা পর পর সিরিয়াল অনুযায়ী পরের ভিডিওটি আসবে"
+        subtitle = "Rotates to the next video clip every hour"
     )
 }
 

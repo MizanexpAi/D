@@ -88,9 +88,9 @@ fun AccountabilityScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianBlack)
+            .background(Color.Transparent)
             .testTag("accountability_screen"),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // 1. Clean Rounded Study & Focus Journal Hero Card

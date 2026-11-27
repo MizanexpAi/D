@@ -38,6 +38,8 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -51,6 +53,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,6 +63,16 @@ import androidx.compose.ui.Modifier
 import com.example.ui.components.AnimeArtActionButton
 import com.example.ui.components.AnimeEmblemType
 import com.example.ui.components.AnimeFloatingParticlesOverlay
+import com.example.ui.components.TeCreamHardwareButton
+import com.example.ui.components.TeDotMatrixWaveformDisplay
+import com.example.ui.components.TeDotProgressBar
+import com.example.ui.components.TeHardwareChassisPanel
+import com.example.ui.components.TeHardwarePillSwitch
+import com.example.ui.components.TeHorizontalGroovedFader
+import com.example.ui.components.TeMiniDotMatrixGrid
+import com.example.ui.components.TeRotaryHardwareKnob
+import com.example.ui.components.TeStepSequencerPadMatrix
+import com.example.ui.components.TeVerticalGroovedFader
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -85,6 +98,7 @@ import com.example.service.CoraminFocusAccessibilityService
 import com.example.ui.components.AnimeSystemWindowCard
 import com.example.ui.theme.BorderHairline
 import com.example.ui.theme.BunkerSurface
+import com.example.ui.theme.DotMatrixFontFamily
 import com.example.ui.theme.ElevatedBunker
 import com.example.ui.theme.FreeCyan
 import com.example.ui.theme.FreeGreen
@@ -93,6 +107,14 @@ import com.example.ui.theme.LockdownRed
 import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.RoyalViolet
 import com.example.ui.theme.SteelSlate
+import com.example.ui.theme.TeCreamKeycap
+import com.example.ui.theme.TeCreamKeycapMuted
+import com.example.ui.theme.TeKeycapInk
+import com.example.ui.theme.TeModuleRim
+import com.example.ui.theme.TeRecessedTrack
+import com.example.ui.theme.TeSignalRed
+import com.example.ui.theme.TeUnlitPad
+import com.example.ui.theme.TechMonoFontFamily
 import com.example.ui.theme.TerminalWhite
 import com.example.ui.theme.WarningAmber
 import java.time.LocalDate
@@ -234,340 +256,691 @@ fun AnalyticsHabitMonitorScreen(
     )
 
     val activeArchetype = HUNTER_CLASSES[selectedClassIndex]
-    val heroShape = RoundedCornerShape(20.dp)
+    val cycleFraction = (remainingCycleSeconds / (selectedPresetMins * 60f)).coerceIn(0.05f, 1f)
+    var waveIntensityFader by remember { mutableFloatStateOf(0.84f) }
+    var digitalThresholdFader by remember { mutableFloatStateOf(0.58f) }
+    var audioGainFader by remember { mutableFloatStateOf(if (isFocusAmbiencePlaying) 0.78f else 0.42f) }
+    val presetFaderValue = when (selectedPresetMins) {
+        25 -> 0.25f
+        90 -> 0.90f
+        else -> 0.62f
+    }
+    var customSequencerToggles by remember { mutableStateOf<Set<Int>>(emptySet()) }
+
+    val primaryHabit = habits.firstOrNull()
+    val completedHabitsToday = habits.count { it.lastCompletedEpochDay == todayEpoch }
+    val sequencerLitMask = remember(habits, goalMetDays, focusIntegrityScore, customSequencerToggles, cycleFraction) {
+        val base = mutableSetOf<Int>()
+        // Row 1 (0..9): Focus integrity + cycle blocks
+        val row1Lit = (cycleFraction * 10f).roundToInt().coerceIn(2, 10)
+        for (c in 0 until 10) {
+            if (c < row1Lit && (c != 3 && c != 6 || row1Lit >= 9)) base.add(c)
+        }
+        // Row 2 (10..19): Active habit streak / check-in sequencer steps
+        val streakSteps = ((avgHabitStreak / 20.0) * 10.0).roundToInt().coerceIn(3, 10)
+        for (c in 0 until 10) {
+            if (c < streakSteps && (c != 2 || completedHabitsToday > 0)) base.add(10 + c)
+        }
+        // Row 3 (20..29): 7-day consistency steps
+        val goalSteps = ((goalMetDays / 7f) * 10f).roundToInt().coerceIn(4, 10)
+        for (c in 0 until 10) {
+            if (c < goalSteps && (c != 4 || goalMetDays >= 6)) base.add(20 + c)
+        }
+        // Apply user tactile pad toggles
+        customSequencerToggles.forEach { idx ->
+            if (base.contains(idx)) base.remove(idx) else base.add(idx)
+        }
+        base.toSet()
+    }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianBlack)
+            .background(Color.Transparent)
             .testTag("analytics_habit_monitor_screen"),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // 1. Flagship Hero Card matching Video 1 (00:33)
+        // =========================================================================
+        // MODULE 1: OP-M1 MASTER HARDWARE SYNTH & FOCUS TELEMETRY CONSOLE
+        // =========================================================================
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val heroAccent = if (isHardLockActive) LockdownRed else if (is57mLockActive) FreeCyan else FreeGreen
-                Surface(
-                    color = BunkerSurface,
-                    shape = heroShape,
-                    shadowElevation = 12.dp,
+            TeHardwareChassisPanel(
+                showRedLed = true,
+                ledColor = if (isHardLockActive || is57mLockActive) TeSignalRed else TeCreamKeycapMuted
+            ) {
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(heroShape)
-                        .border(
-                            width = 1.4.dp,
-                            brush = Brush.horizontalGradient(
-                                colors = listOf(
-                                    heroAccent,
-                                    RoyalViolet,
-                                    WarningAmber.copy(alpha = 0.85f)
-                                )
-                            ),
-                            shape = heroShape
-                        )
+                        .padding(start = 14.dp, end = 14.dp, top = 11.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_anime_hero_banner_1794710543116),
-                            contentDescription = "Anime Sanctuary Key Visual",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.matchParentSize()
-                        )
-
-                        Box(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        colors = listOf(
-                                            ObsidianBlack.copy(alpha = 0.35f),
-                                            ObsidianBlack.copy(alpha = 0.72f),
-                                            BunkerSurface.copy(alpha = 0.95f)
-                                        )
-                                    )
-                                )
-                        )
-
-                        // Live 60FPS Floating Anime Spirit Embers & Mana Particles
-                        AnimeFloatingParticlesOverlay(
-                            accentColor = heroAccent,
-                            secondaryColor = FreeCyan,
-                            modifier = Modifier.matchParentSize()
-                        )
-
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                    // Header row: OP-M1 (Dot-Matrix) ... STATUS [pill switch] 057
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            // Top HUD Row: Rounded Status Pill + 40Hz Audio Pill
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "OP-M1",
+                                fontFamily = DotMatrixFontFamily,
+                                color = TerminalWhite,
+                                fontWeight = FontWeight.Normal,
+                                fontSize = 18.sp,
+                                letterSpacing = 1.4.sp
+                            )
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Text(
+                                text = "STATUS",
+                                fontFamily = TechMonoFontFamily,
+                                color = SteelSlate,
+                                fontSize = 8.5.sp,
+                                letterSpacing = 0.8.sp
+                            )
+                            TeHardwarePillSwitch(
+                                checked = is57mLockActive || isHardLockActive,
+                                onCheckedChange = { onQuickStart57_3Timer() },
+                                width = 36.dp,
+                                height = 16.dp
+                            )
+                            Text(
+                                text = String.format(Locale.US, "%03d", selectedPresetMins),
+                                fontFamily = DotMatrixFontFamily,
+                                color = TerminalWhite,
+                                fontSize = 15.sp,
+                                letterSpacing = 1.sp
+                            )
+                        }
+                    }
+
+                    // Micro-legend right aligned above waveform matching OP-M1 faceplate
+                    Text(
+                        text = if (isHardLockActive) {
+                            "LOCKDOWN ACTIVE // $hardLockLabel"
+                        } else {
+                            "CORAMIN ACOUSTIC FOCUS SYNTHESIZER // SEALED:$blockedAppsCount"
+                        },
+                        fontFamily = TechMonoFontFamily,
+                        color = SteelSlate.copy(alpha = 0.72f),
+                        fontSize = 7.5.sp,
+                        letterSpacing = 0.7.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    // Centerpiece Row: Dot-Matrix Waveform Display + 2 Vertical 3D Grooved Metallic Faders
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            TeDotMatrixWaveformDisplay(
+                                intensity = (waveIntensityFader * (0.65f + 0.35f * cycleFraction)).coerceIn(0.25f, 1f),
+                                isAnimated = isFocusAmbiencePlaying || is57mLockActive,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(106.dp)
+                                    .clickable { onToggleFocusAmbience() }
+                            )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Surface(
-                                    color = ObsidianBlack.copy(alpha = 0.82f),
-                                    shape = RoundedCornerShape(50),
-                                    modifier = Modifier.border(1.dp, heroAccent, RoundedCornerShape(50))
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(7.dp)
-                                                .clip(CircleShape)
-                                                .background(heroAccent)
-                                        )
-                                        Text(
-                                            text = when {
-                                                isHardLockActive -> "SEALED • $hardLockLabel"
-                                                is57mLockActive -> "57M FOCUS • HOME LOCKED"
-                                                else -> "FREE ROAM • UNLOCKED"
-                                            },
-                                            fontFamily = JetBrainsMonoFontFamily,
-                                            color = TerminalWhite,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 10.5.sp
-                                        )
-                                    }
-                                }
-
-                                Surface(
-                                    color = if (isFocusAmbiencePlaying) FreeCyan.copy(alpha = 0.24f) else ObsidianBlack.copy(alpha = 0.82f),
-                                    shape = RoundedCornerShape(50),
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .border(
-                                            1.dp,
-                                            if (isFocusAmbiencePlaying) FreeCyan else BorderHairline,
-                                            RoundedCornerShape(50)
-                                        )
-                                        .clickable { onToggleFocusAmbience() }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.GraphicEq,
-                                            contentDescription = "40Hz Mana Audio",
-                                            tint = if (isFocusAmbiencePlaying) FreeCyan else SteelSlate,
-                                            modifier = Modifier.size(13.dp)
-                                        )
-                                        Text(
-                                            text = if (isFocusAmbiencePlaying) "40Hz ON" else "40Hz AUDIO",
-                                            fontFamily = JetBrainsMonoFontFamily,
-                                            color = if (isFocusAmbiencePlaying) FreeCyan else SteelSlate,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 10.sp
-                                        )
-                                    }
-                                }
-                            }
-
-                            // Centerpiece: Countdown Dial + Arcane Focus Core
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier.size(116.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Canvas(modifier = Modifier.fillMaxSize()) {
-                                        val center = Offset(size.width / 2f, size.height / 2f)
-                                        val outerRadius = (size.minDimension / 2f) - 3.dp.toPx()
-                                        val midRadius = outerRadius - 8.dp.toPx()
-
-                                        rotate(degrees = outerRuneRotation, pivot = center) {
-                                            drawCircle(
-                                                color = heroAccent.copy(alpha = 0.55f),
-                                                radius = outerRadius,
-                                                center = center,
-                                                style = Stroke(
-                                                    width = 1.4.dp.toPx(),
-                                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f), 0f)
-                                                )
-                                            )
-                                        }
-
-                                        drawCircle(
-                                            color = ElevatedBunker,
-                                            radius = midRadius,
-                                            center = center,
-                                            style = Stroke(width = 6.dp.toPx())
-                                        )
-
-                                        val cycleFraction = (remainingCycleSeconds / (selectedPresetMins * 60f)).coerceIn(0.08f, 1f)
-                                        drawArc(
-                                            brush = Brush.sweepGradient(
-                                                listOf(heroAccent, RoyalViolet, FreeGreen, heroAccent)
-                                            ),
-                                            startAngle = -90f,
-                                            sweepAngle = 360f * cycleFraction,
-                                            useCenter = false,
-                                            topLeft = Offset(center.x - midRadius, center.y - midRadius),
-                                            size = androidx.compose.ui.geometry.Size(midRadius * 2f, midRadius * 2f),
-                                            style = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round)
-                                        )
-                                    }
-
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text(
-                                            text = cycleTimerText,
-                                            fontFamily = JetBrainsMonoFontFamily,
-                                            color = TerminalWhite,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            fontSize = 20.sp
-                                        )
-                                        Text(
-                                            text = "${selectedPresetMins}M RAID",
-                                            fontFamily = JetBrainsMonoFontFamily,
-                                            color = WarningAmber,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 9.5.sp
-                                        )
-                                    }
-                                }
-
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(
-                                            text = activeArchetype.title.uppercase(Locale.US),
-                                            fontFamily = JetBrainsMonoFontFamily,
-                                            color = WarningAmber,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 10.sp
-                                        )
-                                        Text(
-                                            text = "Arcane Focus Core",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = TerminalWhite,
-                                            fontWeight = FontWeight.ExtraBold
-                                        )
-                                        Text(
-                                            text = "$blockedAppsCount Apps Sealed • $totalBlockedIntercepts Intercepts",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = FreeCyan,
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontSize = 10.5.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-
-                                    // Preset Selector (25m / 57m / 90m)
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        listOf(25 to "25m", 57 to "57m", 90 to "90m").forEach { (mins, label) ->
-                                            val isSelected = selectedPresetMins == mins
-                                            val chipShape = RoundedCornerShape(8.dp)
-                                            Surface(
-                                                color = if (isSelected) heroAccent.copy(alpha = 0.24f) else ObsidianBlack.copy(alpha = 0.78f),
-                                                shape = chipShape,
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .clip(chipShape)
-                                                    .border(
-                                                        1.dp,
-                                                        if (isSelected) heroAccent else BorderHairline,
-                                                        chipShape
-                                                    )
-                                                    .clickable {
-                                                        selectedPresetMins = mins
-                                                        prefs.edit().putInt("focus_preset_mins", mins).apply()
-                                                        onQuickStart57_3Timer()
-                                                    }
-                                            ) {
-                                                Text(
-                                                    text = label,
-                                                    fontFamily = JetBrainsMonoFontFamily,
-                                                    color = if (isSelected) TerminalWhite else SteelSlate,
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = 10.5.sp,
-                                                    textAlign = TextAlign.Center,
-                                                    modifier = Modifier.padding(vertical = 5.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Anime Art-Backed Action Buttons (Zero Emojis)
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                AnimeArtActionButton(
-                                    title = "Barrier Shield",
-                                    subtitle = "Aegis Gate",
-                                    artRes = R.drawable.img_anime_shield_guardian_1794710545722,
-                                    accentColor = FreeCyan,
-                                    emblem = AnimeEmblemType.AEGIS_SHIELD,
-                                    height = 46.dp,
-                                    onClick = onNavigateToBlocker,
+                                Text(
+                                    text = "CH.${selectedPresetMins}M // 40HZ ${if (isFocusAmbiencePlaying) "ON" else "OFF"} // ${cycleTimerText}",
+                                    fontFamily = TechMonoFontFamily,
+                                    color = SteelSlate.copy(alpha = 0.85f),
+                                    fontSize = 7.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
                                 )
+                                Text(
+                                    text = "CTRL",
+                                    fontFamily = TechMonoFontFamily,
+                                    color = TeCreamKeycapMuted,
+                                    fontSize = 8.sp
+                                )
+                            }
+                        }
 
-                                AnimeArtActionButton(
-                                    title = "Engage ${selectedPresetMins}m Raid",
-                                    subtitle = "Focus Slash",
-                                    artRes = R.drawable.img_btn_azure_raid_clean_1795603105025,
-                                    accentColor = FreeGreen,
-                                    emblem = AnimeEmblemType.KATANA_RAID,
-                                    height = 46.dp,
-                                    onClick = onQuickStart57_3Timer,
-                                    modifier = Modifier.weight(1f)
+                        // Right-hand Twin 3D Grooved Metallic Vertical Faders
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            TeVerticalGroovedFader(
+                                value = presetFaderValue,
+                                label = "OUT",
+                                height = 104.dp,
+                                onValueChange = { v ->
+                                    val nextMins = when {
+                                        v < 0.38f -> 25
+                                        v > 0.74f -> 90
+                                        else -> 57
+                                    }
+                                    if (nextMins != selectedPresetMins) {
+                                        selectedPresetMins = nextMins
+                                        prefs.edit().putInt("focus_preset_mins", nextMins).apply()
+                                    }
+                                }
+                            )
+                            TeVerticalGroovedFader(
+                                value = waveIntensityFader,
+                                label = "SCRL",
+                                height = 104.dp,
+                                onValueChange = { v ->
+                                    waveIntensityFader = v
+                                    if ((v > 0.65f && !isFocusAmbiencePlaying) || (v < 0.2f && isFocusAmbiencePlaying)) {
+                                        onToggleFocusAmbience()
+                                    }
+                                }
+                            )
+                        }
+                    }
+
+                    // Bottom Control Row: 2 Horizontal Grooved Faders (left) + 2 3D Shaded Rotary Knobs (right)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            TeHorizontalGroovedFader(
+                                value = digitalThresholdFader,
+                                label = "",
+                                onValueChange = { digitalThresholdFader = it }
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "DIGITAL",
+                                    fontFamily = TechMonoFontFamily,
+                                    color = TeCreamKeycapMuted,
+                                    fontSize = 7.5.sp
+                                )
+                                Text(
+                                    text = "||||||||||||||||||||",
+                                    fontFamily = TechMonoFontFamily,
+                                    color = SteelSlate.copy(alpha = 0.55f),
+                                    fontSize = 7.sp,
+                                    letterSpacing = 1.sp,
+                                    maxLines = 1
+                                )
+                            }
+                            TeHorizontalGroovedFader(
+                                value = audioGainFader,
+                                label = "",
+                                onValueChange = { v ->
+                                    audioGainFader = v
+                                    if ((v > 0.6f && !isFocusAmbiencePlaying) || (v < 0.25f && isFocusAmbiencePlaying)) {
+                                        onToggleFocusAmbience()
+                                    }
+                                }
+                            )
+                        }
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TeRotaryHardwareKnob(
+                                fraction = presetFaderValue,
+                                leftLabel = "DEC",
+                                rightLabel = "${selectedPresetMins}M",
+                                knobSize = 56.dp,
+                                accentRingColor = TeCreamKeycap,
+                                onTapCycle = {
+                                    val next = when (selectedPresetMins) {
+                                        25 -> 57
+                                        57 -> 90
+                                        else -> 25
+                                    }
+                                    selectedPresetMins = next
+                                    prefs.edit().putInt("focus_preset_mins", next).apply()
+                                    onQuickStart57_3Timer()
+                                }
+                            )
+                            TeRotaryHardwareKnob(
+                                fraction = (focusIntegrityScore / 100f).coerceIn(0.15f, 1f),
+                                leftLabel = "DEC",
+                                rightLabel = "SHLD",
+                                knobSize = 56.dp,
+                                accentRingColor = if (isHardLockActive) TeSignalRed else TeCreamKeycap,
+                                onTapCycle = onNavigateToBlocker
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // =========================================================================
+        // MODULE 2: ON/OFF STEP-SEQUENCER PAD MATRIX (HABITS & SHIELD CHANNELS)
+        // =========================================================================
+        item {
+            TeHardwareChassisPanel(
+                showRedLed = true,
+                ledColor = TeSignalRed
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 11.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // Header: ON/OFF ... STATUS [red dot] [pill switch]
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "ON/OFF",
+                                fontFamily = TechMonoFontFamily,
+                                color = TerminalWhite,
+                                fontSize = 11.sp,
+                                letterSpacing = 1.sp
+                            )
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Text(
+                                text = "STATUS",
+                                fontFamily = TechMonoFontFamily,
+                                color = SteelSlate,
+                                fontSize = 8.5.sp,
+                                letterSpacing = 0.8.sp
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(5.5.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isForegroundServiceRunning) TeSignalRed else SteelSlate)
+                            )
+                            TeHardwarePillSwitch(
+                                checked = isForegroundServiceRunning,
+                                onCheckedChange = { onToggleForegroundService() },
+                                width = 38.dp,
+                                height = 16.dp
+                            )
+                        }
+                    }
+
+                    // Main Sequencer Area: Left Hardware Controls + Right 3x10 Tall Cream/Charcoal Pad Matrix
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        // Left control column matching OP-M1 Module 2
+                        Column(
+                            modifier = Modifier.width(56.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            TeHardwarePillSwitch(
+                                checked = is57mLockActive,
+                                onCheckedChange = { onQuickStart57_3Timer() },
+                                width = 48.dp,
+                                height = 17.dp
+                            )
+
+                            // Chunky Warm Cream-White Oval ON/OFF Keycap
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(22.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(TeCreamKeycap)
+                                    .border(1.dp, Color.White.copy(alpha = 0.65f), RoundedCornerShape(50))
+                                    .clickable { onQuickStart57_3Timer() }
+                                    .testTag("btn_te_on_off_keycap"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "ON/OFF",
+                                    fontFamily = TechMonoFontFamily,
+                                    color = TeKeycapInk,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 8.5.sp,
+                                    letterSpacing = 0.6.sp
+                                )
+                            }
+
+                            // Recessed Record Red LED + White LED Pair
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(11.dp)
+                                        .clip(CircleShape)
+                                        .background(TeRecessedTrack)
+                                        .border(1.dp, TeSignalRed.copy(alpha = 0.65f), CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(5.dp)
+                                            .clip(CircleShape)
+                                            .background(TeSignalRed)
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(TeCreamKeycap)
+                                )
+                            }
+
+                            TeHardwarePillSwitch(
+                                checked = isHardLockActive,
+                                onCheckedChange = { onNavigateToBlocker() },
+                                width = 48.dp,
+                                height = 17.dp
+                            )
+                        }
+
+                        // Right 3x10 Step-Sequencer Pad Matrix + Micro-LED Strip
+                        TeStepSequencerPadMatrix(
+                            totalPads = 30,
+                            litCount = sequencerLitMask.size,
+                            columns = 10,
+                            litMask = sequencerLitMask,
+                            padHeight = 20.dp,
+                            onPadTap = { padNumber ->
+                                val idx = padNumber - 1
+                                customSequencerToggles = if (customSequencerToggles.contains(idx)) {
+                                    customSequencerToggles - idx
+                                } else {
+                                    customSequencerToggles + idx
+                                }
+                                if (primaryHabit != null && primaryHabit.lastCompletedEpochDay != todayEpoch) {
+                                    onCheckInHabitToday(primaryHabit)
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+
+        // =========================================================================
+        // MODULE 3: NOW PLAYING // TE-01 TRANSPORT DECK & DOT-MATRIX PROGRESS
+        // =========================================================================
+        item {
+            TeHardwareChassisPanel(
+                showRedLed = true,
+                ledColor = if (isFocusAmbiencePlaying) TeSignalRed else TeCreamKeycapMuted
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "NOW PLAYING",
+                                fontFamily = DotMatrixFontFamily,
+                                color = TerminalWhite,
+                                fontSize = 19.sp,
+                                letterSpacing = 1.4.sp
+                            )
+                        }
+                        Text(
+                            text = if (isFocusAmbiencePlaying) "40HZ-01" else "TE-01",
+                            fontFamily = TechMonoFontFamily,
+                            color = TeCreamKeycapMuted,
+                            fontSize = 11.sp,
+                            letterSpacing = 1.sp
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TeCreamHardwareButton(
+                            icon = Icons.Default.Pause,
+                            contentDescription = "Pause 40Hz Synth",
+                            onClick = onToggleFocusAmbience,
+                            size = 44.dp,
+                            isActive = true,
+                            modifier = Modifier.testTag("btn_te_pause_synth")
+                        )
+                        TeCreamHardwareButton(
+                            icon = Icons.Default.PlayArrow,
+                            contentDescription = "Start Focus Cycle",
+                            onClick = onQuickStart57_3Timer,
+                            size = 44.dp,
+                            isActive = true,
+                            modifier = Modifier.testTag("btn_te_play_cycle")
+                        )
+
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            TeDotProgressBar(
+                                progress = cycleFraction,
+                                segments = 26,
+                                activeColor = TeCreamKeycap
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "PROGRESS TIME",
+                                    fontFamily = TechMonoFontFamily,
+                                    color = SteelSlate,
+                                    fontSize = 8.sp,
+                                    letterSpacing = 0.8.sp
+                                )
+                                Text(
+                                    text = "TE-${selectedPresetMins} • $cycleTimerText",
+                                    fontFamily = TechMonoFontFamily,
+                                    color = TeCreamKeycapMuted,
+                                    fontSize = 8.5.sp
                                 )
                             }
                         }
                     }
                 }
+            }
+        }
 
-                // Rounded 2-Tab Switcher matching Video 1 (00:34)
-                val switcherShape = RoundedCornerShape(14.dp)
-                Surface(
-                    color = BunkerSurface,
-                    shape = switcherShape,
+        // =========================================================================
+        // MODULE 4: SYSTEM STATUS // DOT-MATRIX NUMERIC TELEMETRY + R00/OP0/MSX GRID
+        // =========================================================================
+        item {
+            TeHardwareChassisPanel(
+                showRedLed = true,
+                ledColor = TeSignalRed
+            ) {
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.dp, BorderHairline, switcherShape)
+                        .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        StatsSubTabButton(
-                            title = "Hunter Attributes",
-                            icon = Icons.Default.AutoGraph,
-                            selected = selectedSubTab == 0,
-                            onClick = { selectedSubTab = 0 },
-                            modifier = Modifier.weight(1f)
-                        )
-                        StatsSubTabButton(
-                            title = "Soundscape & Guild",
-                            icon = Icons.Default.Headphones,
-                            selected = selectedSubTab == 1,
-                            onClick = { selectedSubTab = 1 },
-                            modifier = Modifier.weight(1f)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "SYSTEM STATUS",
+                                fontFamily = DotMatrixFontFamily,
+                                color = TerminalWhite,
+                                fontSize = 18.sp,
+                                letterSpacing = 1.2.sp
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = if (isHardLockActive || is57mLockActive) "ON" else "OFF",
+                                fontFamily = TechMonoFontFamily,
+                                color = SteelSlate,
+                                fontSize = 8.5.sp
+                            )
+                            TeHardwarePillSwitch(
+                                checked = isHardLockActive || is57mLockActive,
+                                onCheckedChange = { onNavigateToBlocker() },
+                                width = 36.dp,
+                                height = 16.dp
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // Metric 1: Focus Countdown / Minutes
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = cycleTimerText,
+                                fontFamily = DotMatrixFontFamily,
+                                color = TerminalWhite,
+                                fontSize = 20.sp,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "TIME LEFT",
+                                fontFamily = TechMonoFontFamily,
+                                color = SteelSlate,
+                                fontSize = 7.5.sp
+                            )
+                        }
+
+                        // Metric 2: Integrity Score
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "$focusIntegrityScore",
+                                fontFamily = DotMatrixFontFamily,
+                                color = TerminalWhite,
+                                fontSize = 20.sp,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "MAX SCORE",
+                                fontFamily = TechMonoFontFamily,
+                                color = SteelSlate,
+                                fontSize = 7.5.sp
+                            )
+                        }
+
+                        // Metric 3: Shield Intercepts
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "$totalBlockedIntercepts",
+                                fontFamily = DotMatrixFontFamily,
+                                color = TerminalWhite,
+                                fontSize = 20.sp,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "BLOCKS",
+                                fontFamily = TechMonoFontFamily,
+                                color = SteelSlate,
+                                fontSize = 7.5.sp
+                            )
+                        }
+
+                        // Right Mini Dot-Matrix Activity Grid (R00 / OP0 / MSX)
+                        TeMiniDotMatrixGrid(
+                            values = listOf(
+                                (studyMinsToday / 90f).coerceIn(0.18f, 1f),
+                                (focusIntegrityScore / 100f).coerceIn(0.22f, 1f),
+                                ((avgHabitStreak.toFloat() / 20f).coerceIn(0.2f, 1f))
+                            ),
+                            labels = listOf("R00", "OP0", "MSX")
                         )
                     }
+                }
+            }
+        }
+
+        // Industrial OP-M1 2-Channel Sub-Deck Switcher (below the 4 flagship hardware modules)
+        item {
+            TeHardwareChassisPanel(showRedLed = false) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    StatsSubTabButton(
+                        title = "TELEMETRY & MATRIX",
+                        icon = Icons.Default.AutoGraph,
+                        selected = selectedSubTab == 0,
+                        onClick = { selectedSubTab = 0 },
+                        modifier = Modifier.weight(1f)
+                    )
+                    StatsSubTabButton(
+                        title = "AUDIO & GUARD",
+                        icon = Icons.Default.Headphones,
+                        selected = selectedSubTab == 1,
+                        onClick = { selectedSubTab = 1 },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
         }
@@ -880,7 +1253,7 @@ fun AnalyticsHabitMonitorScreen(
                         if (com.example.audio.VoiceReminderEngine.isHabitTimerLocked(context, habit.id)) {
                             android.widget.Toast.makeText(
                                 context,
-                                "🔒 টাইমার লক চালু আছে ($habitLockLabel)! মেয়াদ শেষ হওয়ার আগে আনলক করা যাবে না।",
+                                "🔒 Timer Lock active ($habitLockLabel)!",
                                 android.widget.Toast.LENGTH_SHORT
                             ).show()
                         } else {
@@ -888,7 +1261,7 @@ fun AnalyticsHabitMonitorScreen(
                             habitLockRefreshTick++
                             android.widget.Toast.makeText(
                                 context,
-                                if (nowLocked) "🔒 \"${habit.title}\" লক করা হয়েছে!" else "🔓 \"${habit.title}\" আনলক করা হয়েছে!",
+                                if (nowLocked) "🔒 \"${habit.title}\" Locked!" else "🔓 \"${habit.title}\" Unlocked!",
                                 android.widget.Toast.LENGTH_SHORT
                             ).show()
                         }
@@ -1061,31 +1434,38 @@ private fun StatsSubTabButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val tabShape = RoundedCornerShape(10.dp)
+    val tabShape = RoundedCornerShape(6.dp)
     Surface(
-        color = if (selected) ElevatedBunker else Color.Transparent,
+        color = if (selected) TeCreamKeycap else TeUnlitPad,
         shape = tabShape,
         modifier = modifier
             .clip(tabShape)
+            .border(
+                width = 0.8.dp,
+                color = if (selected) Color.White.copy(alpha = 0.6f) else TeModuleRim.copy(alpha = 0.45f),
+                shape = tabShape
+            )
             .clickable(onClick = onClick)
     ) {
         Row(
-            modifier = Modifier.padding(vertical = 9.dp, horizontal = 10.dp),
+            modifier = Modifier.padding(vertical = 8.dp, horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (selected) FreeCyan else SteelSlate,
-                modifier = Modifier.size(15.dp)
+                tint = if (selected) TeKeycapInk else SteelSlate,
+                modifier = Modifier.size(14.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = title,
-                style = MaterialTheme.typography.labelMedium,
-                color = if (selected) TerminalWhite else SteelSlate,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                fontFamily = TechMonoFontFamily,
+                color = if (selected) TeKeycapInk else TeCreamKeycapMuted,
+                fontWeight = FontWeight.Bold,
+                fontSize = 10.sp,
+                letterSpacing = 0.6.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

@@ -504,9 +504,9 @@ fun RouterConfigScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianBlack)
+            .background(Color.Transparent)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
             .testTag("router_config_screen"),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -883,7 +883,7 @@ fun RouterConfigScreen(
                                         if (isOsAccessibilityMalfunctioning) {
                                             Toast.makeText(
                                                 context,
-                                                "🔄 Coramin OS একবার OFF করে আবার ON করুন ('Not working' ঠিক হয়ে যাবে)",
+                                                "🔄 Toggle Coramin OS OFF then ON once to restore Accessibility",
                                                 Toast.LENGTH_LONG
                                             ).show()
                                         }
@@ -1823,7 +1823,7 @@ fun RouterConfigScreen(
                                         verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Text(
-                                            text = "🔄 ভিডিও রোটেশন সিস্টেম (Video Rotation Mode)",
+                                            text = "🔄 Video Rotation Mode",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = FreeCyan,
                                             fontWeight = FontWeight.ExtraBold
@@ -1853,21 +1853,15 @@ fun RouterConfigScreen(
                                                         videoRefreshTick++
                                                     }
                                             ) {
-                                                Column(
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
-                                                    horizontalAlignment = Alignment.CenterHorizontally
+                                                Box(
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
+                                                    contentAlignment = Alignment.Center
                                                 ) {
                                                     Text(
                                                         text = "Every Entry (1→2→3)",
                                                         color = if (isEveryEntry) FreeCyan else TerminalWhite,
                                                         fontWeight = FontWeight.ExtraBold,
                                                         fontSize = 10.5.sp,
-                                                        maxLines = 1
-                                                    )
-                                                    Text(
-                                                        text = "১ম বার ১টা, পরের বার আরেকটা",
-                                                        color = SteelSlate,
-                                                        fontSize = 9.sp,
                                                         maxLines = 1
                                                     )
                                                 }
@@ -1894,21 +1888,15 @@ fun RouterConfigScreen(
                                                         videoRefreshTick++
                                                     }
                                             ) {
-                                                Column(
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
-                                                    horizontalAlignment = Alignment.CenterHorizontally
+                                                Box(
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
+                                                    contentAlignment = Alignment.Center
                                                 ) {
                                                     Text(
-                                                        text = "Hourly (ঘণ্টা অনুযায়ী)",
+                                                        text = "Hourly Rotation (1h)",
                                                         color = if (isHourly) FreeGreen else TerminalWhite,
                                                         fontWeight = FontWeight.ExtraBold,
                                                         fontSize = 10.5.sp,
-                                                        maxLines = 1
-                                                    )
-                                                    Text(
-                                                        text = "প্রতি ঘণ্টায় পরের ভিডিও আসবে",
-                                                        color = SteelSlate,
-                                                        fontSize = 9.sp,
                                                         maxLines = 1
                                                     )
                                                 }

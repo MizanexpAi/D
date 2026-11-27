@@ -124,24 +124,124 @@ object Doomscroll357Engine {
     @Synchronized
     fun loadSnapshot(context: Context, nowMs: Long = System.currentTimeMillis()): Doomscroll357Snapshot {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val snap = readFromPrefs(prefs, nowMs)
+        var snap = readFromPrefs(prefs, nowMs)
+        // Auto-force 3/57 Shield ON whenever Wi-Fi is turned OFF or a Lock System period is active
+        if (!snap.config.enabled && shouldAutoForceEnable357(context, prefs, snap, nowMs)) {
+            val forcedCfg = snap.config.copy(enabled = true)
+            snap = snap.copy(
+                config = forcedCfg,
+                phase = resolvePhase(true, snap.cooldownUntilEpochMs, snap.usedAllowanceSeconds, false, nowMs)
+            )
+            persistToPrefs(prefs, snap)
+        }
         _state.value = snap
         return snap
+    }
+
+    private fun shouldAutoForceEnable357(
+        context: Context,
+        prefs: SharedPreferences,
+        snap: Doomscroll357Snapshot,
+        nowMs: Long
+    ): Boolean {
+        return try {
+            val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
+            val wifiOff = wm == null || !wm.isWifiEnabled
+            val hardLockActive = CoraminFocusAccessibilityService.getMaxActiveLockUntilEpochMs(prefs) > nowMs
+            val inCooldown = snap.isInCooldown(nowMs)
+            wifiOff || hardLockActive || inCooldown
+        } catch (_: Throwable) {
+            true
+        }
+    }
+
+    /**
+     * Automatically ensures the 3/57 Shield is ENABLED whenever Wi-Fi is turned OFF or the user is at Home.
+     * Prevents bypassing the 3/57 Shield by turning off Wi-Fi or disabling the toggle at home.
+     */
+    @Synchronized
+    fun ensureEnabledWhenWifiOffOrAtHome(context: Context): Doomscroll357Snapshot {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val nowMs = System.currentTimeMillis()
+        val cur = readFromPrefs(prefs, nowMs)
+        if (cur.config.enabled) {
+            _state.value = cur
+            return cur
+        }
+        val nextCfg = cur.config.copy(enabled = true)
+        val nextSnap = cur.copy(
+            config = nextCfg,
+            phase = resolvePhase(true, cur.cooldownUntilEpochMs, cur.usedAllowanceSeconds, false, nowMs)
+        )
+        persistToPrefs(prefs, nextSnap)
+        _state.value = nextSnap
+        return nextSnap
+    }
+
+    /**
+     * Ties the 3/57 Shield into the Lock System:
+     * - Returns TRUE (Locked — cannot turn off or loosen 3/57 Shield) whenever:
+     *   1. Wi-Fi is turned OFF (user might be at home on Mobile Data / offline), OR
+     *   2. User is NOT Verified Outside Home (connected to or in range of Home Wi-Fi), OR
+     *   3. 3/57 Shield is currently in its 57-minute Cooldown Lock, OR
+     *   4. Multi-Day Hard Lock or Study Schedule Lock is active.
+     * - Returns FALSE (Unlocked) ONLY when the user is VERIFIED OUTSIDE HOME (Wi-Fi ON + away from Home Router)
+     *   and no Multi-Day Hard Lock or active 57m Cooldown is running.
+     */
+    fun is357ShieldLockedBySystem(context: Context, nowMs: Long = System.currentTimeMillis()): Boolean {
+        return try {
+            val appCtx = context.applicationContext
+            val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val snap = readFromPrefs(prefs, nowMs)
+            if (snap.isInCooldown(nowMs)) return true
+            if (CoraminFocusAccessibilityService.getMaxActiveLockUntilEpochMs(prefs) > nowMs) return true
+            if (CoraminFocusAccessibilityService.isWifiRadioTurnedOff(appCtx)) return true
+            if (!CoraminFocusAccessibilityService.isVerifiedOutsideHome(appCtx, prefs)) return true
+            false
+        } catch (_: Throwable) {
+            true
+        }
+    }
+
+    fun get357ShieldLockStatusLabel(context: Context, nowMs: Long = System.currentTimeMillis()): String {
+        return try {
+            val appCtx = context.applicationContext
+            val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val snap = readFromPrefs(prefs, nowMs)
+            when {
+                snap.isInCooldown(nowMs) -> "LOCKED • 57M COOLDOWN"
+                CoraminFocusAccessibilityService.isWifiRadioTurnedOff(appCtx) -> "WIFI OFF • 3/57 LOCKED ON"
+                !CoraminFocusAccessibilityService.isVerifiedOutsideHome(appCtx, prefs) -> "AT HOME • LOCKED ON"
+                CoraminFocusAccessibilityService.getMaxActiveLockUntilEpochMs(prefs) > nowMs -> "HARD LOCK • ACTIVE"
+                else -> "OUTSIDE • UNLOCKED"
+            }
+        } catch (_: Throwable) {
+            "LOCKED ON"
+        }
     }
 
     @Synchronized
     fun updateConfig(context: Context, transform: (Doomscroll357Config) -> Doomscroll357Config): Doomscroll357Snapshot {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val cur = readFromPrefs(prefs, System.currentTimeMillis())
-        val nextCfg = transform(cur.config).let {
+        val nowMs = System.currentTimeMillis()
+        val cur = readFromPrefs(prefs, nowMs)
+        val lockedBySystem = is357ShieldLockedBySystem(context, nowMs)
+        val rawNext = transform(cur.config)
+        val nextCfg = rawNext.let {
+            val safeEnabled = if (lockedBySystem) true else it.enabled
+            val safeAllow = if (lockedBySystem) minOf(it.allowanceMinutes, cur.config.allowanceMinutes) else it.allowanceMinutes
+            val safeCool = if (lockedBySystem) maxOf(it.cooldownMinutes, cur.config.cooldownMinutes) else it.cooldownMinutes
+            val safePkgs = if (lockedBySystem) (cur.config.monitoredPackages + it.monitoredPackages) else it.monitoredPackages
             it.copy(
-                allowanceMinutes = it.allowanceMinutes.coerceIn(1, 30),
-                cooldownMinutes = it.cooldownMinutes.coerceIn(5, 180)
+                enabled = safeEnabled,
+                allowanceMinutes = safeAllow.coerceIn(1, 30),
+                cooldownMinutes = safeCool.coerceIn(5, 180),
+                monitoredPackages = safePkgs
             )
         }
         val nextSnap = cur.copy(
             config = nextCfg,
-            phase = resolvePhase(nextCfg.enabled, cur.cooldownUntilEpochMs, cur.usedAllowanceSeconds, false, System.currentTimeMillis())
+            phase = resolvePhase(nextCfg.enabled, cur.cooldownUntilEpochMs, cur.usedAllowanceSeconds, false, nowMs)
         )
         persistToPrefs(prefs, nextSnap)
         _state.value = nextSnap
@@ -150,6 +250,10 @@ object Doomscroll357Engine {
 
     @Synchronized
     fun toggleMonitoredPackage(context: Context, packageName: String, monitored: Boolean): Doomscroll357Snapshot {
+        val lockedBySystem = is357ShieldLockedBySystem(context)
+        if (!monitored && lockedBySystem) {
+            return loadSnapshot(context)
+        }
         return updateConfig(context) { cfg ->
             val mutable = cfg.monitoredPackages.toMutableSet()
             if (monitored) mutable.add(packageName) else mutable.remove(packageName)

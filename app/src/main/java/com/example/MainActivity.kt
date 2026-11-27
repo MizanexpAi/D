@@ -13,6 +13,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -237,22 +238,22 @@ fun CoraminHardcoreOsApp(
     val selectedBook = books.firstOrNull { it.id == uiState.selectedBookId } ?: books.firstOrNull()
 
     MyApplicationTheme(isFreeWindowActive = uiState.is3mFreeWindowActive) {
+        com.example.ui.components.SwissBlueprintGridBackground {
         Scaffold(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(ObsidianBlack),
+            modifier = Modifier.fillMaxSize(),
+            containerColor = androidx.compose.ui.graphics.Color.Transparent,
             contentWindowInsets = WindowInsets.safeDrawing,
             topBar = {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(ObsidianBlack)
+                        .background(ObsidianBlack.copy(alpha = 0.92f))
                         .windowInsetsPadding(
                             WindowInsets.safeDrawing.only(
                                 WindowInsetsSides.Top + WindowInsetsSides.Horizontal
                             )
                         )
-                        .padding(top = 6.dp)
+                        .padding(top = 4.dp)
                 ) {
                     TopPressureCommandBar(
                         uiState = uiState,
@@ -306,56 +307,99 @@ fun CoraminHardcoreOsApp(
                 }
             },
             bottomBar = {
-                NavigationBar(
-                    containerColor = BunkerSurface,
-                    tonalElevation = 10.dp,
+                // Teenage Engineering OP-M1 Architectural Cell-Grid Hardware Dock
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(0.8.dp, BorderHairline)
+                        .background(com.example.ui.theme.TeChassisBlack.copy(alpha = 0.96f))
+                        .windowInsetsPadding(
+                            WindowInsets.safeDrawing.only(
+                                WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
+                            )
+                        )
                         .testTag("bottom_navigation_bar")
                 ) {
-                    val tabs = listOf(
-                        Triple(MainTab.ANALYTICS, Icons.Default.Analytics, "nav_tab_analytics"),
-                        Triple(MainTab.ROUTER_CONFIG, androidx.compose.material.icons.Icons.Default.Shield, "nav_tab_router"),
-                        Triple(MainTab.HABIT_BUILDER, Icons.Default.LocalFireDepartment, "nav_tab_habits"),
-                        Triple(MainTab.PDF_READER, Icons.Default.MenuBook, "nav_tab_pdf"),
-                        Triple(MainTab.ACCOUNTABILITY_LOG, Icons.Default.FactCheck, "nav_tab_proof")
+                    // Crisp 1.2dp top architectural rule
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(com.example.ui.theme.TeWireframeGrid)
+                            .padding(vertical = 0.6.dp)
                     )
-
-                    tabs.forEach { (tab, icon, tag) ->
-                        val isSelected = uiState.selectedTab == tab
-                        val isRestrictedBy57mLock = uiState.is57mHardLockActive &&
-                            uiState.config.strictNavHardBlock &&
-                            tab.lockedDuring57m
-
-                        NavigationBarItem(
-                            selected = isSelected,
-                            onClick = {
-                                SoundEngine.playAnimeTabSwitch()
-                                viewModel.selectTab(tab)
-                            },
-                            icon = {
-                                Icon(
-                                    imageVector = icon,
-                                    contentDescription = tab.title
-                                )
-                            },
-                            label = {
-                                Text(
-                                    text = tab.title,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (isSelected) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium
-                                )
-                            },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = FreeCyan,
-                                selectedTextColor = FreeCyan,
-                                indicatorColor = FreeCyan.copy(alpha = 0.18f),
-                                unselectedIconColor = if (isRestrictedBy57mLock) LockdownRed.copy(alpha = 0.55f) else SteelSlate,
-                                unselectedTextColor = if (isRestrictedBy57mLock) LockdownRed.copy(alpha = 0.55f) else SteelSlate
-                            ),
-                            modifier = Modifier.testTag(tag)
+                    androidx.compose.foundation.layout.Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp)
+                    ) {
+                        val tabs = listOf(
+                            Triple(MainTab.ANALYTICS, Icons.Default.Analytics, "HOME" to "nav_tab_analytics"),
+                            Triple(MainTab.ROUTER_CONFIG, Icons.Default.Shield, "SHIELD" to "nav_tab_router"),
+                            Triple(MainTab.HABIT_BUILDER, Icons.Default.LocalFireDepartment, "MATRIX" to "nav_tab_habits"),
+                            Triple(MainTab.PDF_READER, Icons.Default.MenuBook, "READ" to "nav_tab_pdf"),
+                            Triple(MainTab.ACCOUNTABILITY_LOG, Icons.Default.FactCheck, "LOG" to "nav_tab_proof")
                         )
+
+                        tabs.forEachIndexed { idx, (tab, icon, labelTag) ->
+                            val (shortLabel, tag) = labelTag
+                            val isSelected = uiState.selectedTab == tab
+                            val isRestrictedBy57mLock = uiState.is57mHardLockActive &&
+                                uiState.config.strictNavHardBlock &&
+                                tab.lockedDuring57m
+
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .background(
+                                        if (isSelected) com.example.ui.theme.TeModuleTop.copy(alpha = 0.85f)
+                                        else androidx.compose.ui.graphics.Color.Transparent
+                                    )
+                                    .border(0.5.dp, com.example.ui.theme.TeWireframeGrid.copy(alpha = 0.65f))
+                                    .clickable {
+                                        SoundEngine.playAnimeTabSwitch()
+                                        viewModel.selectTab(tab)
+                                    }
+                                    .testTag(tag),
+                                contentAlignment = androidx.compose.ui.Alignment.Center
+                            ) {
+                                // Active cream-white top bar indicator matching OP-M1 HOME cell
+                                if (isSelected) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(androidx.compose.ui.Alignment.TopCenter)
+                                            .fillMaxWidth()
+                                            .background(com.example.ui.theme.TeCreamKeycap)
+                                            .padding(vertical = 1.dp)
+                                    )
+                                }
+                                Column(
+                                    modifier = Modifier.padding(vertical = 9.dp, horizontal = 2.dp),
+                                    horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = icon,
+                                        contentDescription = tab.title,
+                                        tint = when {
+                                            isSelected -> com.example.ui.theme.TeCreamKeycap
+                                            isRestrictedBy57mLock -> LockdownRed.copy(alpha = 0.65f)
+                                            else -> SteelSlate
+                                        },
+                                        modifier = Modifier.padding(top = 1.dp)
+                                    )
+                                    Text(
+                                        text = shortLabel,
+                                        fontFamily = com.example.ui.theme.TechMonoFontFamily,
+                                        fontSize = androidx.compose.ui.unit.TextUnit(9.5f, androidx.compose.ui.unit.TextUnitType.Sp),
+                                        color = when {
+                                            isSelected -> com.example.ui.theme.TeCreamKeycap
+                                            isRestrictedBy57mLock -> LockdownRed.copy(alpha = 0.65f)
+                                            else -> SteelSlate
+                                        },
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -614,6 +658,7 @@ fun CoraminHardcoreOsApp(
                     }
                 }
             )
+        }
         }
     }
 }

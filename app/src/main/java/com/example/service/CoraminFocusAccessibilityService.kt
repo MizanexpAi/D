@@ -1085,14 +1085,14 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             Doomscroll357Action.WARN_ONE_MINUTE_LEFT -> {
                 showToastOnMain(
                     applicationContext,
-                    "⏳ 3/57 Guard: ১ মিনিট বাকি! এরপর ${result.snapshot.config.cooldownMinutes}m লক হবে।"
+                    "⏳ 3/57 Guard: 1m remaining before ${result.snapshot.config.cooldownMinutes}m lock!"
                 )
             }
             Doomscroll357Action.WARN_FIFTEEN_SECONDS_LEFT -> {
                 SoundEngine.playQuizUrgentTick()
                 showToastOnMain(
                     applicationContext,
-                    "⚠️ মাত্র ১৫ সেকেন্ড বাকি! এরপর ${result.snapshot.config.cooldownMinutes} মিনিট ব্লক হবে।"
+                    "⚠️ 15s left before ${result.snapshot.config.cooldownMinutes}m cooldown lock!"
                 )
             }
             Doomscroll357Action.SLAM_COOLDOWN_NOW,
@@ -1407,6 +1407,9 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             if (prefs.getBoolean(KEY_STRICT_MODE, true) && isFocusLockOrScheduleActive(prefs, context)) {
                 return true
             }
+            if (context != null && Doomscroll357Engine.loadSnapshot(context).isInCooldown()) {
+                return true
+            }
             return false
         }
 
@@ -1706,25 +1709,29 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                         homeDetectedInAir -> {
                             // Home Wi-Fi router is right here in range! User is AT HOME on Mobile Data -> KEEP GUARD ACTIVE!
                             prefs.edit().putBoolean(KEY_LAST_VERIFIED_AT_HOME_STATE, true).apply()
+                            Doomscroll357Engine.ensureEnabledWhenWifiOffOrAtHome(context)
                             true
                         }
-                        wm != null && !wm.isWifiEnabled && preventWifiOffBypass -> {
-                            // User turned OFF Wi-Fi radio to use Mobile Data. Refuse bypass if last state was Home!
-                            prefs.getBoolean(KEY_LAST_VERIFIED_AT_HOME_STATE, true)
+                        wm == null || !wm.isWifiEnabled -> {
+                            // User turned OFF Wi-Fi radio: Simple Rule -> 3/57 Shield MUST stay ENABLED & ACTIVE!
+                            // Only unblocks when Verified Outside with Wi-Fi ON.
+                            prefs.edit().putBoolean(KEY_LAST_VERIFIED_AT_HOME_STATE, true).apply()
+                            Doomscroll357Engine.ensureEnabledWhenWifiOffOrAtHome(context)
+                            true
                         }
                         recentScans.isNotEmpty() -> {
                             // Wi-Fi is ON and scanning nearby networks, and Home Wi-Fi is NOT in range -> Verified OUTSIDE!
                             prefs.edit().putBoolean(KEY_LAST_VERIFIED_AT_HOME_STATE, false).apply()
                             false
                         }
-                        wm != null && wm.isWifiEnabled && isPlaceholderSsid && savedHomeBssid.isBlank() && savedNearbyBssids.isEmpty() -> {
+                        isPlaceholderSsid && savedHomeBssid.isBlank() && savedNearbyBssids.isEmpty() -> {
                             // Wi-Fi is ON, disconnected, and no custom SSID/BSSID fingerprint was bound yet -> Outside
                             prefs.edit().putBoolean(KEY_LAST_VERIFIED_AT_HOME_STATE, false).apply()
                             false
                         }
                         else -> {
                             // If Wi-Fi is ON waiting for scan or location permission is off:
-                            if (wm?.isWifiEnabled == true && !preventWifiOffBypass) {
+                            if (!preventWifiOffBypass) {
                                 false
                             } else {
                                 prefs.getBoolean(KEY_LAST_VERIFIED_AT_HOME_STATE, true)
@@ -1735,17 +1742,56 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             } catch (_: Throwable) {
                 true
             }
+            if (result) {
+                Doomscroll357Engine.ensureEnabledWhenWifiOffOrAtHome(context)
+            }
             lastWifiAtHomeCached = result
             lastWifiCheckTimestampMs = nowMs
             return result
         }
 
         /**
+         * Returns TRUE only when the user is VERIFIED OUTSIDE the Home:
+         * - Wi-Fi radio MUST be turned ON (`wm.isWifiEnabled == true`), AND
+         * - Device is NOT connected to the Home Router and Home Router is NOT detected in Wi-Fi scan range.
+         * - If Wi-Fi is turned OFF, this ALWAYS returns FALSE (Not Verified Outside -> 3/57 Shield stays ON & Locked!).
+         */
+        @Suppress("DEPRECATION")
+        fun isVerifiedOutsideHome(
+            context: Context,
+            prefs: android.content.SharedPreferences = context.applicationContext.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
+        ): Boolean {
+            return try {
+                val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
+                if (wm == null || !wm.isWifiEnabled) {
+                    Doomscroll357Engine.ensureEnabledWhenWifiOffOrAtHome(context)
+                    false
+                } else {
+                    !isCurrentlyAtHomeOnWifi(context, prefs)
+                }
+            } catch (_: Throwable) {
+                false
+            }
+        }
+
+        /**
+         * Returns TRUE if the device Wi-Fi radio is currently turned OFF.
+         */
+        @Suppress("DEPRECATION")
+        fun isWifiRadioTurnedOff(context: Context): Boolean {
+            return try {
+                val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
+                wm == null || !wm.isWifiEnabled
+            } catch (_: Throwable) {
+                true
+            }
+        }
+
+        /**
          * Background Home/Online check for Free-Time 3/57 Anti-Doomscroll Guard:
-         * - When [wifiOnly] (Home Guard Mode) is true: verifies if the user is AT HOME via [isCurrentlyAtHomeOnWifi].
-         *   Even if the user turns OFF Wi-Fi and turns ON Mobile Data at home, [isCurrentlyAtHomeOnWifi] keeps
-         *   the guard ACTIVE at home and only disables it when verified OUTSIDE!
-         * - When [wifiOnly] is false: triggers 24/7 everywhere (both at home and outside on Mobile Data).
+         * - Simple Rule: Whenever Wi-Fi is OFF OR user is at Home, 3/57 Shield is ALWAYS active (`true`).
+         * - Only unblocks (`false`) when [wifiOnly] (Home Guard) is true AND the user is VERIFIED OUTSIDE HOME (Wi-Fi ON + away from Home Router).
+         * - When [wifiOnly] is false (24/7 Mode): triggers 24/7 everywhere (`true`).
          */
         fun isOnlineForDoomscroll357(
             context: Context,
@@ -1753,16 +1799,13 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             wifiOnly: Boolean
         ): Boolean {
             return try {
-                if (wifiOnly) {
-                    isCurrentlyAtHomeOnWifi(context, prefs)
+                if (isWifiRadioTurnedOff(context)) {
+                    Doomscroll357Engine.ensureEnabledWhenWifiOffOrAtHome(context)
+                    true
+                } else if (wifiOnly) {
+                    !isVerifiedOutsideHome(context, prefs)
                 } else {
-                    val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
-                    val activeNet = cm?.activeNetwork
-                    val caps = if (activeNet != null) cm.getNetworkCapabilities(activeNet) else null
-                    caps == null ||
-                        caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
-                        caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) ||
-                        caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR)
+                    true
                 }
             } catch (_: Throwable) {
                 true

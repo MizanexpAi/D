@@ -4,6 +4,8 @@ import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
+import org.json.JSONObject
 import java.util.Locale
 
 enum class QuizTickEvent {
@@ -12,6 +14,21 @@ enum class QuizTickEvent {
     QUESTION_ADVANCED,
     TIME_UP_AWAITING_CHOICE,
     QUIZ_ALL_COMPLETED
+}
+
+data class QuizQuestionTimeLog(
+    val questionNumber: Int,
+    val allocatedSeconds: Int,
+    val spentMillis: Long,
+    val extraMillis: Long,
+    val completed: Boolean,
+    val timestampMs: Long = System.currentTimeMillis()
+) {
+    val spentWholeSeconds: Int
+        get() = ((spentMillis + 500L) / 1000L).toInt().coerceAtLeast(1)
+
+    val extraWholeSeconds: Int
+        get() = ((extraMillis + 500L) / 1000L).toInt().coerceAtLeast(0)
 }
 
 data class QuizPacerConfig(
@@ -40,6 +57,9 @@ data class QuizPacerState(
     val completedQuestions: Int = 0,
     val missedQuestions: Int = 0,
     val awaitingTimeUpChoice: Boolean = false,
+    val currentOvertimeMillis: Long = 0L,
+    val totalExtraMillis: Long = 0L,
+    val questionLogs: List<QuizQuestionTimeLog> = emptyList(),
     val remainingMillis: Long = 20_000L,
     val posX: Int = -1,
     val posY: Int = -1
@@ -57,6 +77,12 @@ data class QuizPacerState(
     val remainingWholeSeconds: Int
         get() = if (remainingMillis <= 0L) 0 else ((remainingMillis + 999L) / 1000L).toInt()
 
+    val currentOvertimeWholeSeconds: Int
+        get() = if (currentOvertimeMillis <= 0L) 0 else ((currentOvertimeMillis + 999L) / 1000L).toInt()
+
+    val totalExtraWholeSeconds: Int
+        get() = (((totalExtraMillis + currentOvertimeMillis) + 500L) / 1000L).toInt().coerceAtLeast(0)
+
     val remainingFraction: Float
         get() {
             val totalMs = (config.secondsPerQuestion * 1000L).coerceAtLeast(1000L)
@@ -72,7 +98,14 @@ data class QuizPacerState(
 
     fun compactRingLabel(): String {
         if (isFinished) return "DONE"
-        if (awaitingTimeUpChoice) return "0s?"
+        if (awaitingTimeUpChoice) {
+            val ot = currentOvertimeWholeSeconds
+            return if (ot >= 60) {
+                String.format(Locale.US, "+%d:%02d", ot / 60, ot % 60)
+            } else {
+                "+${ot}s"
+            }
+        }
         val sec = remainingWholeSeconds
         return if (sec >= 60) {
             String.format(Locale.US, "%d:%02d", sec / 60, sec % 60)
@@ -96,13 +129,11 @@ data class QuizPacerState(
 
 /**
  * Custom Floating Quiz Pacer Engine:
- * - User sets Total Questions (e.g. 30 or 40) and Custom Seconds per Question (e.g. 20s / 30s).
+ * - User sets Total Questions and Custom Seconds per Question.
  * - Counts down smoothly per question with a YouTube Stopwatch rotating needle.
- * - Supports explicit two-option outcome tracking for every MCQ:
- *     1. "✓ Done" (Completed) -> increments [QuizPacerState.completedQuestions]
- *     2. "✗ Not" (Not Completed / Missed) -> increments [QuizPacerState.missedQuestions]
- * - When [QuizPacerConfig.askCompletedOnTimeUp] is true and the timer reaches 0s, pauses at 0s and
- *   auto-expands the floating overlay so the user can choose "✓ Done" or "✗ Not".
+ * - When [QuizPacerConfig.askCompletedOnTimeUp] is true and a question reaches 0s:
+ *   switches into live Overtime / Extra Time counting (`+1s`, `+2s`, ...) until the user taps
+ *   "✓ Done" or "✗ Not", and records a per-question time & extra-time log!
  */
 object QuizPacerStore {
     private const val PREFS_NAME = "coramin_os_prefs"
@@ -114,6 +145,8 @@ object QuizPacerStore {
     private const val KEY_QUIZ_ASK_ON_TIME_UP = "quiz_pacer_ask_on_time_up"
     private const val KEY_QUIZ_POS_X = "quiz_pacer_pos_x"
     private const val KEY_QUIZ_POS_Y = "quiz_pacer_pos_y"
+    private const val KEY_QUIZ_LOGS_JSON = "quiz_pacer_logs_json"
+    private const val KEY_QUIZ_TOTAL_EXTRA_MS = "quiz_pacer_total_extra_ms"
 
     private val _state = MutableStateFlow(QuizPacerState())
     val state: StateFlow<QuizPacerState> = _state.asStateFlow()
@@ -135,9 +168,13 @@ object QuizPacerStore {
         ).sanitized()
         val posX = prefs.getInt(KEY_QUIZ_POS_X, -1)
         val posY = prefs.getInt(KEY_QUIZ_POS_Y, -1)
+        val savedLogs = loadPersistedLogs(prefs)
+        val savedExtraMs = prefs.getLong(KEY_QUIZ_TOTAL_EXTRA_MS, 0L).coerceAtLeast(0L)
         _state.value = _state.value.copy(
             config = config,
             remainingMillis = config.secondsPerQuestion * 1000L,
+            questionLogs = savedLogs,
+            totalExtraMillis = savedExtraMs,
             posX = posX,
             posY = posY
         )
@@ -165,6 +202,7 @@ object QuizPacerStore {
                 completedQuestions = 0,
                 missedQuestions = 0,
                 awaitingTimeUpChoice = false,
+                currentOvertimeMillis = 0L,
                 remainingMillis = clean.secondsPerQuestion * 1000L,
                 isFinished = false
             )
@@ -178,6 +216,7 @@ object QuizPacerStore {
                 completedQuestions = clampedCompleted,
                 missedQuestions = clampedMissed,
                 awaitingTimeUpChoice = if (nowFinished) false else cur.awaitingTimeUpChoice,
+                currentOvertimeMillis = if (nowFinished) 0L else cur.currentOvertimeMillis,
                 remainingMillis = if (nowFinished) 0L else cur.remainingMillis.coerceIn(0L, maxMs),
                 isFinished = nowFinished,
                 isRunning = if (nowFinished) false else cur.isRunning
@@ -190,6 +229,11 @@ object QuizPacerStore {
     fun startNewQuiz(context: Context, rawConfig: QuizPacerConfig): QuizPacerState {
         ensureLoaded(context)
         val clean = saveConfig(context, rawConfig)
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit()
+            .remove(KEY_QUIZ_LOGS_JSON)
+            .putLong(KEY_QUIZ_TOTAL_EXTRA_MS, 0L)
+            .apply()
         val next = _state.value.copy(
             config = clean,
             isFloatingVisible = true,
@@ -199,7 +243,26 @@ object QuizPacerStore {
             completedQuestions = 0,
             missedQuestions = 0,
             awaitingTimeUpChoice = false,
+            currentOvertimeMillis = 0L,
+            totalExtraMillis = 0L,
+            questionLogs = emptyList(),
             remainingMillis = clean.secondsPerQuestion * 1000L
+        )
+        _state.value = next
+        return next
+    }
+
+    @Synchronized
+    fun clearLogs(context: Context): QuizPacerState {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit()
+            .remove(KEY_QUIZ_LOGS_JSON)
+            .putLong(KEY_QUIZ_TOTAL_EXTRA_MS, 0L)
+            .apply()
+        val next = _state.value.copy(
+            questionLogs = emptyList(),
+            totalExtraMillis = 0L,
+            currentOvertimeMillis = 0L
         )
         _state.value = next
         return next
@@ -209,11 +272,6 @@ object QuizPacerStore {
     fun togglePause(): QuizPacerState {
         val cur = _state.value
         if (cur.isFinished) return restartCurrent()
-        if (cur.awaitingTimeUpChoice) {
-            // If paused at 0s awaiting Completed/Not choice, pressing Play defaults to marking Not Completed & advancing
-            val (nextState, _) = markQuestionNotCompleted()
-            return nextState
-        }
         val next = cur.copy(isRunning = !cur.isRunning)
         _state.value = next
         return next
@@ -230,6 +288,9 @@ object QuizPacerStore {
             completedQuestions = 0,
             missedQuestions = 0,
             awaitingTimeUpChoice = false,
+            currentOvertimeMillis = 0L,
+            totalExtraMillis = 0L,
+            questionLogs = emptyList(),
             remainingMillis = cur.config.secondsPerQuestion * 1000L
         )
         _state.value = next
@@ -237,18 +298,24 @@ object QuizPacerStore {
     }
 
     @Synchronized
-    fun markQuestionCompleted(): Pair<QuizPacerState, QuizTickEvent> {
+    fun markQuestionCompleted(context: Context? = null): Pair<QuizPacerState, QuizTickEvent> {
         val cur = _state.value
         val result = computeMarkQuestionOutcome(cur, completed = true)
         _state.value = result.first
+        if (context != null) {
+            persistLogs(context, result.first)
+        }
         return result
     }
 
     @Synchronized
-    fun markQuestionNotCompleted(): Pair<QuizPacerState, QuizTickEvent> {
+    fun markQuestionNotCompleted(context: Context? = null): Pair<QuizPacerState, QuizTickEvent> {
         val cur = _state.value
         val result = computeMarkQuestionOutcome(cur, completed = false)
         _state.value = result.first
+        if (context != null) {
+            persistLogs(context, result.first)
+        }
         return result
     }
 
@@ -289,55 +356,79 @@ object QuizPacerStore {
             isFloatingVisible = false,
             isRunning = false,
             isExpanded = false,
-            awaitingTimeUpChoice = false
+            awaitingTimeUpChoice = false,
+            currentOvertimeMillis = 0L
         )
         _state.value = next
         return next
     }
 
     /**
-     * Pure deterministic tick transition for unit tests & live 100ms service loop.
+     * Pure deterministic tick transition for unit tests & live 200ms service loop.
      */
     fun computeAdvanceTick(
         current: QuizPacerState,
         deltaMillis: Long
     ): Pair<QuizPacerState, QuizTickEvent> {
-        if (!current.isFloatingVisible || !current.isRunning || current.isFinished || current.awaitingTimeUpChoice || deltaMillis <= 0L) {
+        if (!current.isFloatingVisible || !current.isRunning || current.isFinished || deltaMillis <= 0L) {
             return current to QuizTickEvent.NONE
         }
 
         val fullMs = (current.config.secondsPerQuestion * 1000L).coerceAtLeast(1000L)
         val safeDelta = deltaMillis.coerceIn(0L, fullMs)
+
+        // When time is up on the current question and awaiting ✓ Done / ✗ Not choice, count Extra Time (Overtime) upward!
+        if (current.awaitingTimeUpChoice) {
+            return current.copy(
+                remainingMillis = 0L,
+                currentOvertimeMillis = (current.currentOvertimeMillis + safeDelta).coerceAtMost(3_600_000L)
+            ) to QuizTickEvent.NONE
+        }
+
         val prevWholeSec = current.remainingWholeSeconds
         val newRemaining = current.remainingMillis - safeDelta
 
         if (newRemaining <= 0L) {
             if (current.config.askCompletedOnTimeUp) {
+                val carryOvertime = (-newRemaining).coerceAtLeast(0L)
                 return current.copy(
                     remainingMillis = 0L,
-                    isRunning = false,
+                    isRunning = true,
                     awaitingTimeUpChoice = true,
+                    currentOvertimeMillis = carryOvertime,
                     isExpanded = true
                 ) to QuizTickEvent.TIME_UP_AWAITING_CHOICE
             }
 
+            val qNum = current.currentQuestionNumber
+            val logEntry = QuizQuestionTimeLog(
+                questionNumber = qNum,
+                allocatedSeconds = current.config.secondsPerQuestion,
+                spentMillis = fullMs,
+                extraMillis = 0L,
+                completed = true
+            )
+            val updatedLogs = (current.questionLogs + logEntry).takeLast(500)
             val nextCompleted = (current.completedQuestions + 1).coerceAtMost(current.config.totalQuestions - current.missedQuestions)
             val totalAnswered = nextCompleted + current.missedQuestions
             return if (totalAnswered >= current.config.totalQuestions) {
                 current.copy(
                     completedQuestions = nextCompleted,
                     awaitingTimeUpChoice = false,
+                    currentOvertimeMillis = 0L,
+                    questionLogs = updatedLogs,
                     remainingMillis = 0L,
                     isRunning = false,
                     isFinished = true,
                     isExpanded = true
                 ) to QuizTickEvent.QUIZ_ALL_COMPLETED
             } else {
-                // Immediately add +1 to completed counter AND restart countdown fresh from full seconds!
                 val carryMs = (-newRemaining).coerceIn(0L, fullMs - 100L)
                 current.copy(
                     completedQuestions = nextCompleted,
                     awaitingTimeUpChoice = false,
+                    currentOvertimeMillis = 0L,
+                    questionLogs = updatedLogs,
                     remainingMillis = (fullMs - carryMs).coerceAtLeast(100L)
                 ) to QuizTickEvent.QUESTION_ADVANCED
             }
@@ -355,12 +446,27 @@ object QuizPacerStore {
 
     /**
      * Pure deterministic outcome transition for "✓ Done" (completed = true) vs "✗ Not" (completed = false).
+     * Logs the exact time spent and any extra overtime taken for the question!
      */
     fun computeMarkQuestionOutcome(
         current: QuizPacerState,
         completed: Boolean
     ): Pair<QuizPacerState, QuizTickEvent> {
         if (current.isFinished) return current to QuizTickEvent.NONE
+        val fullMs = (current.config.secondsPerQuestion * 1000L).coerceAtLeast(1000L)
+        val baseSpentMs = (fullMs - current.remainingMillis).coerceIn(0L, fullMs)
+        val extraMs = current.currentOvertimeMillis.coerceAtLeast(0L)
+        val totalSpentMs = (baseSpentMs + extraMs).coerceAtLeast(500L)
+        val logEntry = QuizQuestionTimeLog(
+            questionNumber = current.currentQuestionNumber,
+            allocatedSeconds = current.config.secondsPerQuestion,
+            spentMillis = totalSpentMs,
+            extraMillis = extraMs,
+            completed = completed
+        )
+        val updatedLogs = (current.questionLogs + logEntry).takeLast(500)
+        val updatedTotalExtraMs = current.totalExtraMillis + extraMs
+
         val nextCompleted = if (completed) current.completedQuestions + 1 else current.completedQuestions
         val nextMissed = if (!completed) current.missedQuestions + 1 else current.missedQuestions
         val totalAnswered = nextCompleted + nextMissed
@@ -369,6 +475,9 @@ object QuizPacerStore {
                 completedQuestions = nextCompleted.coerceAtMost(current.config.totalQuestions),
                 missedQuestions = nextMissed.coerceAtMost(current.config.totalQuestions - nextCompleted.coerceAtMost(current.config.totalQuestions)),
                 awaitingTimeUpChoice = false,
+                currentOvertimeMillis = 0L,
+                totalExtraMillis = updatedTotalExtraMs,
+                questionLogs = updatedLogs,
                 remainingMillis = 0L,
                 isRunning = false,
                 isFinished = true,
@@ -379,6 +488,9 @@ object QuizPacerStore {
                 completedQuestions = nextCompleted,
                 missedQuestions = nextMissed,
                 awaitingTimeUpChoice = false,
+                currentOvertimeMillis = 0L,
+                totalExtraMillis = updatedTotalExtraMs,
+                questionLogs = updatedLogs,
                 isRunning = true,
                 remainingMillis = current.config.secondsPerQuestion * 1000L
             ) to QuizTickEvent.QUESTION_ADVANCED
@@ -390,6 +502,50 @@ object QuizPacerStore {
      */
     fun computeSkipToNext(current: QuizPacerState): Pair<QuizPacerState, QuizTickEvent> {
         return computeMarkQuestionOutcome(current, completed = true)
+    }
+
+    private fun persistLogs(context: Context, state: QuizPacerState) {
+        runCatching {
+            val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val arr = JSONArray()
+            state.questionLogs.takeLast(120).forEach { log ->
+                val obj = JSONObject().apply {
+                    put("q", log.questionNumber)
+                    put("alloc", log.allocatedSeconds)
+                    put("spent", log.spentMillis)
+                    put("extra", log.extraMillis)
+                    put("done", log.completed)
+                    put("ts", log.timestampMs)
+                }
+                arr.put(obj)
+            }
+            prefs.edit()
+                .putString(KEY_QUIZ_LOGS_JSON, arr.toString())
+                .putLong(KEY_QUIZ_TOTAL_EXTRA_MS, state.totalExtraMillis)
+                .apply()
+        }
+    }
+
+    private fun loadPersistedLogs(prefs: android.content.SharedPreferences): List<QuizQuestionTimeLog> {
+        val raw = prefs.getString(KEY_QUIZ_LOGS_JSON, null) ?: return emptyList()
+        val list = mutableListOf<QuizQuestionTimeLog>()
+        runCatching {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                list.add(
+                    QuizQuestionTimeLog(
+                        questionNumber = obj.optInt("q", i + 1),
+                        allocatedSeconds = obj.optInt("alloc", 20),
+                        spentMillis = obj.optLong("spent", 20_000L),
+                        extraMillis = obj.optLong("extra", 0L),
+                        completed = obj.optBoolean("done", true),
+                        timestampMs = obj.optLong("ts", 0L)
+                    )
+                )
+            }
+        }
+        return list
     }
 
     fun formatDurationMmSs(totalSeconds: Int): String {

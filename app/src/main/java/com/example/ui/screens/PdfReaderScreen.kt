@@ -155,7 +155,7 @@ fun PdfReaderScreen(
         label = "PdfHubVsViewerTransition",
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianBlack)
+            .background(Color.Transparent)
             .testTag("pdf_reader_screen")
     ) { viewerActive ->
         if (viewerActive && selectedBook != null) {
@@ -570,7 +570,7 @@ private fun PdfLibraryHubView(
                         modifier = Modifier.size(36.dp)
                     )
                     Text(
-                        text = "কোনো PDF যোগ করা নেই — উপরে '+ Import PDF' চাপুন",
+                        text = "No PDF imported yet — tap '+ Import PDF' above",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TerminalWhite,
                         fontWeight = FontWeight.SemiBold

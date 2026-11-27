@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -133,11 +134,11 @@ fun QuizPacerSetupSection(
                                 fontSize = 10.sp
                             )
                             Text(
-                                text = "Q ${quizState.currentQuestionNumber}/${quizState.config.totalQuestions}  •  ✓ ${quizState.completedQuestions} Done  •  ✗ ${quizState.missedQuestions} Not",
+                                text = "Q ${quizState.currentQuestionNumber}/${quizState.config.totalQuestions}  •  ✓ ${quizState.completedQuestions}  •  ✗ ${quizState.missedQuestions}  •  +${quizState.totalExtraWholeSeconds}s",
                                 fontFamily = JetBrainsMonoFontFamily,
                                 color = TerminalWhite,
                                 fontWeight = FontWeight.ExtraBold,
-                                fontSize = 12.5.sp
+                                fontSize = 12.sp
                             )
                         }
                         Surface(
@@ -148,7 +149,7 @@ fun QuizPacerSetupSection(
                             Text(
                                 text = quizState.compactRingLabel(),
                                 fontFamily = JetBrainsMonoFontFamily,
-                                color = if (quizState.isFinished) FreeGreen else WarningAmber,
+                                color = if (quizState.isFinished) FreeGreen else if (quizState.awaitingTimeUpChoice) LockdownRed else WarningAmber,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 16.sp,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
@@ -168,7 +169,7 @@ fun QuizPacerSetupSection(
                             tag = "btn_quiz_live_next"
                         ) {
                             SoundEngine.playQuizNextQuestionCue()
-                            QuizPacerStore.markQuestionCompleted()
+                            QuizPacerStore.markQuestionCompleted(context)
                             FloatingTaskBoardService.launchQuizPacer(context)
                         }
                         QuizMiniControlPill(
@@ -179,7 +180,7 @@ fun QuizPacerSetupSection(
                             tag = "btn_quiz_live_not_done"
                         ) {
                             SoundEngine.playAnimeTap()
-                            QuizPacerStore.markQuestionNotCompleted()
+                            QuizPacerStore.markQuestionNotCompleted(context)
                             FloatingTaskBoardService.launchQuizPacer(context)
                         }
                         QuizMiniControlPill(
@@ -201,6 +202,7 @@ fun QuizPacerSetupSection(
                             tag = "btn_quiz_live_reset"
                         ) {
                             SoundEngine.playAnimeTap()
+                            QuizPacerStore.clearLogs(context)
                             QuizPacerStore.restartCurrent()
                             FloatingTaskBoardService.launchQuizPacer(context)
                         }
@@ -237,12 +239,6 @@ fun QuizPacerSetupSection(
                     color = FreeCyan,
                     fontWeight = FontWeight.ExtraBold
                 )
-                Text(
-                    text = "প্রতি কুইজের সেকেন্ড শেষ হলেই একদিকে কাউন্টার (+1) অ্যাড হবে আর অন্যদিকে শুরু থেকে আবার কাউন্টডাউন চালু হবে।",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = SteelSlate,
-                    fontSize = 10.5.sp
-                )
 
                 OutlinedTextField(
                     value = quizTitle,
@@ -258,7 +254,7 @@ fun QuizPacerSetupSection(
 
                 // 1. Total Questions Selector
                 Text(
-                    text = "📝 মোট কুইজ সংখ্যা (Total Questions)",
+                    text = "📝 Total Questions",
                     style = MaterialTheme.typography.labelMedium,
                     color = TerminalWhite,
                     fontWeight = FontWeight.Bold
@@ -307,7 +303,7 @@ fun QuizPacerSetupSection(
 
                 // 2. Custom Seconds per Question Selector
                 Text(
-                    text = "⏱️ প্রতি কুইজে কত সেকেন্ড (Seconds / Question)",
+                    text = "⏱️ Seconds / Question",
                     style = MaterialTheme.typography.labelMedium,
                     color = TerminalWhite,
                     fontWeight = FontWeight.Bold
@@ -386,7 +382,7 @@ fun QuizPacerSetupSection(
                     }
                 }
 
-                // Cue Toggles (Beep + Vibrate on each question switch)
+                // Cue Toggles (Beep + Vibrate + Overtime Choice)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -434,26 +430,19 @@ fun QuizPacerSetupSection(
                     }
                 }
 
-                // Pause at 0s for Completed (✓ Done) vs Not Completed (✗ Not) Option
+                // Count Extra Time at 0s until ✓ Done / ✗ Not is tapped
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "⏰ টাইম শেষ হলে ✓ Done / ✗ Not অপশন চাও",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TerminalWhite,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "ON থাকলে সেকেন্ড 0 হলে অটো-কমপ্লিট না হয়ে ✓ Done নাকি ✗ Not সিলেক্ট করতে দেবে",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = SteelSlate,
-                            fontSize = 9.5.sp
-                        )
-                    }
+                    Text(
+                        text = "⏰ Count Extra Time (+s) & Wait for ✓ Done / ✗ Not",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TerminalWhite,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
                     Switch(
                         checked = askCompletedOnTimeUp,
                         onCheckedChange = { askCompletedOnTimeUp = it },
@@ -510,6 +499,91 @@ fun QuizPacerSetupSection(
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 12.5.sp
                     )
+                }
+
+                // Question Time & Extra Time Log History Section
+                if (quizState.questionLogs.isNotEmpty()) {
+                    Surface(
+                        color = ObsidianBlack.copy(alpha = 0.85f),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, FreeCyan.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                            .testTag("quiz_question_time_logs_box")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "📊 Question Time & Extra Log (${quizState.questionLogs.size})",
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    color = FreeCyan,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 11.sp
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = "Extra: +${quizState.totalExtraWholeSeconds}s",
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        color = WarningAmber,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 11.sp
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Default.DeleteOutline,
+                                        contentDescription = "Clear Logs",
+                                        tint = SteelSlate,
+                                        modifier = Modifier
+                                            .size(16.dp)
+                                            .clickable {
+                                                SoundEngine.playAnimeTap()
+                                                QuizPacerStore.clearLogs(context)
+                                            }
+                                    )
+                                }
+                            }
+
+                            quizState.questionLogs.takeLast(15).reversed().forEach { log ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(ElevatedBunker.copy(alpha = 0.65f))
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "Q#${log.questionNumber}  ${if (log.completed) "✓ Done" else "✗ Not"}",
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        color = if (log.completed) FreeGreen else LockdownRed,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 11.sp
+                                    )
+                                    Text(
+                                        text = if (log.extraWholeSeconds > 0) {
+                                            "Spent ${log.spentWholeSeconds}s  •  Extra +${log.extraWholeSeconds}s"
+                                        } else {
+                                            "Spent ${log.spentWholeSeconds}s / ${log.allocatedSeconds}s"
+                                        },
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        color = if (log.extraWholeSeconds > 0) WarningAmber else TerminalWhite,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 10.5.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

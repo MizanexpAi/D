@@ -67,6 +67,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.example.ui.components.AnimeArtActionButton
 import com.example.ui.components.AnimeEmblemType
 import com.example.ui.components.AnimeVectorSigil
+import com.example.ui.components.TeHardwareChassisPanel
+import com.example.ui.components.TeStepSequencerPadMatrix
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -74,6 +76,7 @@ import com.example.data.HabitEntity
 import com.example.data.HabitPhaseSpec
 import com.example.ui.theme.BorderHairline
 import com.example.ui.theme.BunkerSurface
+import com.example.ui.theme.DotMatrixFontFamily
 import com.example.ui.theme.ElevatedBunker
 import com.example.ui.theme.FreeCyan
 import com.example.ui.theme.FreeGreen
@@ -81,6 +84,10 @@ import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LockdownRedBright
 import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.SteelSlate
+import com.example.ui.theme.TeCreamKeycap
+import com.example.ui.theme.TeKeycapInk
+import com.example.ui.theme.TeSignalRed
+import com.example.ui.theme.TechMonoFontFamily
 import com.example.ui.theme.TerminalWhite
 import com.example.ui.theme.WarningAmber
 import java.time.LocalDate
@@ -120,111 +127,55 @@ fun HabitBuilderScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianBlack)
+            .background(Color.Transparent)
             .testTag("habit_builder_screen"),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // 1. Flagship Habit Sanctuary 20-Day Habit Matrix Card
+        // 1. Teenage Engineering OP-M1 20-Step Habit Sequencer Console
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val heroShape = RoundedCornerShape(20.dp)
-                Surface(
-                    color = Color.Transparent,
-                    shape = heroShape,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(heroShape)
-                        .border(
-                            width = 1.4.dp,
-                            brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                colors = listOf(
-                                    FreeGreen,
-                                    FreeCyan.copy(alpha = 0.7f),
-                                    WarningAmber.copy(alpha = 0.7f)
-                                )
-                            ),
-                            shape = heroShape
-                        )
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                TeHardwareChassisPanel(
+                    showRedLed = true,
+                    ledColor = if (completedTodayCount > 0) TeSignalRed else SteelSlate
                 ) {
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_anime_habit_sensei_clean_1795603101863),
-                            contentDescription = "Anime Habit Sanctuary Banner",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.matchParentSize()
-                        )
-                        Box(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .background(
-                                    androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                        colors = listOf(
-                                            ObsidianBlack.copy(alpha = 0.85f),
-                                            ObsidianBlack.copy(alpha = 0.62f),
-                                            BunkerSurface.copy(alpha = 0.88f)
-                                        )
-                                    )
-                                )
-                        )
-
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 14.dp, end = 14.dp, top = 11.dp, bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                Text(
-                                    text = "HABIT SANCTUARY",
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    color = WarningAmber,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 10.sp
-                                )
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
+                                    Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = "20-Day Habit Matrix",
-                                        style = MaterialTheme.typography.titleMedium,
+                                        text = "STEP MATRIX",
+                                        fontFamily = DotMatrixFontFamily,
                                         color = TerminalWhite,
-                                        fontWeight = FontWeight.ExtraBold
+                                        fontSize = 18.sp,
+                                        letterSpacing = 1.2.sp
                                     )
-                                    Surface(
-                                        color = ObsidianBlack.copy(alpha = 0.82f),
-                                        shape = RoundedCornerShape(50),
-                                        modifier = Modifier.border(
-                                            1.dp,
-                                            if (completedTodayCount > 0) FreeGreen else FreeCyan,
-                                            RoundedCornerShape(50)
-                                        )
-                                    ) {
-                                        Text(
-                                            text = "$completedTodayCount/${habits.size} Today",
-                                            fontFamily = JetBrainsMonoFontFamily,
-                                            color = if (completedTodayCount > 0) FreeGreen else FreeCyan,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 10.sp,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                        )
-                                    }
                                 }
                                 Text(
-                                    text = "Complete all 20 days to forge permanent neural pathways",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    text = "TE-SEQ // $completedTodayCount/${habits.size} DONE // 20-DAY LOCK",
+                                    fontFamily = TechMonoFontFamily,
                                     color = SteelSlate,
+                                    fontSize = 8.5.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-
-                            Spacer(modifier = Modifier.width(8.dp))
 
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -233,37 +184,104 @@ fun HabitBuilderScreen(
                                 IconButton(
                                     onClick = { showWidgetPinModal = !showWidgetPinModal },
                                     modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(ObsidianBlack.copy(alpha = 0.80f))
-                                        .border(1.dp, BorderHairline, RoundedCornerShape(10.dp))
+                                        .size(34.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(ObsidianBlack)
+                                        .border(1.dp, BorderHairline, RoundedCornerShape(6.dp))
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Widgets,
                                         contentDescription = "Home Screen Widget",
-                                        tint = if (showWidgetPinModal) FreeCyan else SteelSlate,
+                                        tint = if (showWidgetPinModal) TeCreamKeycap else SteelSlate,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
 
-                                AnimeArtActionButton(
-                                    title = "New Habit",
-                                    artRes = com.example.R.drawable.img_anime_habit_sensei_clean_1795603101863,
-                                    accentColor = FreeGreen,
-                                    emblem = AnimeEmblemType.SPIRIT_FLAME,
-                                    height = 36.dp,
-                                    onClick = { showCreateHabitDialog = true },
+                                Box(
                                     modifier = Modifier
-                                        .width(124.dp)
-                                        .testTag("btn_open_create_habit")
-                                )
+                                        .height(34.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(TeCreamKeycap)
+                                        .border(1.dp, Color.White.copy(alpha = 0.65f), RoundedCornerShape(6.dp))
+                                        .clickable { showCreateHabitDialog = true }
+                                        .padding(horizontal = 12.dp)
+                                        .testTag("btn_open_create_habit"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "+ NEW STEP",
+                                        fontFamily = TechMonoFontFamily,
+                                        color = TeKeycapInk,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 10.sp
+                                    )
+                                }
                             }
+                        }
+
+                        TeStepSequencerPadMatrix(
+                            totalPads = 20,
+                            litCount = habits.maxOfOrNull { it.currentStreakDay } ?: 0,
+                            columns = 10,
+                            padHeight = 16.dp,
+                            onPadTap = {
+                                habits.firstOrNull()?.let { onCheckInHabitToday(it) }
+                            }
+                        )
+                    }
+                }
+
+                // Teenage Engineering 7-Channel Step Sequencer Legend Strip (CH.01 - CH.07)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(BunkerSurface)
+                        .border(1.dp, BorderHairline, RoundedCornerShape(6.dp))
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf(
+                        "01-03" to com.example.ui.theme.Spectrum1Crimson,
+                        "04-06" to com.example.ui.theme.Spectrum2SolarAmber,
+                        "07-09" to com.example.ui.theme.Spectrum3SovereignGold,
+                        "10-12" to com.example.ui.theme.Spectrum4BioEmerald,
+                        "13-15" to com.example.ui.theme.Spectrum5CyberCyan,
+                        "16-18" to com.example.ui.theme.Spectrum6AstralIndigo,
+                        "19-20" to com.example.ui.theme.Spectrum7MonarchViolet
+                    ).forEach { (stageLabel, stageColor) ->
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(ObsidianBlack)
+                                .border(0.8.dp, BorderHairline, RoundedCornerShape(3.dp))
+                                .padding(vertical = 3.dp, horizontal = 2.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(4.5.dp)
+                                    .clip(CircleShape)
+                                    .background(stageColor)
+                            )
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text(
+                                text = stageLabel,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                color = TerminalWhite,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 7.5.sp,
+                                maxLines = 1
+                            )
                         }
                     }
                 }
 
                 // Clean Segmented Switcher: HabitKit Grid vs Loop 5-Day Table
-                val segShape = RoundedCornerShape(14.dp)
+                val segShape = RoundedCornerShape(8.dp)
                 Surface(
                     color = BunkerSurface,
                     shape = segShape,
@@ -447,7 +465,7 @@ fun HabitBuilderScreen(
                             }
                         }
 
-                        // Row 2: 20-Day HabitKit Tile Grid (2 clean rows of 10 tiles)
+                        // Row 2: 20-Day Prismatic Neuro-Evolution Tile Grid (2 clean rows of 10 tiles)
                         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             for (rowIndex in 0..1) {
                                 Row(
@@ -459,18 +477,19 @@ fun HabitBuilderScreen(
                                         val isDone = completedDays.contains(dayNum) ||
                                             (completedDays.isEmpty() && dayNum <= habit.currentStreakDay)
                                         val isInspected = dayNum == inspectedDay && isExpanded
+                                        val dayJewel = com.example.ui.theme.prismaticColorForDay20(dayNum)
                                         val cellBg = when {
-                                            isDone -> FreeGreen.copy(alpha = 0.28f)
+                                            isDone -> dayJewel.copy(alpha = 0.28f)
                                             isInspected -> FreeCyan.copy(alpha = 0.18f)
-                                            else -> ObsidianBlack.copy(alpha = 0.65f)
+                                            else -> ObsidianBlack.copy(alpha = 0.68f)
                                         }
                                         val cellBorder = when {
-                                            isDone -> FreeGreen.copy(alpha = 0.85f)
+                                            isDone -> dayJewel.copy(alpha = 0.90f)
                                             isInspected -> FreeCyan
-                                            else -> BorderHairline.copy(alpha = 0.6f)
+                                            else -> dayJewel.copy(alpha = 0.24f)
                                         }
                                         val cellText = when {
-                                            isDone -> FreeGreen
+                                            isDone -> dayJewel
                                             isInspected -> FreeCyan
                                             else -> SteelSlate
                                         }
@@ -496,7 +515,7 @@ fun HabitBuilderScreen(
                                                 color = cellText,
                                                 softWrap = false,
                                                 maxLines = 1,
-                                                fontWeight = if (isDone) FontWeight.Bold else FontWeight.Medium
+                                                fontWeight = if (isDone) FontWeight.ExtraBold else FontWeight.Medium
                                             )
                                         }
                                     }
@@ -1003,7 +1022,7 @@ fun HabitBuilderScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "\"${habit.title}\" লক করে রাখলে ভুলবশত ডিলিট বা রিসেট হবে না। চাইলে ১-ট্যাপে সাধারণ লক/আনলক করতে পারেন অথবা ৭/১৫/২০/৩০ দিনের টাইমার লক দিতে পারেন।",
+                        text = "Lock \"${habit.title}\" to prevent accidental deletion or streak reset.",
                         style = MaterialTheme.typography.bodySmall,
                         color = SteelSlate
                     )
@@ -1044,7 +1063,7 @@ fun HabitBuilderScreen(
                                     if (isTimerLocked) {
                                         android.widget.Toast.makeText(
                                             context,
-                                            "🔒 টাইমার লক চালু আছে ($remLabel)! মেয়াদ শেষ হওয়ার আগে আনলক করা যাবে না।",
+                                            "🔒 Timer Lock active ($remLabel)!",
                                             android.widget.Toast.LENGTH_SHORT
                                         ).show()
                                     } else {
@@ -1052,7 +1071,7 @@ fun HabitBuilderScreen(
                                         habitLockRefreshTick++
                                         android.widget.Toast.makeText(
                                             context,
-                                            if (nowLocked) "🔒 হ্যাবিট লক করা হয়েছে!" else "🔓 হ্যাবিট আনলক করা হয়েছে!",
+                                            if (nowLocked) "🔒 Habit Locked!" else "🔓 Habit Unlocked!",
                                             android.widget.Toast.LENGTH_SHORT
                                         ).show()
                                     }
@@ -1096,7 +1115,7 @@ fun HabitBuilderScreen(
                                         habitLockRefreshTick++
                                         android.widget.Toast.makeText(
                                             context,
-                                            "🔒 \"${habit.title}\" $days দিনের জন্য লক করা হয়েছে!",
+                                            "🔒 \"${habit.title}\" locked for $days days!",
                                             android.widget.Toast.LENGTH_SHORT
                                         ).show()
                                     }
@@ -1122,7 +1141,7 @@ fun HabitBuilderScreen(
                             if (com.example.audio.VoiceReminderEngine.isHabitLocked(context, habit.id)) {
                                 android.widget.Toast.makeText(
                                     context,
-                                    "🔒 হ্যাবিটটি লক করা আছে! ডিলিট করতে আগে আনলক করুন।",
+                                    "🔒 Habit is locked! Unlock it first to delete.",
                                     android.widget.Toast.LENGTH_SHORT
                                 ).show()
                             } else {

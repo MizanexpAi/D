@@ -233,20 +233,20 @@ fun RechartsProductivityTrendCard(
             .fillMaxWidth()
             .testTag("recharts_weekly_chart_card"),
         color = BunkerSurface,
-        shape = RoundedCornerShape(24.dp),
-        shadowElevation = 8.dp
+        shape = RoundedCornerShape(10.dp),
+        shadowElevation = 0.dp
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, BorderHairline, RoundedCornerShape(20.dp))
+                .border(1.dp, BorderHairline, RoundedCornerShape(10.dp))
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 1. Clean Header with `ⓘ` button + "+57m" Action Pill
+            // 1. Clean Header with `ⓘ` button + "+57m" Action Key
             ProfessionalSectionHeader(
-                title = "7-Day Study EXP Velocity",
-                infoText = "Blue bars show your daily study duration (minutes), green curve shows your Focus Score %, and amber line shows the 180m daily goal.",
+                title = "7-DAY TELEMETRY // VU MATRIX",
+                infoText = "Segmented LED columns display daily study duration (minutes), white step trace shows Focus Score %, and dashed line marks the 180m target.",
                 leadingIcon = Icons.Default.AutoGraph,
                 accentColor = FreeCyan,
                 trailingContent = {
@@ -255,29 +255,33 @@ fun RechartsProductivityTrendCard(
                             onClick = onLogCompleted57mBlock,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = ElevatedBunker,
-                                contentColor = FreeCyan
+                                contentColor = TerminalWhite
                             ),
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
-                            modifier = Modifier.testTag("btn_log_57m_study_block")
+                            shape = RoundedCornerShape(4.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier
+                                .border(1.dp, BorderHairline, RoundedCornerShape(4.dp))
+                                .testTag("btn_log_57m_study_block")
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Add,
                                 contentDescription = null,
-                                modifier = Modifier.size(14.dp)
+                                tint = FreeCyan,
+                                modifier = Modifier.size(13.dp)
                             )
                             Spacer(modifier = Modifier.width(3.dp))
                             Text(
-                                text = "57m",
+                                text = "57M",
+                                fontFamily = com.example.ui.theme.JetBrainsMonoFontFamily,
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.ExtraBold
                             )
                         }
                     }
                 }
             )
 
-            // 2. Interactive Dual-Overlay Canvas
+            // 2. Interactive Teenage Engineering Segmented VU-Meter Canvas
             RechartsFocusOverlayCanvas(
                 days = days,
                 selectedIndex = selectedIndex,
@@ -285,69 +289,98 @@ fun RechartsProductivityTrendCard(
                 onSelectDay = onSelectDay
             )
 
-            // 3. Clean Day Selector Pills
+            // 3. Teenage Engineering 7-Key Sequencer Day Selector Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 days.forEachIndexed { idx, day ->
                     val isSelected = idx == selectedIndex
-                    val dayScore = computeDailyFocusScore(day)
-                    val cleanLabel = day.dayShortLabel.lowercase()
-                        .replaceFirstChar { it.titlecase(Locale.US) }
+                    val dayLedColor = com.example.ui.theme.prismaticColorForIndex(idx)
+                    val cleanLabel = day.dayShortLabel.uppercase(Locale.US)
 
                     Surface(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(4.dp))
+                            .border(
+                                width = 1.dp,
+                                color = if (isSelected) TerminalWhite else BorderHairline,
+                                shape = RoundedCornerShape(4.dp)
+                            )
                             .clickable { onSelectDay(idx) }
                             .testTag("chart_day_selector_$idx"),
-                        color = if (isSelected) FreeCyan.copy(alpha = 0.18f) else Color.Transparent,
-                        shape = RoundedCornerShape(10.dp)
+                        color = if (isSelected) ElevatedBunker else ObsidianBlack,
+                        shape = RoundedCornerShape(4.dp)
                     ) {
                         Column(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            Text(
-                                text = cleanLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isSelected) FreeCyan else SteelSlate,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                            Box(
+                                modifier = Modifier
+                                    .size(5.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isSelected) dayLedColor else dayLedColor.copy(alpha = 0.45f))
                             )
                             Text(
-                                text = "${day.studyDurationMinutes}m",
+                                text = cleanLabel,
+                                fontFamily = com.example.ui.theme.JetBrainsMonoFontFamily,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (isSelected) FreeGreen else SteelSlate,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.SemiBold
+                                color = if (isSelected) TerminalWhite else SteelSlate,
+                                fontSize = 9.5.sp,
+                                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "${day.studyDurationMinutes}M",
+                                fontFamily = com.example.ui.theme.JetBrainsMonoFontFamily,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isSelected) dayLedColor else SteelSlate,
+                                fontSize = 8.5.sp,
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }
                 }
             }
 
-            // 4. Single-Line Selected Day Summary (Zero Clutter)
+            // 4. Single-Line Swiss Technical Telemetry Readout
             if (selectedDay != null) {
+                val activeDayColor = com.example.ui.theme.prismaticColorForIndex(selectedIndex)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(ObsidianBlack.copy(alpha = 0.55f))
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(ObsidianBlack)
+                        .border(1.dp, BorderHairline, RoundedCornerShape(4.dp))
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(activeDayColor)
+                        )
+                        Text(
+                            text = "CH.0${selectedIndex + 1} // ${selectedDay.dayShortLabel.uppercase(Locale.US)} [${selectedDay.dateIso}]",
+                            fontFamily = com.example.ui.theme.JetBrainsMonoFontFamily,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TerminalWhite,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                     Text(
-                        text = "${selectedDay.dayShortLabel} (${selectedDay.dateIso})",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TerminalWhite,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "${selectedDay.studyDurationMinutes}m read • ${selectedDay.pagesReadCount}p • $selectedFocusScore% Score",
+                        text = "${selectedDay.studyDurationMinutes}M • ${selectedDay.pagesReadCount}P • $selectedFocusScore%",
+                        fontFamily = com.example.ui.theme.JetBrainsMonoFontFamily,
                         style = MaterialTheme.typography.labelSmall,
-                        color = FreeCyan,
-                        fontWeight = FontWeight.SemiBold
+                        color = activeDayColor,
+                        fontWeight = FontWeight.ExtraBold
                     )
                 }
             }
@@ -386,15 +419,16 @@ private fun RechartsFocusOverlayCanvas(
     val maxStudyMin = remember(days) {
         max(220f, (days.maxOfOrNull { it.studyDurationMinutes } ?: 180).toFloat() * 1.18f)
     }
+    val spectrumColors = com.example.ui.theme.Prismatic7Colors
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(220.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(ObsidianBlack.copy(alpha = 0.8f))
-            .border(1.dp, BorderHairline.copy(alpha = 0.7f), RoundedCornerShape(18.dp))
-            .padding(horizontal = 14.dp, vertical = 16.dp)
+            .height(210.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(ObsidianBlack)
+            .border(1.dp, BorderHairline, RoundedCornerShape(6.dp))
+            .padding(horizontal = 14.dp, vertical = 14.dp)
             .pointerInput(days.size) {
                 detectTapGestures { tapOffset ->
                     if (days.isNotEmpty() && size.width > 0) {
@@ -419,12 +453,12 @@ private fun RechartsFocusOverlayCanvas(
             val chartHeight = size.height
             if (days.isEmpty() || chartWidth <= 0f || chartHeight <= 0f) return@Canvas
 
-            val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
+            val dashEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
             val gridSteps = 4
             for (i in 0..gridSteps) {
                 val y = chartHeight * (i.toFloat() / gridSteps)
                 drawLine(
-                    color = BorderHairline.copy(alpha = 0.45f),
+                    color = BorderHairline.copy(alpha = 0.65f),
                     start = Offset(0f, y),
                     end = Offset(chartWidth, y),
                     strokeWidth = 1.dp.toPx(),
@@ -432,65 +466,68 @@ private fun RechartsFocusOverlayCanvas(
                 )
             }
 
-            // Target 180m Study Duration Reference Line (Amber Dashed)
+            // Target 180m Study Duration Reference Line
             val targetLineY = chartHeight * (1f - (180f / maxStudyMin).coerceIn(0.1f, 0.92f))
             drawLine(
-                color = WarningAmber.copy(alpha = 0.55f),
+                color = WarningAmber.copy(alpha = 0.70f),
                 start = Offset(0f, targetLineY),
                 end = Offset(chartWidth, targetLineY),
-                strokeWidth = 1.2.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
+                strokeWidth = 1.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 6f), 0f)
             )
 
             val slotWidth = chartWidth / days.size
-            val barWidth = (slotWidth * 0.44f).coerceAtMost(32.dp.toPx())
+            val barWidth = (slotWidth * 0.44f).coerceAtMost(28.dp.toPx())
 
-            // Recharts Active Day Crosshair Column + Vertical Laser Line
+            // Active Channel Column Highlight
             if (selectedIndex in days.indices) {
                 val highlightCenterX = slotWidth * selectedIndex + slotWidth / 2f
-                drawRoundRect(
-                    color = FreeCyan.copy(alpha = 0.08f),
-                    topLeft = Offset(highlightCenterX - slotWidth * 0.44f, 0f),
-                    size = Size(slotWidth * 0.88f, chartHeight),
-                    cornerRadius = CornerRadius(12.dp.toPx(), 12.dp.toPx())
+                drawRect(
+                    color = TerminalWhite.copy(alpha = 0.05f),
+                    topLeft = Offset(highlightCenterX - slotWidth * 0.42f, 0f),
+                    size = Size(slotWidth * 0.84f, chartHeight)
                 )
                 drawLine(
-                    color = FreeCyan.copy(alpha = 0.45f),
+                    color = BorderHairline,
                     start = Offset(highlightCenterX, 0f),
                     end = Offset(highlightCenterX, chartHeight),
-                    strokeWidth = 1.5.dp.toPx(),
+                    strokeWidth = 1.dp.toPx(),
                     pathEffect = dashEffect
                 )
             }
 
-            // 1. Study Duration Composed Bars (Left Axis)
+            // 1. Teenage Engineering Segmented LED VU-Meter Columns (12 discrete LED blocks per day)
+            val totalSegments = 12
+            val segmentGap = 2.2.dp.toPx()
+            val segmentHeight = ((chartHeight - (segmentGap * (totalSegments - 1))) / totalSegments).coerceAtLeast(3f)
+
             days.forEachIndexed { idx, day ->
                 val centerX = slotWidth * idx + slotWidth / 2f
-                val normalizedHeight = (day.studyDurationMinutes.toFloat() / maxStudyMin)
-                    .coerceIn(0.05f, 1f) * animProgress
-                val barHeight = chartHeight * normalizedHeight
-                val topY = chartHeight - barHeight
+                val normalizedRatio = (day.studyDurationMinutes.toFloat() / maxStudyMin)
+                    .coerceIn(0.06f, 1f) * animProgress
+                val litSegments = (normalizedRatio * totalSegments).roundToInt().coerceIn(1, totalSegments)
                 val isSelected = idx == selectedIndex
+                val dayLedColor = spectrumColors[idx % spectrumColors.size]
 
-                val barBrush = Brush.verticalGradient(
-                    colors = if (isSelected) {
-                        listOf(FreeCyan, RoyalViolet.copy(alpha = 0.85f))
-                    } else {
-                        listOf(FreeCyan.copy(alpha = 0.65f), RoyalViolet.copy(alpha = 0.3f))
-                    },
-                    startY = topY,
-                    endY = chartHeight
-                )
-
-                drawRoundRect(
-                    brush = barBrush,
-                    topLeft = Offset(centerX - barWidth / 2f, topY),
-                    size = Size(barWidth, barHeight),
-                    cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx())
-                )
+                for (s in 0 until totalSegments) {
+                    val segBottomY = chartHeight - s * (segmentHeight + segmentGap)
+                    val segTopY = segBottomY - segmentHeight
+                    val isLit = s < litSegments
+                    val blockColor = when {
+                        isLit && isSelected -> dayLedColor
+                        isLit -> dayLedColor.copy(alpha = 0.72f)
+                        else -> ElevatedBunker.copy(alpha = 0.65f)
+                    }
+                    drawRoundRect(
+                        color = blockColor,
+                        topLeft = Offset(centerX - barWidth / 2f, segTopY),
+                        size = Size(barWidth, segmentHeight),
+                        cornerRadius = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx())
+                    )
+                }
             }
 
-            // 2. Focus Score (0-100%) Overlay Spline & Glowing Area (Right Axis)
+            // 2. Crisp Monochrome White Technical Oscilloscope Line for Focus Score %
             val focusScoreCoords = days.mapIndexed { idx, day ->
                 val centerX = slotWidth * idx + slotWidth / 2f
                 val focusScore = computeDailyFocusScore(day)
@@ -500,68 +537,34 @@ private fun RechartsFocusOverlayCanvas(
             }
 
             if (focusScoreCoords.size >= 2) {
-                val splinePath = Path().apply {
+                val tracePath = Path().apply {
                     moveTo(focusScoreCoords.first().x, focusScoreCoords.first().y)
                     for (i in 0 until focusScoreCoords.size - 1) {
-                        val curr = focusScoreCoords[i]
                         val next = focusScoreCoords[i + 1]
-                        val controlX1 = (curr.x + next.x) / 2f
-                        val controlY1 = curr.y
-                        val controlX2 = (curr.x + next.x) / 2f
-                        val controlY2 = next.y
-                        cubicTo(controlX1, controlY1, controlX2, controlY2, next.x, next.y)
+                        lineTo(next.x, next.y)
                     }
                 }
-
-                val areaPath = Path().apply {
-                    addPath(splinePath)
-                    lineTo(focusScoreCoords.last().x, chartHeight)
-                    lineTo(focusScoreCoords.first().x, chartHeight)
-                    close()
-                }
-
                 drawPath(
-                    path = areaPath,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            FreeGreen.copy(alpha = 0.30f),
-                            FreeCyan.copy(alpha = 0.10f),
-                            Color.Transparent
-                        ),
-                        startY = 0f,
-                        endY = chartHeight
-                    )
-                )
-
-                drawPath(
-                    path = splinePath,
-                    brush = Brush.horizontalGradient(
-                        listOf(FreeCyan, FreeGreen, FreeCyan)
-                    ),
-                    style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round)
+                    path = tracePath,
+                    color = TerminalWhite.copy(alpha = 0.85f),
+                    style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Square)
                 )
             }
 
-            // 3. Data Nodes on Focus Score Spline
+            // 3. Square Hardware Nodes on Oscilloscope Line
             focusScoreCoords.forEachIndexed { idx, pt ->
                 val isSelected = idx == selectedIndex
-                val hasViolations = days[idx].focusViolationCount > 0
-                if (isSelected) {
-                    drawCircle(
-                        color = FreeGreen.copy(alpha = 0.28f),
-                        radius = 11.dp.toPx(),
-                        center = pt
-                    )
-                }
-                drawCircle(
+                val nodeColor = spectrumColors[idx % spectrumColors.size]
+                val sq = if (isSelected) 7.dp.toPx() else 5.dp.toPx()
+                drawRect(
                     color = ObsidianBlack,
-                    radius = if (isSelected) 6.5.dp.toPx() else 5.dp.toPx(),
-                    center = pt
+                    topLeft = Offset(pt.x - sq / 2f - 1.dp.toPx(), pt.y - sq / 2f - 1.dp.toPx()),
+                    size = Size(sq + 2.dp.toPx(), sq + 2.dp.toPx())
                 )
-                drawCircle(
-                    color = if (hasViolations) WarningAmber else FreeGreen,
-                    radius = if (isSelected) 4.8.dp.toPx() else 3.5.dp.toPx(),
-                    center = pt
+                drawRect(
+                    color = if (isSelected) TerminalWhite else nodeColor,
+                    topLeft = Offset(pt.x - sq / 2f, pt.y - sq / 2f),
+                    size = Size(sq, sq)
                 )
             }
         }

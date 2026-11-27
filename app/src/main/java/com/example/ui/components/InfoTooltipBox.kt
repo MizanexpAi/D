@@ -259,7 +259,7 @@ fun AnimeVectorSigil(
 }
 
 /**
- * Ambient 60FPS Floating Anime Spirit Embers & Energy Wave Overlay for Hero Banners.
+ * Nothing OS / Teenage Engineering Dot-Matrix & Swiss Crosshair Grid Overlay for Hardware Modules.
  */
 @Composable
 fun AnimeFloatingParticlesOverlay(
@@ -267,46 +267,44 @@ fun AnimeFloatingParticlesOverlay(
     secondaryColor: Color = RoyalViolet,
     modifier: Modifier = Modifier
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "hero_particles")
-    val phase by infiniteTransition.animateFloat(
+    val infiniteTransition = rememberInfiniteTransition(label = "te_matrix_scan")
+    val scanPhase by infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 6500, easing = LinearEasing),
+            animation = tween(durationMillis = 5400, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
-        label = "particle_drift"
+        label = "matrix_scan"
     )
 
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        val xSeeds = floatArrayOf(0.08f, 0.19f, 0.31f, 0.44f, 0.57f, 0.69f, 0.81f, 0.92f)
-        val ySeeds = floatArrayOf(0.15f, 0.62f, 0.38f, 0.85f, 0.27f, 0.73f, 0.49f, 0.91f)
+        val step = 14.dp.toPx()
+        val cols = (w / step).toInt().coerceAtLeast(1)
+        val rows = (h / step).toInt().coerceAtLeast(1)
+        val activeRow = (scanPhase * rows).toInt()
 
-        for (i in xSeeds.indices) {
-            val localP = (phase + ySeeds[i]) % 1f
-            val px = w * xSeeds[i] + sin((localP * 2.0 * PI) + i).toFloat() * 10.dp.toPx()
-            val py = h * (1f - localP)
-            val alpha = sin(localP * PI).toFloat().coerceIn(0f, 1f) * 0.55f
-            val color = if (i % 2 == 0) accentColor else secondaryColor
-            drawCircle(
-                color = color.copy(alpha = alpha),
-                radius = (2.2f + (i % 3) * 1.1f).dp.toPx(),
-                center = Offset(px, py)
-            )
-            drawCircle(
-                color = TerminalWhite.copy(alpha = alpha * 0.85f),
-                radius = 1.1.dp.toPx(),
-                center = Offset(px, py)
-            )
+        // Subtle Nothing OS Dot-Matrix Background Array
+        for (r in 1 until rows) {
+            for (c in 1 until cols) {
+                val dx = c * step
+                val dy = r * step
+                val isScanLine = (r == activeRow) && (c % 3 == 0)
+                drawCircle(
+                    color = if (isScanLine) accentColor.copy(alpha = 0.42f) else TerminalWhite.copy(alpha = 0.07f),
+                    radius = if (isScanLine) 1.5.dp.toPx() else 0.9.dp.toPx(),
+                    center = Offset(dx, dy)
+                )
+            }
         }
     }
 }
 
 /**
- * Flagship Anime Art Action Button with 60FPS Interactive Katana Slash,
- * Arcane Shockwave Ring Burst, Sweeping Light Glint, and Floating Mana Sparks.
+ * Teenage Engineering / Nothing OS Industrial Hardware Action Key with crisp 1px Swiss bezel,
+ * status LED dot, and tactile mechanical press response.
  */
 @Composable
 fun AnimeArtActionButton(
@@ -345,46 +343,23 @@ fun AnimeArtActionButton(
     height: Dp = 44.dp,
     playSealSound: Boolean = false
 ) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(8.dp)
     val coroutineScope = rememberCoroutineScope()
-
-    // Interactive On-Tap Katana Slash + Arcane Shockwave Burst (0f -> 1f over 450ms)
     val slashBurst = remember { Animatable(0f) }
-
-    // Continuous 60FPS Ambient Sweeping Light Glint + Breathing Aura
-    val infiniteTransition = rememberInfiniteTransition(label = "anime_btn_fx")
-    val glintSweep by infiniteTransition.animateFloat(
-        initialValue = -0.35f,
-        targetValue = 1.35f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "glint_sweep"
-    )
-    val auraGlow by infiniteTransition.animateFloat(
-        initialValue = 0.55f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1400, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "aura_glow"
-    )
 
     val burstVal = slashBurst.value
     val pressScale = if (burstVal > 0.01f && burstVal < 0.35f) {
-        1f - 0.045f * (burstVal / 0.35f)
+        1f - 0.035f * (burstVal / 0.35f)
     } else if (burstVal >= 0.35f) {
-        0.955f + 0.045f * ((burstVal - 0.35f) / 0.65f)
+        0.965f + 0.035f * ((burstVal - 0.35f) / 0.65f)
     } else {
         1f
     }
 
     Surface(
-        color = ObsidianBlack,
+        color = ElevatedBunker,
         shape = shape,
-        shadowElevation = 6.dp,
+        shadowElevation = 0.dp,
         modifier = modifier
             .height(height)
             .graphicsLayer {
@@ -393,27 +368,21 @@ fun AnimeArtActionButton(
             }
             .clip(shape)
             .border(
-                width = 1.5.dp,
-                brush = Brush.horizontalGradient(
-                    colors = listOf(
-                        accentColor.copy(alpha = auraGlow),
-                        TerminalWhite.copy(alpha = 0.45f + 0.35f * auraGlow),
-                        accentColor.copy(alpha = auraGlow)
-                    )
-                ),
+                width = 1.dp,
+                color = BorderHairline,
                 shape = shape
             )
             .clickable {
                 if (playSealSound) {
                     SoundEngine.playAnimeSealEngage()
                 } else {
-                    SoundEngine.playAnimeKatanaRaid()
+                    SoundEngine.playAnimeTap()
                 }
                 coroutineScope.launch {
                     slashBurst.snapTo(0.02f)
                     slashBurst.animateTo(
                         targetValue = 1f,
-                        animationSpec = tween(durationMillis = 460, easing = FastOutSlowInEasing)
+                        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
                     )
                     slashBurst.snapTo(0f)
                 }
@@ -424,169 +393,99 @@ fun AnimeArtActionButton(
             modifier = Modifier.fillMaxWidth(),
             contentAlignment = Alignment.Center
         ) {
-            // 1. Real Anime Artwork Background
-            Image(
-                painter = painterResource(id = artResId),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize()
-            )
-
-            // 2. High-Contrast Anime Dark-Glass Vignette
+            // Left Vertical Hardware LED Accent Bar (Teenage Engineering Physical Key style)
             Box(
                 modifier = Modifier
-                    .matchParentSize()
-                    .background(
-                        Brush.horizontalGradient(
-                            colors = listOf(
-                                ObsidianBlack.copy(alpha = 0.84f),
-                                ObsidianBlack.copy(alpha = 0.58f),
-                                ObsidianBlack.copy(alpha = 0.84f)
-                            )
-                        )
-                    )
+                    .align(Alignment.CenterStart)
+                    .width(3.5.dp)
+                    .height(height)
+                    .background(accentColor)
             )
 
-            // 3. 60FPS Animated Katana Light Glint + Floating Mana Motes + On-Tap Slash Shockwave Canvas
+            // Subtle Dot-Matrix Grid inside keycap
             Canvas(modifier = Modifier.matchParentSize()) {
-                val w = size.width
-                val h = size.height
-
-                // Ambient sweeping diagonal katana light glint
-                val glintX = w * glintSweep
-                val glintPath = Path().apply {
-                    moveTo(glintX - 26.dp.toPx(), h)
-                    lineTo(glintX + 4.dp.toPx(), 0f)
-                    lineTo(glintX + 24.dp.toPx(), 0f)
-                    lineTo(glintX - 6.dp.toPx(), h)
-                    close()
-                }
-                drawPath(
-                    path = glintPath,
-                    color = accentColor.copy(alpha = 0.16f * auraGlow)
-                )
-
-                // Ambient floating mana sparks inside button
-                val sparkOffsets = floatArrayOf(0.18f, 0.48f, 0.78f)
-                for (i in sparkOffsets.indices) {
-                    val sx = w * sparkOffsets[i]
-                    val sy = h * (((glintSweep + i * 0.33f).mod(1f)))
-                    drawCircle(
-                        color = accentColor.copy(alpha = 0.38f * auraGlow),
-                        radius = 1.6.dp.toPx(),
-                        center = Offset(sx, h - sy)
-                    )
-                }
-
-                // Interactive On-Tap Katana Slash + Arcane Shockwave Ring Burst
-                if (burstVal > 0.01f) {
-                    val fade = (1f - burstVal).coerceIn(0f, 1f)
-                    val cx = w / 2f
-                    val cy = h / 2f
-
-                    // Expanding arcane shockwave circle
-                    drawCircle(
-                        color = accentColor.copy(alpha = 0.65f * fade),
-                        radius = (w * 0.58f) * burstVal,
-                        center = Offset(cx, cy),
-                        style = Stroke(width = (3.2f * fade).dp.toPx())
-                    )
-
-                    // Diagonal Katana Energy Slash across the button
-                    val slashEndProgress = (burstVal * 1.5f).coerceIn(0f, 1f)
-                    val slashStartProgress = ((burstVal - 0.25f) * 1.35f).coerceIn(0f, 1f)
-                    drawLine(
-                        color = TerminalWhite.copy(alpha = fade),
-                        start = Offset(w * (0.08f + 0.84f * slashStartProgress), h * (0.88f - 0.76f * slashStartProgress)),
-                        end = Offset(w * (0.08f + 0.84f * slashEndProgress), h * (0.88f - 0.76f * slashEndProgress)),
-                        strokeWidth = (3.5f * fade).dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
-
-                    // 8 flying energy sparks from center
-                    for (k in 0 until 8) {
-                        val angle = (2.0 * PI * k / 8.0) + (burstVal * 0.8)
-                        val dist = (size.minDimension * 0.65f) * burstVal
-                        val px = cx + (cos(angle) * dist).toFloat()
-                        val py = cy + (sin(angle) * dist).toFloat()
+                val step = 10.dp.toPx()
+                val cols = (size.width / step).toInt()
+                val rows = (size.height / step).toInt()
+                for (r in 1..rows) {
+                    for (c in 1..cols) {
                         drawCircle(
-                            color = if (k % 2 == 0) TerminalWhite.copy(alpha = fade) else accentColor.copy(alpha = fade),
-                            radius = (2.4f * fade).dp.toPx(),
-                            center = Offset(px, py)
+                            color = TerminalWhite.copy(alpha = 0.04f),
+                            radius = 0.7.dp.toPx(),
+                            center = Offset(c * step, r * step)
                         )
                     }
                 }
             }
 
-            // Top anime button glass highlight line
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .height(1.5.dp)
-                    .background(
-                        Brush.horizontalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                accentColor.copy(alpha = 0.90f * auraGlow),
-                                Color.Transparent
-                            )
-                        )
-                    )
-            )
-
-            // 4. Animated Vector Anime Sigil Crest + Crisp Label (Zero Emojis)
             Row(
-                modifier = Modifier.padding(horizontal = 10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(24.dp)
-                        .clip(CircleShape)
-                        .background(ObsidianBlack.copy(alpha = 0.82f))
-                        .border(1.dp, accentColor.copy(alpha = 0.85f * auraGlow), CircleShape),
-                    contentAlignment = Alignment.Center
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
                 ) {
-                    AnimeVectorSigil(
-                        type = emblemType,
-                        accentColor = accentColor,
-                        modifier = Modifier.size(14.dp)
-                    )
-                }
+                    Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(ObsidianBlack)
+                            .border(1.dp, BorderHairline, RoundedCornerShape(5.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        AnimeVectorSigil(
+                            type = emblemType,
+                            accentColor = accentColor,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
 
-                Spacer(modifier = Modifier.width(7.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
 
-                Column(horizontalAlignment = Alignment.Start) {
-                    Text(
-                        text = text,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = TerminalWhite,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 11.5.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (!subtitle.isNullOrBlank()) {
+                    Column(horizontalAlignment = Alignment.Start) {
                         Text(
-                            text = subtitle,
+                            text = text.uppercase(),
                             fontFamily = JetBrainsMonoFontFamily,
-                            color = accentColor,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 9.sp,
+                            color = TerminalWhite,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 11.sp,
+                            letterSpacing = 0.4.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        if (!subtitle.isNullOrBlank()) {
+                            Text(
+                                text = subtitle.uppercase(),
+                                fontFamily = JetBrainsMonoFontFamily,
+                                color = SteelSlate,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 8.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
+
+                // Active Hardware LED Indicator Dot
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(accentColor)
+                )
             }
         }
     }
 }
 
 /**
- * Clean Rounded Card container used across Insights, Habits, and Journal screens.
+ * Teenage Engineering OP-M1 Beveled Anodized Aluminum Hardware Module container
+ * used across Insights, Habits, Blocker, and Journal screens.
  */
 @Composable
 fun AnimeSystemWindowCard(
@@ -595,29 +494,12 @@ fun AnimeSystemWindowCard(
     secondaryColor: Color = RoyalViolet,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(18.dp)
-    Surface(
-        color = BunkerSurface,
-        shape = shape,
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .border(
-                width = 1.dp,
-                brush = Brush.horizontalGradient(
-                    colors = listOf(
-                        accentColor.copy(alpha = 0.45f),
-                        BorderHairline,
-                        secondaryColor.copy(alpha = 0.35f)
-                    )
-                ),
-                shape = shape
-            )
-    ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            content()
-        }
-    }
+    TeHardwareChassisPanel(
+        modifier = modifier,
+        showRedLed = true,
+        ledColor = com.example.ui.theme.TeSignalRed,
+        content = content
+    )
 }
 
 /**

@@ -150,22 +150,32 @@ class TransparentClockRingView(
         trackPaint.color = Color.argb(68, 255, 255, 255)
         canvas.drawCircle(cx, cy, radius, trackPaint)
 
-        // 3. YouTube Stopwatch Perimeter Tick Marks (12 indices around dial)
+        // 3. 7-Color Prismatic Stopwatch Perimeter Tick Marks (12 indices around dial)
         val activeColor = resolveActiveRingColor()
         val rRed = Color.red(activeColor)
         val rGreen = Color.green(activeColor)
         val rBlue = Color.blue(activeColor)
+        val prismaticTicks = intArrayOf(
+            Color.parseColor("#FF2E63"),
+            Color.parseColor("#FF8811"),
+            Color.parseColor("#FFD60A"),
+            Color.parseColor("#00F59B"),
+            Color.parseColor("#00E5FF"),
+            Color.parseColor("#6366F1"),
+            Color.parseColor("#B5179E")
+        )
         for (i in 0 until 12) {
             val angleRad = Math.toRadians((i * 30 - 90).toDouble())
             val isCardinal = (i % 3 == 0)
             val outerR = radius - strokeW * 0.55f
-            val tickLen = (if (isCardinal) 4.2f else 2.4f) * dp
+            val tickLen = (if (isCardinal) 4.4f else 2.6f) * dp
             val innerR = (outerR - tickLen).coerceAtLeast(2f)
-            tickPaint.strokeWidth = (if (isCardinal) 1.5f else 1.0f) * dp
+            tickPaint.strokeWidth = (if (isCardinal) 1.6f else 1.1f) * dp
+            val tickCol = prismaticTicks[i % prismaticTicks.size]
             tickPaint.color = if (isCardinal) {
-                Color.argb(185, rRed, rGreen, rBlue)
+                Color.argb(225, Color.red(tickCol), Color.green(tickCol), Color.blue(tickCol))
             } else {
-                Color.argb(110, 226, 232, 240)
+                Color.argb(145, Color.red(tickCol), Color.green(tickCol), Color.blue(tickCol))
             }
             val cosA = kotlin.math.cos(angleRad).toFloat()
             val sinA = kotlin.math.sin(angleRad).toFloat()
@@ -178,11 +188,11 @@ class TransparentClockRingView(
             )
         }
 
-        // 4. YouTube Stopwatch Swept Sector + Outer Ring Arc
+        // 4. YouTube Stopwatch Swept Sector + Prismatic Outer Ring Arc
         arcRect.set(cx - radius, cy - radius, cx + radius, cy + radius)
         val sweepDeg = (360f * remainingFraction).coerceIn(0f, 360f)
         if (sweepDeg > 1f) {
-            sectorPaint.color = Color.argb(42, rRed, rGreen, rBlue)
+            sectorPaint.color = Color.argb(46, rRed, rGreen, rBlue)
             canvas.drawArc(arcRect, -90f, sweepDeg, true, sectorPaint)
 
             arcPaint.strokeWidth = strokeW
@@ -402,7 +412,7 @@ class FloatingTaskBoardService : Service() {
                 if (!Settings.canDrawOverlays(applicationContext)) {
                     Toast.makeText(
                         applicationContext,
-                        "⚠️ Display Over Apps পারমিশন Allow করুন ফ্লোটিং কুইজ টাইমার দেখাতে!",
+                        "⚠️ Allow Display Over Apps permission to show Floating Quiz Timer!",
                         Toast.LENGTH_LONG
                     ).show()
                     QuizPacerStore.stopAndHide()
@@ -424,7 +434,7 @@ class FloatingTaskBoardService : Service() {
                 if (!Settings.canDrawOverlays(applicationContext)) {
                     Toast.makeText(
                         applicationContext,
-                        "⚠️ Display Over Apps পারমিশন Allow করুন ফ্লোটিং ঘড়ি দেখাতে!",
+                        "⚠️ Allow Display Over Apps permission to show Floating Clocks!",
                         Toast.LENGTH_LONG
                     ).show()
                     FloatingBoardStore.setBoardActiveFlag(applicationContext, false)
@@ -450,7 +460,7 @@ class FloatingTaskBoardService : Service() {
                     FloatingBoardStore.setBoardActiveFlag(applicationContext, false)
                     Toast.makeText(
                         applicationContext,
-                        "✨ কোনো পেন্ডিং ফ্লোটিং সেশন নেই — সব সম্পন্ন!",
+                        "✨ No pending floating sessions — all completed!",
                         Toast.LENGTH_SHORT
                     ).show()
                     refreshNotificationOrStopIfIdle()
@@ -882,7 +892,7 @@ class FloatingTaskBoardService : Service() {
             FloatingBoardStore.setBoardActiveFlag(applicationContext, false)
             Toast.makeText(
                 applicationContext,
-                "🎉 সব ফ্লোটিং সেশন সম্পন্ন হয়েছে!",
+                "🎉 All floating sessions completed!",
                 Toast.LENGTH_SHORT
             ).show()
             refreshNotificationOrStopIfIdle()

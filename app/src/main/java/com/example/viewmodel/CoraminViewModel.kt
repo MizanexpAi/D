@@ -697,7 +697,7 @@ class CoraminViewModel(
             val rem = com.example.audio.VoiceReminderEngine.getHabitLockRemainingLabel(appContext, habit.id)
             android.widget.Toast.makeText(
                 appContext,
-                "🔒 এই হ্যাবিটটি লক করা আছে ($rem)! রিসেট করতে আগে আনলক করুন।",
+                "🔒 Habit is locked ($rem)! Unlock it first to reset.",
                 android.widget.Toast.LENGTH_SHORT
             ).show()
             return
@@ -726,7 +726,7 @@ class CoraminViewModel(
             val rem = com.example.audio.VoiceReminderEngine.getHabitLockRemainingLabel(appContext, habitId)
             android.widget.Toast.makeText(
                 appContext,
-                "🔒 এই হ্যাবিটটি লক করা আছে ($rem)! ডিলিট করতে আগে আনলক করুন।",
+                "🔒 Habit is locked ($rem)! Unlock it first to delete.",
                 android.widget.Toast.LENGTH_SHORT
             ).show()
             return

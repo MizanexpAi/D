@@ -129,13 +129,7 @@ fun FloatingBoardControlDialog(
     val completedItems = remember(items) { items.filter { it.isCompleted } }
     val pinnedPendingCount = remember(pendingItems) { pendingItems.count { it.isPinnedToFloat } }
 
-    val colorChoices = listOf(
-        0xFF00F59B.toInt(),
-        0xFF00E5FF.toInt(),
-        0xFFFFC700.toInt(),
-        0xFF9D4EDD.toInt(),
-        0xFFFF2E93.toInt()
-    )
+    val colorChoices = com.example.ui.theme.Prismatic7HexInts
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -147,7 +141,7 @@ fun FloatingBoardControlDialog(
             modifier = Modifier
                 .fillMaxWidth(0.94f)
                 .heightIn(max = 710.dp)
-                .border(1.4.dp, FreeCyan.copy(alpha = 0.55f), RoundedCornerShape(24.dp))
+                .border(1.5.dp, com.example.ui.theme.Prismatic7HorizontalBrush, RoundedCornerShape(24.dp))
                 .testTag("floating_board_control_dialog")
         ) {
             Column(
@@ -188,13 +182,6 @@ fun FloatingBoardControlDialog(
                                 style = MaterialTheme.typography.titleMedium,
                                 color = TerminalWhite,
                                 fontWeight = FontWeight.ExtraBold
-                            )
-                            Text(
-                                text = "অ্যাপ-আইকন সাইজের ট্রান্সপারেন্ট ঘড়ি • গোল টাইমার কমে শেষ হবে • ট্যাপ করে ✓ Done দিলেই গায়েব",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = SteelSlate,
-                                fontSize = 10.sp,
-                                maxLines = 2
                             )
                         }
                     }
@@ -304,7 +291,7 @@ fun FloatingBoardControlDialog(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = "ফ্লোটিং ঘড়ি ও কুইজ টাইমারের জন্য Display Over Apps পারমিশন দিন",
+                                    text = "Allow Display Over Apps permission for floating clocks & quiz timer",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = TerminalWhite,
                                     fontWeight = FontWeight.Bold,
@@ -463,12 +450,6 @@ fun FloatingBoardControlDialog(
                                         style = MaterialTheme.typography.labelMedium,
                                         color = TerminalWhite,
                                         fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = "Morning / Afternoon / Night শিডিউল গোল ঘড়ি হয়ে ভাসবে",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = SteelSlate,
-                                        fontSize = 10.sp
                                     )
                                 }
                                 Switch(
@@ -736,7 +717,7 @@ fun FloatingBoardControlDialog(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "🎉 সব সেশন সম্পন্ন! উপরে নতুন সেশনের নাম ও সময় দিয়ে Add Clock চাপুন।",
+                                text = "🎉 All sessions completed! Enter a title above and tap Add Clock.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = SteelSlate,
                                 modifier = Modifier.padding(14.dp)
