@@ -664,13 +664,13 @@ fun RouterConfigScreen(
         }
 
         // Flagship 3-Tab Pill Segmented Control (Block Apps | Schedules | Strict & Lock)
-        val tabBarShape = RoundedCornerShape(50)
+        val tabBarShape = RoundedCornerShape(12.dp)
         Surface(
             color = BunkerSurface,
             shape = tabBarShape,
             modifier = Modifier
                 .fillMaxWidth()
-                .border(0.9.dp, BorderHairline, tabBarShape)
+                .border(1.dp, BorderHairline, tabBarShape)
         ) {
             Row(
                 modifier = Modifier
@@ -689,7 +689,7 @@ fun RouterConfigScreen(
                 BlockerSegmentTab(
                     title = "Schedules",
                     icon = Icons.Default.Schedule,
-                    accent = FreeGreen,
+                    accent = FreeCyan,
                     selected = selectedBlockerTab == 1,
                     onClick = { selectedBlockerTab = 1 },
                     modifier = Modifier.weight(1f)
@@ -697,7 +697,7 @@ fun RouterConfigScreen(
                 BlockerSegmentTab(
                     title = "Strict Lock",
                     icon = Icons.Default.Lock,
-                    accent = WarningAmber,
+                    accent = FreeCyan,
                     selected = selectedBlockerTab == 2,
                     onClick = { selectedBlockerTab = 2 },
                     modifier = Modifier.weight(1f)
@@ -718,14 +718,13 @@ fun RouterConfigScreen(
 
                 Surface(
                     color = BunkerSurface,
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .border(
                             1.dp,
-                            if (allPermissionsReady) FreeGreen.copy(alpha = 0.4f)
-                            else WarningAmber.copy(alpha = 0.6f),
-                            RoundedCornerShape(18.dp)
+                            BorderHairline,
+                            RoundedCornerShape(16.dp)
                         )
                 ) {
                     Column(
@@ -756,7 +755,7 @@ fun RouterConfigScreen(
                                     text = "Permissions ($grantedPermCount/4)",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = TerminalWhite,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.SemiBold
                                 )
                             }
 
@@ -765,27 +764,17 @@ fun RouterConfigScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Surface(
-                                    color = if (allPermissionsReady) FreeGreen.copy(alpha = 0.16f) else FreeCyan.copy(alpha = 0.16f),
-                                    shape = RoundedCornerShape(50)
+                                    color = if (allPermissionsReady) FreeGreen.copy(alpha = 0.14f) else WarningAmber.copy(alpha = 0.14f),
+                                    shape = RoundedCornerShape(6.dp)
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    Text(
+                                        text = if (allPermissionsReady) "Ready" else "$grantedPermCount/4 Active",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (allPermissionsReady) FreeGreen else WarningAmber,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 10.sp,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                    ) {
-                                        AnimeVectorSigil(
-                                            emblem = if (allPermissionsReady) AnimeEmblemType.KATANA_RAID else AnimeEmblemType.AEGIS_SHIELD,
-                                            tint = if (allPermissionsReady) FreeGreen else FreeCyan,
-                                            modifier = Modifier.size(11.dp)
-                                        )
-                                        Text(
-                                            text = if (allPermissionsReady) "Ready" else "$grantedPermCount/4",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (allPermissionsReady) FreeGreen else FreeCyan,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 10.sp
-                                        )
-                                    }
+                                    )
                                 }
                                 Icon(
                                     imageVector = if (showPermissionsExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
@@ -863,10 +852,10 @@ fun RouterConfigScreen(
                 // UNIFIED APP SHIELD — SINGLE CARD WITH CATEGORY SHORTCUTS + APP LOGO GRID
                 Surface(
                     color = BunkerSurface,
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.dp, BorderHairline, RoundedCornerShape(18.dp))
+                        .border(1.dp, BorderHairline, RoundedCornerShape(16.dp))
                 ) {
                     Column(
                         modifier = Modifier
@@ -883,7 +872,7 @@ fun RouterConfigScreen(
                             leadingIcon = Icons.Default.Shield,
                             accentColor = FreeCyan,
                             badgeText = "$blockedCount Blocked",
-                            badgeColor = if (blockedCount > 0) LockdownRed else SteelSlate,
+                            badgeColor = if (blockedCount > 0) FreeCyan else SteelSlate,
                             trailingContent = {
                                 IconButton(
                                     onClick = { installedAppsRefreshTick++ },
@@ -1161,10 +1150,10 @@ fun RouterConfigScreen(
 
                 Surface(
                     color = BunkerSurface,
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.dp, FreeGreen.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+                        .border(1.dp, BorderHairline, RoundedCornerShape(16.dp))
                 ) {
                     Column(
                         modifier = Modifier
@@ -1342,16 +1331,16 @@ fun RouterConfigScreen(
                 // Customizable Morning, Afternoon & Night Study Slots Card (Collapsible)
                 Surface(
                     color = BunkerSurface,
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.dp, BorderHairline, RoundedCornerShape(18.dp))
+                        .border(1.dp, BorderHairline, RoundedCornerShape(16.dp))
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         val activeSlotCount = listOf(morningScheduleEnabled, afternoonScheduleEnabled, nightScheduleEnabled).count { it }
                         ProfessionalSectionHeader(
@@ -2323,25 +2312,25 @@ fun RouterConfigScreen(
 
                                 if (!isLocationWifiScanGranted) {
                                     Surface(
-                                        color = ObsidianBlack.copy(alpha = 0.85f),
+                                        color = ElevatedBunker,
                                         shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .border(1.dp, WarningAmber.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                                            .border(1.dp, WarningAmber.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
                                     ) {
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                                                .padding(horizontal = 12.dp, vertical = 10.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
-                                            Column(modifier = Modifier.weight(1f)) {
+                                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                                 Text(
-                                                    text = "📡 Background Wi-Fi Router Scan Permission",
+                                                    text = "Background Wi-Fi Router Scan Permission",
                                                     style = MaterialTheme.typography.labelMedium,
-                                                    color = WarningAmber,
-                                                    fontWeight = FontWeight.Bold
+                                                    color = TerminalWhite,
+                                                    fontWeight = FontWeight.SemiBold
                                                 )
                                                 Text(
                                                     text = "Allow Location/Wi-Fi Scan so Coramin can detect if your Home Router is in range even when Mobile Data is on.",
@@ -2918,33 +2907,18 @@ private fun QuickShieldLogoTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val activeAccent = if (blocked) LockdownRed else brandAccent
-    val tileShape = RoundedCornerShape(15.dp)
+    val activeAccent = if (blocked) FreeCyan else brandAccent
+    val tileShape = RoundedCornerShape(12.dp)
 
     Surface(
-        color = Color.Transparent,
+        color = if (blocked) FreeCyan.copy(alpha = 0.12f) else ElevatedBunker,
         shape = tileShape,
         modifier = modifier
             .height(54.dp)
             .clip(tileShape)
-            .background(
-                brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                    colors = if (blocked) {
-                        listOf(
-                            LockdownRed.copy(alpha = 0.24f),
-                            ObsidianBlack.copy(alpha = 0.92f)
-                        )
-                    } else {
-                        listOf(
-                            brandAccent.copy(alpha = 0.14f),
-                            ObsidianBlack.copy(alpha = 0.85f)
-                        )
-                    }
-                )
-            )
             .border(
-                width = if (blocked) 1.4.dp else 1.dp,
-                color = if (blocked) LockdownRed.copy(alpha = 0.85f) else brandAccent.copy(alpha = 0.35f),
+                width = 1.dp,
+                color = if (blocked) FreeCyan.copy(alpha = 0.65f) else BorderHairline,
                 shape = tileShape
             )
             .clickable {
@@ -2959,15 +2933,15 @@ private fun QuickShieldLogoTile(
             Box(
                 modifier = Modifier
                     .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(activeAccent.copy(alpha = 0.18f)),
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(activeAccent.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = label,
                     tint = activeAccent,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(19.dp)
                 )
             }
 
@@ -2976,17 +2950,17 @@ private fun QuickShieldLogoTile(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(4.dp)
-                        .size(15.dp)
+                        .size(14.dp)
                         .clip(CircleShape)
-                        .background(LockdownRed)
+                        .background(FreeCyan)
                         .border(1.dp, ObsidianBlack, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Lock,
                         contentDescription = "Blocked",
-                        tint = TerminalWhite,
-                        modifier = Modifier.size(9.dp)
+                        tint = ObsidianBlack,
+                        modifier = Modifier.size(8.5.dp)
                     )
                 }
             }
@@ -3020,36 +2994,20 @@ private fun InstalledAppLogoTile(
             else -> Icons.Default.Apps to FreeCyan
         }
     }
-    val (_, fallbackAccent) = fallbackLogo
-    val tileShape = RoundedCornerShape(16.dp)
+    val tileShape = RoundedCornerShape(12.dp)
 
     Surface(
-        color = Color.Transparent,
+        color = if (app.isBlocked) ObsidianBlack else ElevatedBunker,
         shape = tileShape,
         modifier = modifier
             .aspectRatio(1f)
             .clip(tileShape)
-            .background(
-                brush = androidx.compose.ui.graphics.Brush.radialGradient(
-                    colors = if (app.isBlocked) {
-                        listOf(
-                            LockdownRed.copy(alpha = 0.22f),
-                            ObsidianBlack.copy(alpha = 0.92f)
-                        )
-                    } else {
-                        listOf(
-                            ElevatedBunker.copy(alpha = 0.95f),
-                            ObsidianBlack.copy(alpha = 0.85f)
-                        )
-                    }
-                )
-            )
             .border(
-                width = if (app.isBlocked) 1.4.dp else 1.dp,
-                color = if (app.isOneWayLocked || app.isBlocked) {
-                    LockdownRed.copy(alpha = 0.85f)
-                } else {
-                    fallbackAccent.copy(alpha = 0.28f)
+                width = 1.dp,
+                color = when {
+                    app.isOneWayLocked -> WarningAmber.copy(alpha = 0.7f)
+                    app.isBlocked -> FreeCyan.copy(alpha = 0.6f)
+                    else -> BorderHairline
                 },
                 shape = tileShape
             )
@@ -3064,11 +3022,11 @@ private fun InstalledAppLogoTile(
                     bitmap = imageBitmap,
                     contentDescription = app.appName,
                     colorFilter = if (app.isBlocked) greyscaleFilter else null,
-                    alpha = if (app.isBlocked) 0.52f else 1f,
+                    alpha = if (app.isBlocked) 0.45f else 1f,
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(36.dp)
                         .align(Alignment.Center)
-                        .clip(RoundedCornerShape(11.dp))
+                        .clip(RoundedCornerShape(10.dp))
                 )
             } else {
                 val (fallbackIcon, fallbackTint) = fallbackLogo
@@ -3076,16 +3034,10 @@ private fun InstalledAppLogoTile(
                     modifier = Modifier
                         .size(36.dp)
                         .align(Alignment.Center)
-                        .clip(RoundedCornerShape(11.dp))
+                        .clip(RoundedCornerShape(10.dp))
                         .background(
-                            if (app.isBlocked) SteelSlate.copy(alpha = 0.14f)
-                            else fallbackTint.copy(alpha = 0.18f)
-                        )
-                        .border(
-                            width = 1.dp,
-                            color = if (app.isBlocked) SteelSlate.copy(alpha = 0.3f)
-                            else fallbackTint.copy(alpha = 0.45f),
-                            shape = RoundedCornerShape(11.dp)
+                            if (app.isBlocked) SteelSlate.copy(alpha = 0.12f)
+                            else fallbackTint.copy(alpha = 0.14f)
                         ),
                     contentAlignment = Alignment.Center
                 ) {
@@ -3093,7 +3045,7 @@ private fun InstalledAppLogoTile(
                         imageVector = fallbackIcon,
                         contentDescription = app.appName,
                         tint = if (app.isBlocked) SteelSlate else fallbackTint,
-                        modifier = Modifier.size(21.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
@@ -3103,36 +3055,36 @@ private fun InstalledAppLogoTile(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(4.dp)
-                        .size(16.dp)
+                        .size(15.dp)
                         .clip(CircleShape)
-                        .background(LockdownRed)
+                        .background(if (app.isOneWayLocked) WarningAmber else FreeCyan)
                         .border(1.dp, ObsidianBlack, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Lock,
                         contentDescription = "Blocked",
-                        tint = TerminalWhite,
-                        modifier = Modifier.size(9.5.dp)
+                        tint = ObsidianBlack,
+                        modifier = Modifier.size(9.dp)
                     )
                 }
             }
 
             if (app.usageMinutesToday > 0) {
                 Surface(
-                    color = ObsidianBlack.copy(alpha = 0.90f),
-                    shape = RoundedCornerShape(50),
+                    color = ObsidianBlack.copy(alpha = 0.92f),
+                    shape = RoundedCornerShape(4.dp),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(bottom = 2.dp)
-                        .border(0.7.dp, BorderHairline, RoundedCornerShape(50))
+                        .border(0.7.dp, BorderHairline, RoundedCornerShape(4.dp))
                 ) {
                     Text(
                         text = "${app.usageMinutesToday}m",
                         fontFamily = JetBrainsMonoFontFamily,
                         fontSize = 8.sp,
                         color = if (app.usageMinutesToday >= 30) WarningAmber else FreeCyan,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                     )
@@ -3151,25 +3103,15 @@ private fun BlockerSegmentTab(
     modifier: Modifier = Modifier,
     accent: Color = FreeCyan
 ) {
-    val pillShape = RoundedCornerShape(12.dp)
+    val pillShape = RoundedCornerShape(8.dp)
     Surface(
-        color = Color.Transparent,
+        color = if (selected) accent.copy(alpha = 0.16f) else Color.Transparent,
         shape = pillShape,
         modifier = modifier
             .clip(pillShape)
             .then(
                 if (selected) {
-                    Modifier
-                        .background(
-                            brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                colors = listOf(
-                                    accent.copy(alpha = 0.24f),
-                                    ElevatedBunker
-                                )
-                            ),
-                            shape = pillShape
-                        )
-                        .border(1.2.dp, accent.copy(alpha = 0.75f), pillShape)
+                    Modifier.border(1.dp, accent.copy(alpha = 0.6f), pillShape)
                 } else {
                     Modifier
                 }
@@ -3195,7 +3137,7 @@ private fun BlockerSegmentTab(
                 text = title,
                 style = MaterialTheme.typography.labelSmall,
                 color = if (selected) TerminalWhite else SteelSlate,
-                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

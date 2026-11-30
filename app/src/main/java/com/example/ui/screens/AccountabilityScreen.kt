@@ -93,21 +93,25 @@ fun AccountabilityScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // 1. Flagship Study Journal Summary Card
+        // 1. Study Journal Summary Card
         item {
-            com.example.ui.components.TeHardwareChassisPanel(
-                showRedLed = false
+            Surface(
+                color = BunkerSurface,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, BorderHairline, RoundedCornerShape(16.dp))
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 18.dp),
+                        .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     com.example.ui.components.ProfessionalSectionHeader(
                         title = "Study Journal",
                         infoText = "Log your daily study chapters and review blocked app history. Completing at least 15 minutes of reading or 1 habit/task clears your daily goal.",
-                        accentColor = FreeGreen,
+                        accentColor = FreeCyan,
                         badgeText = if (isNoZeroDayCleared) "Goal Cleared" else "In Progress",
                         badgeColor = if (isNoZeroDayCleared) FreeGreen else WarningAmber
                     )
@@ -141,13 +145,17 @@ fun AccountabilityScreen(
 
         // 2. Study Log Entry Composer
         item {
-            com.example.ui.components.TeHardwareChassisPanel(
-                showRedLed = false
+            Surface(
+                color = BunkerSurface,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, BorderHairline, RoundedCornerShape(16.dp))
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 18.dp),
+                        .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     com.example.ui.components.ProfessionalSectionHeader(
@@ -161,27 +169,41 @@ fun AccountabilityScreen(
                         value = proofDraft,
                         onValueChange = { proofDraft = it },
                         placeholder = { Text("What did you study or finish today?") },
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("input_daily_proof")
                     )
 
-                    com.example.ui.components.TeTactileKeycap(
-                        label = "Save Study Entry",
-                        leadingIcon = Icons.Default.Send,
-                        isPrimary = true,
-                        height = 50.dp,
+                    Button(
                         onClick = {
                             if (proofDraft.isNotBlank()) {
                                 onCommitProofLog(proofDraft)
                                 proofDraft = ""
                             }
                         },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = FreeCyan,
+                            contentColor = ObsidianBlack
+                        ),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .height(48.dp)
                             .testTag("btn_submit_daily_proof")
-                    )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Send,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Save Study Entry",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
         }
@@ -191,18 +213,25 @@ fun AccountabilityScreen(
             Text(
                 text = "Saved Entries (${proofLogs.size})",
                 style = MaterialTheme.typography.titleSmall,
-                color = SteelSlate
+                color = SteelSlate,
+                fontWeight = FontWeight.SemiBold
             )
         }
 
         if (proofLogs.isEmpty()) {
             item {
-                com.example.ui.components.TeOledWell(modifier = Modifier.fillMaxWidth()) {
+                Surface(
+                    color = BunkerSurface,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, BorderHairline, RoundedCornerShape(16.dp))
+                ) {
                     Text(
                         text = "No study entries recorded yet.",
                         style = MaterialTheme.typography.bodySmall,
                         color = SteelSlate,
-                        modifier = Modifier.padding(14.dp)
+                        modifier = Modifier.padding(16.dp)
                     )
                 }
             }
@@ -358,26 +387,29 @@ private fun JournalStatBox(
     accent: Color,
     modifier: Modifier = Modifier
 ) {
-    com.example.ui.components.TeOledWell(modifier = modifier) {
+    Surface(
+        color = ElevatedBunker,
+        shape = RoundedCornerShape(12.dp),
+        modifier = modifier.border(1.dp, BorderHairline, RoundedCornerShape(12.dp))
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 10.dp),
+                .padding(horizontal = 10.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
                 text = value,
-                fontFamily = com.example.ui.theme.DotMatrixFontFamily,
-                fontSize = 17.sp,
+                fontFamily = JetBrainsMonoFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 18.sp,
                 color = accent,
                 maxLines = 1
             )
             Text(
                 text = label,
-                fontFamily = com.example.ui.theme.TechMonoFontFamily,
-                fontSize = 9.sp,
-                letterSpacing = 0.6.sp,
+                style = MaterialTheme.typography.labelSmall,
                 color = SteelSlate,
                 maxLines = 1
             )

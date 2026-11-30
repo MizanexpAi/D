@@ -146,7 +146,7 @@ fun Doomscroll357GuardCard(
 
     Surface(
         color = BunkerSurface,
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(16.dp),
         modifier = modifier
             .fillMaxWidth()
             .testTag("doomscroll_357_guard_card")
@@ -154,9 +154,9 @@ fun Doomscroll357GuardCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, BorderHairline, RoundedCornerShape(10.dp))
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .border(1.dp, BorderHairline, RoundedCornerShape(16.dp))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Header (Tap to Expand / Collapse)
             ProfessionalSectionHeader(
@@ -638,18 +638,18 @@ private fun DoomscrollAppPickerDialog(
     ) {
         Surface(
             color = BunkerSurface,
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(20.dp),
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .heightIn(max = 620.dp)
-                .border(1.3.dp, FreeCyan.copy(alpha = 0.55f), RoundedCornerShape(22.dp))
+                .border(1.dp, BorderHairline, RoundedCornerShape(20.dp))
                 .testTag("dialog_doomscroll_357_apps")
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -794,11 +794,11 @@ private fun DoomscrollAppPickerDialog(
 
                 Button(
                     onClick = onDismiss,
-                    colors = ButtonDefaults.buttonColors(containerColor = FreeGreen, contentColor = ObsidianBlack),
+                    colors = ButtonDefaults.buttonColors(containerColor = FreeCyan, contentColor = ObsidianBlack),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Done", fontWeight = FontWeight.ExtraBold)
+                    Text("Done", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

@@ -137,11 +137,11 @@ fun FloatingBoardControlDialog(
     ) {
         Surface(
             color = BunkerSurface,
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(20.dp),
             modifier = Modifier
                 .fillMaxWidth(0.94f)
                 .heightIn(max = 710.dp)
-                .border(1.5.dp, com.example.ui.theme.Prismatic7HorizontalBrush, RoundedCornerShape(24.dp))
+                .border(1.dp, BorderHairline, RoundedCornerShape(20.dp))
                 .testTag("floating_board_control_dialog")
         ) {
             Column(
@@ -199,24 +199,24 @@ fun FloatingBoardControlDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(ObsidianBlack.copy(alpha = 0.72f))
-                        .border(1.dp, BorderHairline, RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(ObsidianBlack)
+                        .border(1.dp, BorderHairline, RoundedCornerShape(12.dp))
                         .padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     val isClocksTab = activeTab == 0
                     val isQuizTab = activeTab == 1
                     Surface(
-                        color = if (isClocksTab) FreeCyan.copy(alpha = 0.22f) else Color.Transparent,
-                        shape = RoundedCornerShape(10.dp),
+                        color = if (isClocksTab) FreeCyan.copy(alpha = 0.16f) else Color.Transparent,
+                        shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(8.dp))
                             .border(
                                 width = if (isClocksTab) 1.dp else 0.dp,
-                                color = if (isClocksTab) FreeCyan.copy(alpha = 0.7f) else Color.Transparent,
-                                shape = RoundedCornerShape(10.dp)
+                                color = if (isClocksTab) FreeCyan.copy(alpha = 0.6f) else Color.Transparent,
+                                shape = RoundedCornerShape(8.dp)
                             )
                             .clickable {
                                 SoundEngine.playAnimeTap()
@@ -224,27 +224,28 @@ fun FloatingBoardControlDialog(
                             }
                             .testTag("tab_floating_study_clocks")
                     ) {
-                        Text(
-                            text = "⏱️ Study Clocks ($pinnedPendingCount)",
-                            color = if (isClocksTab) FreeCyan else SteelSlate,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 11.5.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)
-                        )
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)) {
+                            Text(
+                                text = "Study Clocks ($pinnedPendingCount)",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (isClocksTab) FreeCyan else SteelSlate,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
 
                     Surface(
-                        color = if (isQuizTab) FreeGreen.copy(alpha = 0.22f) else Color.Transparent,
-                        shape = RoundedCornerShape(10.dp),
+                        color = if (isQuizTab) FreeCyan.copy(alpha = 0.16f) else Color.Transparent,
+                        shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(8.dp))
                             .border(
                                 width = if (isQuizTab) 1.dp else 0.dp,
-                                color = if (isQuizTab) FreeGreen.copy(alpha = 0.7f) else Color.Transparent,
-                                shape = RoundedCornerShape(10.dp)
+                                color = if (isQuizTab) FreeCyan.copy(alpha = 0.6f) else Color.Transparent,
+                                shape = RoundedCornerShape(8.dp)
                             )
                             .clickable {
                                 SoundEngine.playAnimeTap()
@@ -252,19 +253,20 @@ fun FloatingBoardControlDialog(
                             }
                             .testTag("tab_floating_quiz_timer")
                     ) {
-                        Text(
-                            text = if (quizState.isFloatingVisible) {
-                                "⚡ Quiz Q ${quizState.currentQuestionNumber}/${quizState.config.totalQuestions}"
-                            } else {
-                                "⚡ Quiz Timer"
-                            },
-                            color = if (isQuizTab) FreeGreen else if (quizState.isFloatingVisible) FreeCyan else SteelSlate,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 11.5.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)
-                        )
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)) {
+                            Text(
+                                text = if (quizState.isFloatingVisible) {
+                                    "Quiz Q ${quizState.currentQuestionNumber}/${quizState.config.totalQuestions}"
+                                } else {
+                                    "Quiz Timer"
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (isQuizTab) FreeCyan else if (quizState.isFloatingVisible) FreeCyan else SteelSlate,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
 
@@ -393,14 +395,14 @@ fun FloatingBoardControlDialog(
 
                     // Transparency Slider + Auto-Float Study Schedule Toggle
                     Surface(
-                        color = ObsidianBlack.copy(alpha = 0.65f),
-                        shape = RoundedCornerShape(14.dp),
+                        color = ElevatedBunker,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(1.dp, BorderHairline, RoundedCornerShape(14.dp))
+                            .border(1.dp, BorderHairline, RoundedCornerShape(12.dp))
                     ) {
                         Column(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Row(
@@ -409,17 +411,17 @@ fun FloatingBoardControlDialog(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = "🫧 Transparent Glass Level",
+                                    text = "Overlay Opacity",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = TerminalWhite,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
                                     text = "${100 - glassOpacity}% Clear",
                                     fontFamily = JetBrainsMonoFontFamily,
                                     color = FreeCyan,
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold
                                 )
                             }
                             Slider(
@@ -434,7 +436,7 @@ fun FloatingBoardControlDialog(
                                 colors = SliderDefaults.colors(
                                     thumbColor = FreeCyan,
                                     activeTrackColor = FreeCyan,
-                                    inactiveTrackColor = ElevatedBunker
+                                    inactiveTrackColor = ObsidianBlack
                                 ),
                                 modifier = Modifier.height(28.dp)
                             )
@@ -446,10 +448,10 @@ fun FloatingBoardControlDialog(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "📅 Study Schedule Clocks",
+                                        text = "Study Schedule Clocks",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = TerminalWhite,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.SemiBold
                                     )
                                 }
                                 Switch(
@@ -479,9 +481,9 @@ fun FloatingBoardControlDialog(
                                 ) {
                                     Text(
                                         text = "+ Import $unimportedMicroCount Reader Tasks as Floating Clocks",
-                                        color = WarningAmber,
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.Bold
+                                        color = FreeCyan,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold
                                     )
                                 }
                             }
@@ -490,15 +492,15 @@ fun FloatingBoardControlDialog(
 
                     // Add New Session / Night-Before Task with Start → End Countdown Clock
                     Surface(
-                        color = ObsidianBlack.copy(alpha = 0.72f),
+                        color = ElevatedBunker,
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(1.dp, FreeGreen.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+                            .border(1.dp, BorderHairline, RoundedCornerShape(16.dp))
                     ) {
                         Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -506,24 +508,25 @@ fun FloatingBoardControlDialog(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = "⏱️ Tomorrow's Routine / Night-Before Clock",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = FreeGreen,
-                                    fontWeight = FontWeight.ExtraBold
+                                    text = "New Study Routine Clock",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = TerminalWhite,
+                                    fontWeight = FontWeight.SemiBold
                                 )
                                 Surface(
-                                    color = if (useTimerClock) FreeCyan.copy(alpha = 0.18f) else ElevatedBunker,
+                                    color = if (useTimerClock) FreeCyan.copy(alpha = 0.16f) else ObsidianBlack,
                                     shape = RoundedCornerShape(50),
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(50))
+                                        .border(1.dp, if (useTimerClock) FreeCyan.copy(alpha = 0.5f) else BorderHairline, RoundedCornerShape(50))
                                         .clickable { useTimerClock = !useTimerClock }
                                 ) {
                                     Text(
-                                        text = if (useTimerClock) "⏱️ Clock ON" else "No Timer",
+                                        text = if (useTimerClock) "Timer ON" else "No Timer",
                                         color = if (useTimerClock) FreeCyan else SteelSlate,
-                                        fontSize = 9.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                     )
                                 }
                             }
@@ -686,7 +689,7 @@ fun FloatingBoardControlDialog(
                                         }
                                     },
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = FreeGreen,
+                                        containerColor = FreeCyan,
                                         contentColor = ObsidianBlack
                                     ),
                                     shape = RoundedCornerShape(12.dp),
@@ -695,7 +698,7 @@ fun FloatingBoardControlDialog(
                                 ) {
                                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Add Clock", fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                                    Text("Add Clock", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                                 }
                             }
                         }
@@ -703,21 +706,22 @@ fun FloatingBoardControlDialog(
 
                     // Active Floating Clocks Queue
                     Text(
-                        text = "ACTIVE CLOCK WINDOWS (${pendingItems.size})",
-                        fontFamily = JetBrainsMonoFontFamily,
-                        color = FreeCyan,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 10.5.sp
+                        text = "Active Clock Windows (${pendingItems.size})",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = SteelSlate,
+                        fontWeight = FontWeight.SemiBold
                     )
 
                     if (pendingItems.isEmpty()) {
                         Surface(
-                            color = ObsidianBlack.copy(alpha = 0.45f),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth()
+                            color = ElevatedBunker,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, BorderHairline, RoundedCornerShape(12.dp))
                         ) {
                             Text(
-                                text = "🎉 All sessions completed! Enter a title above and tap Add Clock.",
+                                text = "All sessions completed. Enter a title above and tap Add Clock.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = SteelSlate,
                                 modifier = Modifier.padding(14.dp)
@@ -832,12 +836,13 @@ fun FloatingBoardControlDialog(
         AlertDialog(
             onDismissRequest = { editingItem = null },
             containerColor = BunkerSurface,
+            shape = RoundedCornerShape(20.dp),
             title = {
                 Text(
-                    text = "✏️ Rename Session & Clock Time",
+                    text = "Rename Session & Clock Time",
                     style = MaterialTheme.typography.titleMedium,
                     color = TerminalWhite,
-                    fontWeight = FontWeight.ExtraBold
+                    fontWeight = FontWeight.SemiBold
                 )
             },
             text = {
@@ -1004,14 +1009,14 @@ private fun FloatingItemManageRow(
                         )
                         Text(
                             text = if (windowText.isNotBlank()) {
-                                "⏱️ $windowText • ${clockSnap.compactText}"
+                                "$windowText • ${clockSnap.compactText}"
                             } else {
                                 item.type.badgeLabel
                             },
                             fontFamily = JetBrainsMonoFontFamily,
                             color = accent,
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

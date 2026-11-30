@@ -298,20 +298,24 @@ private fun PdfLibraryHubView(
             .testTag("pdf_library_hub"),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. Flagship Editorial Study Library Header
-        com.example.ui.components.TeHardwareChassisPanel(
-            showRedLed = false
+        // 1. Study Library Header Card
+        Surface(
+            color = BunkerSurface,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, BorderHairline, RoundedCornerShape(16.dp))
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 18.dp),
+                    .padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
                         text = "Study Library",
@@ -329,15 +333,19 @@ private fun PdfLibraryHubView(
 
                 Spacer(modifier = Modifier.width(12.dp))
 
-                com.example.ui.components.TeOledWell {
+                Surface(
+                    color = ElevatedBunker,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.border(1.dp, BorderHairline, RoundedCornerShape(12.dp))
+                ) {
                     Column(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
                             text = "${todayActiveReadingSeconds / 60L}m",
-                            fontFamily = com.example.ui.theme.SpaceGroteskFontFamily,
-                            fontWeight = FontWeight.Bold,
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontWeight = FontWeight.SemiBold,
                             color = FreeCyan,
                             fontSize = 18.sp,
                             maxLines = 1
@@ -352,34 +360,69 @@ private fun PdfLibraryHubView(
             }
         }
 
-        // 2. Pill Action Row (Import PDF | Focus Audio)
+        // 2. Action Row (Import PDF | Focus Audio)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            com.example.ui.components.TeTactileKeycap(
-                label = "Import PDF",
-                leadingIcon = Icons.Default.Add,
-                isPrimary = true,
-                height = 48.dp,
+            Button(
                 onClick = onImportPdf,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = FreeCyan,
+                    contentColor = ObsidianBlack
+                ),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .weight(1.1f)
+                    .height(48.dp)
                     .testTag("btn_upload_pdf")
-            )
+            ) {
+                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Import PDF",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
 
-            com.example.ui.components.TeTactileKeycap(
-                label = if (isAudioPlaying) "40Hz Playing" else "Focus Audio",
-                leadingIcon = Icons.Default.Headphones,
-                accentDot = if (isAudioPlaying) FreeGreen else null,
-                isPrimary = false,
-                height = 48.dp,
-                onClick = onOpenAudioModal,
+            Surface(
+                color = BunkerSurface,
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .weight(0.9f)
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .border(
+                        1.dp,
+                        if (isAudioPlaying) FreeCyan.copy(alpha = 0.5f) else BorderHairline,
+                        RoundedCornerShape(12.dp)
+                    )
+                    .clickable(onClick = onOpenAudioModal)
                     .testTag("deep_focus_mini_player_bar")
-            )
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Headphones,
+                        contentDescription = null,
+                        tint = if (isAudioPlaying) FreeCyan else SteelSlate,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (isAudioPlaying) "Audio Active" else "Sound Mixer",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (isAudioPlaying) FreeCyan else TerminalWhite,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1
+                    )
+                }
+            }
         }
 
         // 3. Resume Last Opened PDF Card (Quick 1-Tap Entry into PDF Window)
@@ -389,11 +432,11 @@ private fun PdfLibraryHubView(
                 .coerceIn(0, 100)
             Surface(
                 color = BunkerSurface,
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .border(1.3.dp, FreeCyan.copy(alpha = 0.65f), RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(16.dp))
+                    .border(1.dp, FreeCyan.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
                     .clickable { onOpenBook(selectedBook) }
                     .testTag("card_resume_selected_pdf")
             ) {
@@ -493,11 +536,10 @@ private fun PdfLibraryHubView(
 
         // 4. All PDF Books Option List
         Text(
-            text = "PDF BOOKS & SHELF (${books.size})",
-            fontFamily = JetBrainsMonoFontFamily,
-            color = FreeCyan,
-            fontWeight = FontWeight.Bold,
-            fontSize = 11.sp
+            text = "Documents (${books.size})",
+            style = MaterialTheme.typography.titleSmall,
+            color = SteelSlate,
+            fontWeight = FontWeight.SemiBold
         )
 
         if (books.isEmpty()) {
@@ -630,9 +672,9 @@ private fun PdfLibraryHubView(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, FreeGreen.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .border(1.dp, BorderHairline, RoundedCornerShape(16.dp))
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -640,23 +682,23 @@ private fun PdfLibraryHubView(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "✅ Session Study Checklist",
-                        style = MaterialTheme.typography.titleSmall,
+                        text = "Session Study Checklist",
+                        style = MaterialTheme.typography.titleMedium,
                         color = TerminalWhite,
-                        fontWeight = FontWeight.ExtraBold
+                        fontWeight = FontWeight.SemiBold
                     )
                     Surface(
-                        color = FreeGreen.copy(alpha = 0.18f),
+                        color = FreeCyan.copy(alpha = 0.14f),
                         shape = RoundedCornerShape(50),
                         modifier = Modifier.testTag("toggle_micro_tasks_button")
                     ) {
                         Text(
                             text = "$completedTasks/${microTasks.size} Done",
                             fontFamily = JetBrainsMonoFontFamily,
-                            color = FreeGreen,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 10.5.sp,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                            color = FreeCyan,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
                     }
                 }
@@ -671,7 +713,7 @@ private fun PdfLibraryHubView(
                         onValueChange = onNewTaskTitleChange,
                         placeholder = { Text("Add a chapter or study goal...", style = MaterialTheme.typography.bodySmall) },
                         singleLine = true,
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("input_micro_task")
@@ -682,9 +724,9 @@ private fun PdfLibraryHubView(
                                 onAddMicroTask(newTaskTitle)
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = FreeGreen, contentColor = ObsidianBlack),
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = FreeCyan, contentColor = ObsidianBlack),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
                         modifier = Modifier.testTag("btn_add_micro_task")
                     ) {
                         Icon(Icons.Default.Add, contentDescription = "Add Task")

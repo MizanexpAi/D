@@ -3,11 +3,7 @@ package com.example.ui.screens
 import android.content.Context
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -42,7 +38,6 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -61,7 +56,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -70,6 +64,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -79,10 +74,8 @@ import com.example.service.CoraminFocusAccessibilityService
 import com.example.ui.components.TeDotProgressBar
 import com.example.ui.components.TeHardwareChassisPanel
 import com.example.ui.components.TeHardwarePillSwitch
-import com.example.ui.components.TeOledWell
 import com.example.ui.components.TeStepSequencerPadMatrix
 import com.example.ui.components.TeTactileKeycap
-import com.example.ui.theme.AppThemeController
 import com.example.ui.theme.BorderHairline
 import com.example.ui.theme.BunkerSurface
 import com.example.ui.theme.ElevatedBunker
@@ -90,16 +83,9 @@ import com.example.ui.theme.FreeCyan
 import com.example.ui.theme.FreeGreen
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LockdownRed
-import com.example.ui.theme.ObsidianBlack
-import com.example.ui.theme.RoyalViolet
-import com.example.ui.theme.SpaceGroteskFontFamily
 import com.example.ui.theme.SteelSlate
-import com.example.ui.theme.TeCreamKeycap
-import com.example.ui.theme.TeKeycapInk
 import com.example.ui.theme.TeRecessedTrack
-import com.example.ui.theme.TeSignalRed
 import com.example.ui.theme.TerminalWhite
-import com.example.ui.theme.WarningAmber
 import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.PI
@@ -137,7 +123,6 @@ fun AnalyticsHabitMonitorScreen(
     var selectedDayIndex by remember(sortedDays.size) {
         mutableIntStateOf((sortedDays.size - 1).coerceAtLeast(0))
     }
-    // 0 = Focus & Insights, 1 = Audio & Guard
     var selectedSubTab by remember { mutableIntStateOf(0) }
     var habitLockRefreshTick by remember { mutableIntStateOf(0) }
 
@@ -161,7 +146,7 @@ fun AnalyticsHabitMonitorScreen(
     LaunchedEffect(Unit) { chartVisible = true }
     val animProgress by animateFloatAsState(
         targetValue = if (chartVisible) 1f else 0f,
-        animationSpec = tween(durationMillis = 750, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
         label = "statsProgress"
     )
 
@@ -196,27 +181,18 @@ fun AnalyticsHabitMonitorScreen(
     val remMins = (remainingCycleSeconds / 60).coerceAtLeast(0)
     val remSecs = (remainingCycleSeconds % 60).coerceAtLeast(0)
     val cycleTimerText = String.format(Locale.US, "%02d:%02d", remMins, remSecs)
-    val cycleFraction = (remainingCycleSeconds / (selectedPresetMins * 60f)).coerceIn(0.06f, 1f)
+    val cycleFraction = (remainingCycleSeconds / (selectedPresetMins * 60f)).coerceIn(0.04f, 1f)
 
     val primaryHabit = habits.firstOrNull()
     val completedHabitsToday = habits.count { it.lastCompletedEpochDay == todayEpoch }
-    val isLight = AppThemeController.isLightMode
 
-    val ringPrimaryColor by animateColorAsState(
+    val timerAccent by animateColorAsState(
         targetValue = when {
             isHardLockActive -> LockdownRed
             is57mLockActive -> FreeCyan
             else -> FreeGreen
         },
-        label = "ringPrimary"
-    )
-    val ringSecondaryColor by animateColorAsState(
-        targetValue = when {
-            isHardLockActive -> WarningAmber
-            is57mLockActive -> RoyalViolet
-            else -> FreeCyan
-        },
-        label = "ringSecondary"
+        label = "timerAccent"
     )
 
     LazyColumn(
@@ -228,20 +204,18 @@ fun AnalyticsHabitMonitorScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // =========================================================================
-        // 1. FLAGSHIP LIVING FOCUS RING HERO (OPAL / OURA / LINEAR GRADE)
+        // 1. MINIMALIST FOCUS TIMER HERO CARD (MATERIAL 3 DARK)
         // =========================================================================
         item {
-            TeHardwareChassisPanel(
-                showRedLed = false
-            ) {
+            TeHardwareChassisPanel(showRedLed = false) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp, vertical = 22.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(18.dp)
+                    verticalArrangement = Arrangement.spacedBy(20.dp)
                 ) {
-                    // Top Row: Clean Section Identity + Interactive Shield Chip
+                    // Clean Header Row + Subtle Shield Status Chip
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -249,7 +223,7 @@ fun AnalyticsHabitMonitorScreen(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = "Focus Session",
+                                text = "Focus Timer",
                                 style = MaterialTheme.typography.titleLarge,
                                 color = TerminalWhite
                             )
@@ -267,11 +241,11 @@ fun AnalyticsHabitMonitorScreen(
                         }
 
                         Surface(
-                            color = ringPrimaryColor.copy(alpha = 0.14f),
-                            shape = RoundedCornerShape(50),
+                            color = ElevatedBunker,
+                            shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .border(1.dp, ringPrimaryColor.copy(alpha = 0.32f), RoundedCornerShape(50))
+                                .clip(RoundedCornerShape(10.dp))
+                                .border(1.dp, BorderHairline, RoundedCornerShape(10.dp))
                                 .clickable {
                                     com.example.audio.SoundEngine.playAnimeTap()
                                     onNavigateToBlocker()
@@ -279,52 +253,49 @@ fun AnalyticsHabitMonitorScreen(
                                 .testTag("btn_home_shield_pill")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Shield,
                                     contentDescription = "Focus Shield",
-                                    tint = ringPrimaryColor,
+                                    tint = timerAccent,
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Text(
                                     text = if (isHardLockActive) "Locked" else "Shield",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = ringPrimaryColor,
-                                    fontWeight = FontWeight.SemiBold
+                                    color = TerminalWhite
                                 )
                             }
                         }
                     }
 
-                    // 248dp Luminous Breathing Focus Ring
-                    OpalLivingFocusRing(
+                    // Crisp Minimalist Circular Progress Ring with High-Contrast Tabular Numerals
+                    MinimalFocusTimerRing(
                         progress = cycleFraction * animProgress,
                         timerText = cycleTimerText,
                         phaseLabel = when {
-                            isHardLockActive -> "HARD LOCK"
-                            is57mLockActive -> "DEEP FOCUS"
-                            else -> "BREAK WINDOW"
+                            isHardLockActive -> "Hard Lock"
+                            is57mLockActive -> "Deep Focus"
+                            else -> "Break Window"
                         },
-                        subLabel = "${selectedPresetMins}m cycle · $completedHabitsToday/${habits.size} habits",
-                        primaryColor = ringPrimaryColor,
-                        secondaryColor = ringSecondaryColor,
-                        isLight = isLight,
+                        subLabel = "$completedHabitsToday of ${habits.size} habits done",
+                        accentColor = timerAccent,
                         onTapRing = {
                             com.example.audio.SoundEngine.playAnimeTap()
                             onQuickStart57_3Timer()
                         }
                     )
 
-                    // Duration Preset Pill Selector (25m · 57m · 90m)
+                    // Preset Duration Selector (25 min · 57 min · 90 min)
                     Surface(
                         color = TeRecessedTrack,
-                        shape = RoundedCornerShape(50),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(0.8.dp, BorderHairline, RoundedCornerShape(50))
+                            .border(1.dp, BorderHairline, RoundedCornerShape(12.dp))
                     ) {
                         Row(
                             modifier = Modifier
@@ -335,21 +306,14 @@ fun AnalyticsHabitMonitorScreen(
                             listOf(25, 57, 90).forEach { mins ->
                                 val selected = selectedPresetMins == mins
                                 Surface(
-                                    color = if (selected) {
-                                        if (isLight) Color.White else Color(0xFF1F2433)
-                                    } else Color.Transparent,
-                                    shape = RoundedCornerShape(50),
+                                    color = if (selected) ElevatedBunker else Color.Transparent,
+                                    shape = RoundedCornerShape(9.dp),
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clip(RoundedCornerShape(50))
+                                        .clip(RoundedCornerShape(9.dp))
                                         .then(
-                                            if (selected) {
-                                                Modifier.border(
-                                                    0.8.dp,
-                                                    if (isLight) BorderHairline else Color.White.copy(alpha = 0.12f),
-                                                    RoundedCornerShape(50)
-                                                )
-                                            } else Modifier
+                                            if (selected) Modifier.border(1.dp, BorderHairline, RoundedCornerShape(9.dp))
+                                            else Modifier
                                         )
                                         .clickable {
                                             com.example.audio.SoundEngine.playAnimeTap()
@@ -359,29 +323,28 @@ fun AnalyticsHabitMonitorScreen(
                                         .testTag("focus_preset_${mins}m")
                                 ) {
                                     Text(
-                                        text = "${mins} min",
+                                        text = "$mins min",
                                         style = MaterialTheme.typography.labelLarge,
                                         color = if (selected) TerminalWhite else SteelSlate,
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                         modifier = Modifier.padding(vertical = 9.dp),
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                        textAlign = TextAlign.Center
                                     )
                                 }
                             }
                         }
                     }
 
-                    // Primary Magnetic Pill CTA + 40Hz Audio Toggle Button
+                    // Clean Distraction-Free Start Button + Quiet Audio Toggle
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         TeTactileKeycap(
-                            label = if (is57mLockActive) "Start ${selectedPresetMins}m Focus" else "Resume Deep Focus",
+                            label = if (is57mLockActive) "Start ${selectedPresetMins}m Focus" else "Resume Focus",
                             leadingIcon = Icons.Default.PlayArrow,
                             isPrimary = true,
-                            height = 52.dp,
+                            height = 50.dp,
                             onClick = {
                                 com.example.audio.SoundEngine.playAnimeTap()
                                 onQuickStart57_3Timer()
@@ -392,15 +355,15 @@ fun AnalyticsHabitMonitorScreen(
                         )
 
                         Surface(
-                            color = if (isFocusAmbiencePlaying) FreeGreen else ElevatedBunker,
-                            shape = CircleShape,
+                            color = if (isFocusAmbiencePlaying) FreeGreen.copy(alpha = 0.16f) else ElevatedBunker,
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
-                                .size(52.dp)
-                                .clip(CircleShape)
+                                .size(50.dp)
+                                .clip(RoundedCornerShape(12.dp))
                                 .border(
                                     1.dp,
-                                    if (isFocusAmbiencePlaying) Color.Transparent else BorderHairline,
-                                    CircleShape
+                                    if (isFocusAmbiencePlaying) FreeGreen.copy(alpha = 0.5f) else BorderHairline,
+                                    RoundedCornerShape(12.dp)
                                 )
                                 .clickable {
                                     com.example.audio.SoundEngine.playAnimeTap()
@@ -411,9 +374,9 @@ fun AnalyticsHabitMonitorScreen(
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = if (isFocusAmbiencePlaying) Icons.Default.Pause else Icons.Default.Headphones,
-                                    contentDescription = if (isFocusAmbiencePlaying) "Pause 40Hz Audio" else "Play 40Hz Audio",
-                                    tint = if (isFocusAmbiencePlaying) Color.White else TerminalWhite,
-                                    modifier = Modifier.size(22.dp)
+                                    contentDescription = if (isFocusAmbiencePlaying) "Pause Focus Audio" else "Play Focus Audio",
+                                    tint = if (isFocusAmbiencePlaying) FreeGreen else TerminalWhite,
+                                    modifier = Modifier.size(21.dp)
                                 )
                             }
                         }
@@ -423,44 +386,44 @@ fun AnalyticsHabitMonitorScreen(
         }
 
         // =========================================================================
-        // 2. FLOATING 3-METRIC GLASS SUMMARY STRIP
+        // 2. SECONDARY METRICS ROW (FOCUS SCORE · TODAY · BLOCKED)
         // =========================================================================
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                FlagshipMetricTile(
+                MinimalMetricCard(
                     label = "Focus Score",
                     value = "$focusIntegrityScore%",
-                    accent = FreeCyan,
+                    valueColor = FreeCyan,
                     modifier = Modifier.weight(1f)
                 )
-                FlagshipMetricTile(
+                MinimalMetricCard(
                     label = "Today",
                     value = if (studyMinsToday >= 60) "${studyMinsToday / 60}h ${studyMinsToday % 60}m" else "${studyMinsToday}m",
-                    accent = FreeGreen,
+                    valueColor = TerminalWhite,
                     modifier = Modifier.weight(1f)
                 )
-                FlagshipMetricTile(
+                MinimalMetricCard(
                     label = "Blocked",
                     value = "$totalBlockedIntercepts",
-                    accent = if (totalBlockedIntercepts > 0) LockdownRed else SteelSlate,
+                    valueColor = if (totalBlockedIntercepts > 0) LockdownRed else SteelSlate,
                     modifier = Modifier.weight(1f)
                 )
             }
         }
 
         // =========================================================================
-        // 3. CLEAN SEGMENTED PILL SWITCHER (Insights | Audio & Guard)
+        // 3. CLEAN SEGMENTED SUB-TABS (Overview | Audio & Guard)
         // =========================================================================
         item {
             Surface(
                 color = BunkerSurface,
-                shape = RoundedCornerShape(50),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(0.9.dp, BorderHairline, RoundedCornerShape(50))
+                    .border(1.dp, BorderHairline, RoundedCornerShape(12.dp))
             ) {
                 Row(
                     modifier = Modifier
@@ -469,7 +432,7 @@ fun AnalyticsHabitMonitorScreen(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     StatsSubTabButton(
-                        title = "Overview & Habits",
+                        title = "Overview",
                         icon = Icons.Default.AutoGraph,
                         selected = selectedSubTab == 0,
                         onClick = { selectedSubTab = 0 },
@@ -492,7 +455,7 @@ fun AnalyticsHabitMonitorScreen(
 
         if (selectedSubTab == 0) {
             // =========================================================================
-            // 4. FEATURED 20-DAY HABIT MOMENTUM PREVIEW (HABITKIT STYLE)
+            // 4. FEATURED HABIT CARD (HABITKIT MINIMALIST CELLS)
             // =========================================================================
             if (primaryHabit != null) {
                 item {
@@ -501,7 +464,7 @@ fun AnalyticsHabitMonitorScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(18.dp),
+                                .padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             Row(
@@ -528,15 +491,15 @@ fun AnalyticsHabitMonitorScreen(
                                 }
 
                                 Surface(
-                                    color = if (primaryCheckedToday) FreeGreen else FreeCyan.copy(alpha = 0.14f),
-                                    shape = CircleShape,
+                                    color = if (primaryCheckedToday) FreeGreen else ElevatedBunker,
+                                    shape = RoundedCornerShape(10.dp),
                                     modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(CircleShape)
+                                        .size(38.dp)
+                                        .clip(RoundedCornerShape(10.dp))
                                         .border(
                                             1.dp,
-                                            if (primaryCheckedToday) Color.Transparent else FreeCyan.copy(alpha = 0.4f),
-                                            CircleShape
+                                            if (primaryCheckedToday) FreeGreen else BorderHairline,
+                                            RoundedCornerShape(10.dp)
                                         )
                                         .clickable {
                                             com.example.audio.SoundEngine.playAnimeTap()
@@ -548,8 +511,8 @@ fun AnalyticsHabitMonitorScreen(
                                         Icon(
                                             imageVector = Icons.Default.Check,
                                             contentDescription = "Check in habit",
-                                            tint = if (primaryCheckedToday) Color.White else FreeCyan,
-                                            modifier = Modifier.size(20.dp)
+                                            tint = if (primaryCheckedToday) Color.White else SteelSlate,
+                                            modifier = Modifier.size(19.dp)
                                         )
                                     }
                                 }
@@ -559,7 +522,7 @@ fun AnalyticsHabitMonitorScreen(
                                 totalPads = 20,
                                 litCount = primaryHabit.currentStreakDay,
                                 columns = 10,
-                                padHeight = 20.dp,
+                                padHeight = 18.dp,
                                 onPadTap = { onCheckInHabitToday(primaryHabit) }
                             )
                         }
@@ -568,7 +531,7 @@ fun AnalyticsHabitMonitorScreen(
             }
 
             // =========================================================================
-            // 5. 7-DAY FOCUS TREND CHART
+            // 5. 7-DAY PRODUCTIVITY TREND CHART
             // =========================================================================
             item {
                 com.example.ui.components.RechartsProductivityTrendCard(
@@ -580,7 +543,7 @@ fun AnalyticsHabitMonitorScreen(
             }
 
             // =========================================================================
-            // 6. DISCIPLINE RADAR + RADIAL GAUGES
+            // 6. WEEKLY PERFORMANCE RADAR & TELEMETRY (ZERO LABEL OVERLAP)
             // =========================================================================
             item {
                 val intStat = ((totalWeekMinutes / 420f).coerceIn(0f, 1f) * 100f)
@@ -593,7 +556,7 @@ fun AnalyticsHabitMonitorScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(18.dp),
+                            .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         Row(
@@ -601,7 +564,7 @@ fun AnalyticsHabitMonitorScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "Weekly Performance",
                                     style = MaterialTheme.typography.titleMedium,
@@ -614,16 +577,17 @@ fun AnalyticsHabitMonitorScreen(
                                 )
                             }
                             Surface(
-                                color = FreeCyan.copy(alpha = 0.14f),
-                                shape = RoundedCornerShape(50)
+                                color = ElevatedBunker,
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.border(1.dp, BorderHairline, RoundedCornerShape(8.dp))
                             ) {
                                 Text(
                                     text = "$focusIntegrityScore / 100",
                                     fontFamily = JetBrainsMonoFontFamily,
                                     color = FreeCyan,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.SemiBold,
                                     fontSize = 12.sp,
-                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                 )
                             }
                         }
@@ -631,7 +595,7 @@ fun AnalyticsHabitMonitorScreen(
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                            horizontalArrangement = Arrangement.spacedBy(20.dp)
                         ) {
                             FocusDisciplineRadar(
                                 stats = listOf(
@@ -643,43 +607,47 @@ fun AnalyticsHabitMonitorScreen(
                                 ),
                                 animProgress = animProgress,
                                 accentColor = FreeCyan,
-                                modifier = Modifier.size(132.dp)
+                                modifier = Modifier.size(120.dp)
                             )
 
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(9.dp)
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 listOf(
                                     Triple("Study Depth", "${intStat.roundToInt()}%", FreeCyan),
                                     Triple("Purity", "${wilStat.roundToInt()}%", FreeGreen),
-                                    Triple("Streak", "${strStat.roundToInt()}%", RoyalViolet),
-                                    Triple("Consistency", "${vitStat.roundToInt()}%", WarningAmber),
-                                    Triple("Today Pace", "${agiStat.roundToInt()}%", LockdownRed)
+                                    Triple("Streak", "${strStat.roundToInt()}%", FreeCyan),
+                                    Triple("Consistency", "${vitStat.roundToInt()}%", FreeGreen),
+                                    Triple("Today Pace", "${agiStat.roundToInt()}%", FreeCyan)
                                 ).forEach { (label, valText, color) ->
                                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Text(
                                                 text = label,
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = SteelSlate
+                                                color = SteelSlate,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
                                                 text = valText,
                                                 fontFamily = JetBrainsMonoFontFamily,
                                                 color = TerminalWhite,
                                                 fontSize = 11.sp,
-                                                fontWeight = FontWeight.SemiBold
+                                                fontWeight = FontWeight.Medium,
+                                                softWrap = false
                                             )
                                         }
                                         LinearProgressIndicator(
                                             progress = { (valText.removeSuffix("%").toFloat() / 100f) * animProgress },
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .height(5.dp)
+                                                .height(4.dp)
                                                 .clip(RoundedCornerShape(50)),
                                             color = color,
                                             trackColor = TeRecessedTrack
@@ -701,7 +669,7 @@ fun AnalyticsHabitMonitorScreen(
             }
 
             // =========================================================================
-            // 7. ACTIVE HABITS LIST
+            // 7. ACTIVE HABITS SECTION
             // =========================================================================
             item {
                 Row(
@@ -718,10 +686,11 @@ fun AnalyticsHabitMonitorScreen(
                         color = TerminalWhite
                     )
                     Surface(
-                        color = FreeCyan.copy(alpha = 0.14f),
-                        shape = RoundedCornerShape(50),
+                        color = ElevatedBunker,
+                        shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
+                            .clip(RoundedCornerShape(10.dp))
+                            .border(1.dp, BorderHairline, RoundedCornerShape(10.dp))
                             .clickable { onNavigateToHabitBuilder() }
                             .testTag("open_habit_builder_from_monitor_button")
                     ) {
@@ -738,8 +707,8 @@ fun AnalyticsHabitMonitorScreen(
                             )
                             Text(
                                 text = "Manage",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = FreeCyan
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TerminalWhite
                             )
                         }
                     }
@@ -785,7 +754,7 @@ fun AnalyticsHabitMonitorScreen(
             }
         } else {
             // =========================================================================
-            // SUB-TAB 1: BACKGROUND GUARD + 40HZ AUDIO + BENCHMARK
+            // SUB-TAB 1: BACKGROUND GUARD + SOUND MIXER + BENCHMARK
             // =========================================================================
             item {
                 TeHardwareChassisPanel(
@@ -797,7 +766,7 @@ fun AnalyticsHabitMonitorScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 16.dp),
+                            .padding(horizontal = 16.dp, vertical = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -809,15 +778,16 @@ fun AnalyticsHabitMonitorScreen(
                             Box(
                                 modifier = Modifier
                                     .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isForegroundServiceRunning) FreeGreen.copy(alpha = 0.16f) else TeRecessedTrack),
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isForegroundServiceRunning) FreeGreen.copy(alpha = 0.14f) else ElevatedBunker)
+                                    .border(1.dp, BorderHairline, RoundedCornerShape(10.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.NotificationsActive,
                                     contentDescription = null,
                                     tint = if (isForegroundServiceRunning) FreeGreen else SteelSlate,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(19.dp)
                                 )
                             }
                             Column {
@@ -839,7 +809,8 @@ fun AnalyticsHabitMonitorScreen(
                             checked = isForegroundServiceRunning,
                             onCheckedChange = { onToggleForegroundService() },
                             width = 46.dp,
-                            height = 24.dp
+                            height = 24.dp,
+                            activeLedColor = FreeGreen
                         )
                     }
                 }
@@ -865,82 +836,31 @@ fun AnalyticsHabitMonitorScreen(
 }
 
 @Composable
-private fun OpalLivingFocusRing(
+private fun MinimalFocusTimerRing(
     progress: Float,
     timerText: String,
     phaseLabel: String,
     subLabel: String,
-    primaryColor: Color,
-    secondaryColor: Color,
-    isLight: Boolean,
+    accentColor: Color,
     onTapRing: () -> Unit
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "ringPulse")
-    val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.14f,
-        targetValue = 0.30f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulseAlpha"
-    )
-
-    val trackColor = if (isLight) Color(0xFFE6EAF2) else Color(0xFF1A1E2B)
-    val tickColor = if (isLight) Color(0xFFD0D7E5) else Color.White.copy(alpha = 0.12f)
+    val trackColor = ElevatedBunker
 
     Box(
         modifier = Modifier
-            .size(248.dp)
+            .size(216.dp)
             .clip(CircleShape)
             .clickable(onClick = onTapRing)
             .testTag("hero_focus_ring"),
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val center = Offset(size.width / 2f, size.height / 2f)
-            val strokePx = 14.dp.toPx()
-            val radius = (size.minDimension - strokePx) / 2f - 12.dp.toPx()
+            val strokePx = 10.dp.toPx()
+            val inset = strokePx / 2f + 4.dp.toPx()
+            val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
+            val topLeft = Offset(inset, inset)
 
-            // Soft breathing radial aura
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        primaryColor.copy(alpha = pulseAlpha),
-                        secondaryColor.copy(alpha = pulseAlpha * 0.45f),
-                        Color.Transparent
-                    ),
-                    center = center,
-                    radius = size.minDimension * 0.52f
-                ),
-                radius = size.minDimension * 0.52f,
-                center = center
-            )
-
-            // Outer subtle luxury watch graduation ticks (60 ticks)
-            val outerTickR = radius + 12.dp.toPx()
-            for (i in 0 until 60) {
-                val angle = Math.toRadians((i * 6.0) - 90.0)
-                val isMajor = i % 5 == 0
-                val innerR = outerTickR - if (isMajor) 5.dp.toPx() else 2.5.dp.toPx()
-                drawLine(
-                    color = if (isMajor) primaryColor.copy(alpha = 0.38f) else tickColor,
-                    start = Offset(
-                        center.x + (innerR * cos(angle)).toFloat(),
-                        center.y + (innerR * sin(angle)).toFloat()
-                    ),
-                    end = Offset(
-                        center.x + (outerTickR * cos(angle)).toFloat(),
-                        center.y + (outerTickR * sin(angle)).toFloat()
-                    ),
-                    strokeWidth = if (isMajor) 1.5.dp.toPx() else 1.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-            }
-
-            // Recessed ring track
-            val topLeft = Offset(center.x - radius, center.y - radius)
-            val arcSize = Size(radius * 2f, radius * 2f)
+            // Clean flat Material 3 track ring
             drawArc(
                 color = trackColor,
                 startAngle = -90f,
@@ -951,28 +871,10 @@ private fun OpalLivingFocusRing(
                 style = Stroke(width = strokePx, cap = StrokeCap.Round)
             )
 
+            // Single cohesive muted primary arc
             val sweep = (progress.coerceIn(0.03f, 1f)) * 360f
-
-            // Soft glow halo behind active arc
             drawArc(
-                brush = Brush.sweepGradient(
-                    colors = listOf(primaryColor.copy(alpha = 0.28f), secondaryColor.copy(alpha = 0.28f), primaryColor.copy(alpha = 0.28f)),
-                    center = center
-                ),
-                startAngle = -90f,
-                sweepAngle = sweep,
-                useCenter = false,
-                topLeft = topLeft,
-                size = arcSize,
-                style = Stroke(width = strokePx + 8.dp.toPx(), cap = StrokeCap.Round)
-            )
-
-            // Crisp luminous swept gradient arc
-            drawArc(
-                brush = Brush.sweepGradient(
-                    colors = listOf(primaryColor, secondaryColor, primaryColor),
-                    center = center
-                ),
+                color = accentColor,
                 startAngle = -90f,
                 sweepAngle = sweep,
                 useCenter = false,
@@ -980,55 +882,25 @@ private fun OpalLivingFocusRing(
                 size = arcSize,
                 style = Stroke(width = strokePx, cap = StrokeCap.Round)
             )
-
-            // Luminous endpoint orb
-            val endAngleRad = Math.toRadians((sweep - 90f).toDouble())
-            val orbCenter = Offset(
-                center.x + (radius * cos(endAngleRad)).toFloat(),
-                center.y + (radius * sin(endAngleRad)).toFloat()
-            )
-            drawCircle(
-                color = Color.White,
-                radius = 5.5.dp.toPx(),
-                center = orbCenter
-            )
-            drawCircle(
-                color = primaryColor,
-                radius = 3.dp.toPx(),
-                center = orbCenter
-            )
         }
 
-        // Center Typography Stack
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Surface(
-                color = primaryColor.copy(alpha = 0.14f),
-                shape = RoundedCornerShape(50)
-            ) {
-                Text(
-                    text = phaseLabel,
-                    fontFamily = JetBrainsMonoFontFamily,
-                    color = primaryColor,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 10.sp,
-                    letterSpacing = 1.sp,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                )
-            }
+            Text(
+                text = phaseLabel,
+                style = MaterialTheme.typography.labelMedium,
+                color = accentColor
+            )
             Text(
                 text = timerText,
-                fontFamily = SpaceGroteskFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 50.sp,
-                letterSpacing = (-1.5).sp,
+                style = MaterialTheme.typography.displayLarge,
                 color = TerminalWhite
             )
             Text(
                 text = subLabel,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.bodySmall,
                 color = SteelSlate,
                 maxLines = 1
             )
@@ -1037,15 +909,16 @@ private fun OpalLivingFocusRing(
 }
 
 @Composable
-private fun FlagshipMetricTile(
+private fun MinimalMetricCard(
     label: String,
     value: String,
-    accent: Color,
+    valueColor: Color,
     modifier: Modifier = Modifier
 ) {
-    TeHardwareChassisPanel(
-        showRedLed = false,
-        modifier = modifier
+    Surface(
+        color = BunkerSurface,
+        shape = RoundedCornerShape(14.dp),
+        modifier = modifier.border(1.dp, BorderHairline, RoundedCornerShape(14.dp))
     ) {
         Column(
             modifier = Modifier
@@ -1056,10 +929,10 @@ private fun FlagshipMetricTile(
         ) {
             Text(
                 text = value,
-                fontFamily = SpaceGroteskFontFamily,
+                fontFamily = JetBrainsMonoFontFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = 20.sp,
-                color = accent,
+                fontSize = 18.sp,
+                color = valueColor,
                 softWrap = false,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -1085,7 +958,7 @@ private fun FocusDisciplineRadar(
 ) {
     Canvas(modifier = modifier) {
         val center = Offset(size.width / 2f, size.height / 2f)
-        val maxRadius = (size.minDimension / 2f) * 0.86f
+        val maxRadius = (size.minDimension / 2f) * 0.88f
         val sides = 5
 
         listOf(0.35f, 0.68f, 1.0f).forEach { ringScale ->
@@ -1110,7 +983,7 @@ private fun FocusDisciplineRadar(
             val x = center.x + (maxRadius * cos(angleRad)).toFloat()
             val y = center.y + (maxRadius * sin(angleRad)).toFloat()
             drawLine(
-                color = BorderHairline.copy(alpha = 0.65f),
+                color = BorderHairline,
                 start = center,
                 end = Offset(x, y),
                 strokeWidth = 1.dp.toPx()
@@ -1134,12 +1007,7 @@ private fun FocusDisciplineRadar(
 
         drawPath(
             path = statPath,
-            brush = Brush.linearGradient(
-                colors = listOf(
-                    accentColor.copy(alpha = 0.30f),
-                    RoyalViolet.copy(alpha = 0.22f)
-                )
-            )
+            color = accentColor.copy(alpha = 0.20f)
         )
         drawPath(
             path = statPath,
@@ -1147,10 +1015,10 @@ private fun FocusDisciplineRadar(
             style = Stroke(width = 2.dp.toPx())
         )
 
-        vertices.forEachIndexed { idx, pt ->
+        vertices.forEach { pt ->
             drawCircle(
-                color = if (idx == 0) FreeGreen else accentColor,
-                radius = 3.5.dp.toPx(),
+                color = accentColor,
+                radius = 3.dp.toPx(),
                 center = pt
             )
         }
@@ -1165,17 +1033,17 @@ private fun StatsSubTabButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isLight = AppThemeController.isLightMode
-    val activeBg = if (isLight) Color(0xFF0E131D) else Color.White
-    val activeInk = if (isLight) Color.White else Color(0xFF0B0D14)
-    val tabShape = RoundedCornerShape(50)
+    val tabShape = RoundedCornerShape(9.dp)
 
     Surface(
-        color = if (selected) activeBg else Color.Transparent,
+        color = if (selected) ElevatedBunker else Color.Transparent,
         shape = tabShape,
         modifier = modifier
-            .height(40.dp)
+            .height(38.dp)
             .clip(tabShape)
+            .then(
+                if (selected) Modifier.border(1.dp, BorderHairline, tabShape) else Modifier
+            )
             .clickable(onClick = onClick)
     ) {
         Row(
@@ -1186,15 +1054,14 @@ private fun StatsSubTabButton(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (selected) activeInk else SteelSlate,
+                tint = if (selected) FreeCyan else SteelSlate,
                 modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = title,
                 style = MaterialTheme.typography.labelLarge,
-                color = if (selected) activeInk else SteelSlate,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (selected) TerminalWhite else SteelSlate,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1222,7 +1089,7 @@ private fun HabitMonitorTelemetryCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 15.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
@@ -1237,7 +1104,7 @@ private fun HabitMonitorTelemetryCard(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(10.dp)
+                            .size(9.dp)
                             .clip(CircleShape)
                             .background(if (checkedInToday) FreeGreen else FreeCyan)
                     )
@@ -1262,30 +1129,35 @@ private fun HabitMonitorTelemetryCard(
                 Spacer(modifier = Modifier.width(8.dp))
 
                 Surface(
-                    color = if (checkedInToday) FreeGreen else FreeCyan.copy(alpha = 0.14f),
-                    shape = RoundedCornerShape(50),
+                    color = if (checkedInToday) FreeGreen.copy(alpha = 0.16f) else ElevatedBunker,
+                    shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
-                        .clip(RoundedCornerShape(50))
+                        .clip(RoundedCornerShape(10.dp))
+                        .border(
+                            1.dp,
+                            if (checkedInToday) FreeGreen.copy(alpha = 0.45f) else BorderHairline,
+                            RoundedCornerShape(10.dp)
+                        )
                         .clickable(onClick = onCheckIn)
                         .testTag("habit_monitor_checkin_${habit.id}")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.CheckCircle,
                             contentDescription = "Check in habit",
-                            tint = if (checkedInToday) Color.White else FreeCyan,
+                            tint = if (checkedInToday) FreeGreen else SteelSlate,
                             modifier = Modifier.size(15.dp)
                         )
                         Text(
                             text = "${habit.currentStreakDay}/20d",
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (checkedInToday) Color.White else FreeCyan
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (checkedInToday) FreeGreen else TerminalWhite
                         )
                     }
                 }
@@ -1308,13 +1180,13 @@ private fun HabitMonitorTelemetryCard(
                 ) {
                     Surface(
                         color = if (isLocked) LockdownRed.copy(alpha = 0.14f) else TeRecessedTrack,
-                        shape = RoundedCornerShape(50),
+                        shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
+                            .clip(RoundedCornerShape(8.dp))
                             .border(
-                                0.8.dp,
+                                1.dp,
                                 if (isLocked) LockdownRed.copy(alpha = 0.45f) else BorderHairline,
-                                RoundedCornerShape(50)
+                                RoundedCornerShape(8.dp)
                             )
                             .clickable(onClick = onToggleLock)
                             .testTag("habit_monitor_lock_${habit.id}")
@@ -1334,7 +1206,6 @@ private fun HabitMonitorTelemetryCard(
                                 text = if (isLocked) lockLabel.ifBlank { "Locked" } else "Lock",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (isLocked) LockdownRed else SteelSlate,
-                                fontWeight = FontWeight.SemiBold,
                                 softWrap = false,
                                 maxLines = 1
                             )
@@ -1343,15 +1214,11 @@ private fun HabitMonitorTelemetryCard(
 
                     Surface(
                         color = TeRecessedTrack,
-                        shape = CircleShape,
+                        shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
                             .size(28.dp)
-                            .clip(CircleShape)
-                            .border(
-                                0.8.dp,
-                                if (isLocked) BorderHairline.copy(alpha = 0.4f) else LockdownRed.copy(alpha = 0.4f),
-                                CircleShape
-                            )
+                            .clip(RoundedCornerShape(8.dp))
+                            .border(1.dp, BorderHairline, RoundedCornerShape(8.dp))
                             .clickable(onClick = onDelete)
                             .testTag("habit_monitor_delete_${habit.id}")
                     ) {

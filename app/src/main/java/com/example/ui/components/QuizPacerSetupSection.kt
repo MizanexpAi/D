@@ -109,48 +109,47 @@ fun QuizPacerSetupSection(
         // Live Floating Quiz Status Card (shown while the floating Quiz Timer is active)
         if (quizState.isFloatingVisible) {
             Surface(
-                color = FreeCyan.copy(alpha = 0.12f),
+                color = ElevatedBunker,
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.2.dp, FreeCyan.copy(alpha = 0.65f), RoundedCornerShape(16.dp))
+                    .border(1.dp, FreeCyan.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
                     .testTag("quiz_pacer_live_card")
             ) {
                 Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = if (quizState.isFinished) "🎉 QUIZ FINISHED" else "⚡ LIVE FLOATING QUIZ",
-                                fontFamily = JetBrainsMonoFontFamily,
+                                text = if (quizState.isFinished) "QUIZ FINISHED" else "ACTIVE QUIZ TIMER",
+                                style = MaterialTheme.typography.labelSmall,
                                 color = if (quizState.isFinished) FreeGreen else FreeCyan,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 10.sp
+                                fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = "Q ${quizState.currentQuestionNumber}/${quizState.config.totalQuestions}  •  ✓ ${quizState.completedQuestions}  •  ✗ ${quizState.missedQuestions}  •  +${quizState.totalExtraWholeSeconds}s",
+                                text = "Q ${quizState.currentQuestionNumber}/${quizState.config.totalQuestions} • Done ${quizState.completedQuestions} • Missed ${quizState.missedQuestions} • +${quizState.totalExtraWholeSeconds}s",
                                 fontFamily = JetBrainsMonoFontFamily,
                                 color = TerminalWhite,
-                                fontWeight = FontWeight.ExtraBold,
+                                fontWeight = FontWeight.Medium,
                                 fontSize = 12.sp
                             )
                         }
                         Surface(
-                            color = ObsidianBlack.copy(alpha = 0.78f),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.border(1.dp, FreeCyan.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                            color = ObsidianBlack,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.border(1.dp, BorderHairline, RoundedCornerShape(10.dp))
                         ) {
                             Text(
                                 text = quizState.compactRingLabel(),
                                 fontFamily = JetBrainsMonoFontFamily,
-                                color = if (quizState.isFinished) FreeGreen else if (quizState.awaitingTimeUpChoice) LockdownRed else WarningAmber,
-                                fontWeight = FontWeight.ExtraBold,
+                                color = if (quizState.isFinished) FreeGreen else if (quizState.awaitingTimeUpChoice) LockdownRed else FreeCyan,
+                                fontWeight = FontWeight.Bold,
                                 fontSize = 16.sp,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                             )
@@ -223,21 +222,21 @@ fun QuizPacerSetupSection(
 
         // Main Custom Quiz Pacer Setup Card
         Surface(
-            color = ObsidianBlack.copy(alpha = 0.72f),
+            color = ElevatedBunker,
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, FreeCyan.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+                .border(1.dp, BorderHairline, RoundedCornerShape(16.dp))
         ) {
             Column(
-                modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "⚡ Custom Quiz Auto-Loop Timer",
+                    text = "Quiz Auto-Loop Timer",
                     style = MaterialTheme.typography.titleSmall,
-                    color = FreeCyan,
-                    fontWeight = FontWeight.ExtraBold
+                    color = TerminalWhite,
+                    fontWeight = FontWeight.SemiBold
                 )
 
                 OutlinedTextField(
@@ -254,10 +253,10 @@ fun QuizPacerSetupSection(
 
                 // 1. Total Questions Selector
                 Text(
-                    text = "📝 Total Questions",
-                    style = MaterialTheme.typography.labelMedium,
+                    text = "Total Questions",
+                    style = MaterialTheme.typography.labelLarge,
                     color = TerminalWhite,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 Row(
                     modifier = Modifier
@@ -303,10 +302,10 @@ fun QuizPacerSetupSection(
 
                 // 2. Custom Seconds per Question Selector
                 Text(
-                    text = "⏱️ Seconds / Question",
-                    style = MaterialTheme.typography.labelMedium,
+                    text = "Seconds per Question",
+                    style = MaterialTheme.typography.labelLarge,
                     color = TerminalWhite,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 Row(
                     modifier = Modifier
@@ -352,16 +351,16 @@ fun QuizPacerSetupSection(
 
                 // Live Calculated Summary Strip
                 Surface(
-                    color = ElevatedBunker,
+                    color = ObsidianBlack,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.dp, FreeGreen.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                        .border(1.dp, BorderHairline, RoundedCornerShape(12.dp))
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -369,14 +368,14 @@ fun QuizPacerSetupSection(
                             text = "$parsedQuestions Q × ${parsedSeconds}s",
                             fontFamily = JetBrainsMonoFontFamily,
                             color = FreeCyan,
-                            fontWeight = FontWeight.ExtraBold,
+                            fontWeight = FontWeight.SemiBold,
                             fontSize = 12.sp
                         )
                         Text(
                             text = "Total: $totalDurationFormatted",
                             fontFamily = JetBrainsMonoFontFamily,
-                            color = FreeGreen,
-                            fontWeight = FontWeight.ExtraBold,
+                            color = TerminalWhite,
+                            fontWeight = FontWeight.SemiBold,
                             fontSize = 12.sp
                         )
                     }
@@ -385,7 +384,7 @@ fun QuizPacerSetupSection(
                 // Cue Toggles (Beep + Vibrate + Overtime Choice)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
@@ -394,10 +393,10 @@ fun QuizPacerSetupSection(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "🔊 Next-Q Beep",
-                            style = MaterialTheme.typography.labelSmall,
+                            text = "Next-Q Beep",
+                            style = MaterialTheme.typography.labelMedium,
                             color = TerminalWhite,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         Switch(
                             checked = beepEnabled,
@@ -414,33 +413,33 @@ fun QuizPacerSetupSection(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "📳 Vibrate",
-                            style = MaterialTheme.typography.labelSmall,
+                            text = "Vibrate",
+                            style = MaterialTheme.typography.labelMedium,
                             color = TerminalWhite,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         Switch(
                             checked = vibrateEnabled,
                             onCheckedChange = { vibrateEnabled = it },
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = ObsidianBlack,
-                                checkedTrackColor = FreeGreen
+                                checkedTrackColor = FreeCyan
                             )
                         )
                     }
                 }
 
-                // Count Extra Time at 0s until ✓ Done / ✗ Not is tapped
+                // Count Extra Time at 0s until Done / Missed is tapped
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "⏰ Count Extra Time (+s) & Wait for ✓ Done / ✗ Not",
-                        style = MaterialTheme.typography.labelSmall,
+                        text = "Count extra time (+s) & wait for Done / Missed",
+                        style = MaterialTheme.typography.labelMedium,
                         color = TerminalWhite,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         modifier = Modifier.weight(1f)
                     )
                     Switch(
@@ -448,7 +447,7 @@ fun QuizPacerSetupSection(
                         onCheckedChange = { askCompletedOnTimeUp = it },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = ObsidianBlack,
-                            checkedTrackColor = FreeGreen
+                            checkedTrackColor = FreeCyan
                         )
                     )
                 }
@@ -475,11 +474,11 @@ fun QuizPacerSetupSection(
                         }
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = FreeGreen,
+                        containerColor = FreeCyan,
                         contentColor = ObsidianBlack
                     ),
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(vertical = 12.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(vertical = 13.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("btn_start_floating_quiz_timer")
@@ -489,30 +488,30 @@ fun QuizPacerSetupSection(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = if (quizState.isFloatingVisible) {
-                            "Restart Floating Quiz ($parsedQuestions Q • ${parsedSeconds}s)"
+                            "Restart Quiz Timer ($parsedQuestions Q • ${parsedSeconds}s)"
                         } else {
-                            "Start Floating Quiz ($parsedQuestions Q • ${parsedSeconds}s)"
+                            "Start Quiz Timer ($parsedQuestions Q • ${parsedSeconds}s)"
                         },
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 12.5.sp
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
 
                 // Question Time & Extra Time Log History Section
                 if (quizState.questionLogs.isNotEmpty()) {
                     Surface(
-                        color = ObsidianBlack.copy(alpha = 0.85f),
-                        shape = RoundedCornerShape(14.dp),
+                        color = ObsidianBlack,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(1.dp, FreeCyan.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                            .border(1.dp, BorderHairline, RoundedCornerShape(12.dp))
                             .testTag("quiz_question_time_logs_box")
                     ) {
                         Column(
-                            modifier = Modifier.padding(10.dp),
+                            modifier = Modifier.padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Row(
@@ -521,11 +520,10 @@ fun QuizPacerSetupSection(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = "📊 Question Time & Extra Log (${quizState.questionLogs.size})",
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    color = FreeCyan,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 11.sp
+                                    text = "Question Log (${quizState.questionLogs.size})",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = TerminalWhite,
+                                    fontWeight = FontWeight.SemiBold
                                 )
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -535,7 +533,7 @@ fun QuizPacerSetupSection(
                                         text = "Extra: +${quizState.totalExtraWholeSeconds}s",
                                         fontFamily = JetBrainsMonoFontFamily,
                                         color = WarningAmber,
-                                        fontWeight = FontWeight.ExtraBold,
+                                        fontWeight = FontWeight.SemiBold,
                                         fontSize = 11.sp
                                     )
                                     Icon(
@@ -543,7 +541,7 @@ fun QuizPacerSetupSection(
                                         contentDescription = "Clear Logs",
                                         tint = SteelSlate,
                                         modifier = Modifier
-                                            .size(16.dp)
+                                            .size(18.dp)
                                             .clickable {
                                                 SoundEngine.playAnimeTap()
                                                 QuizPacerStore.clearLogs(context)

@@ -137,37 +137,37 @@ fun TopPressureCommandBar(
     val timerFormatted = String.format(Locale.US, "%02d:%02d", minutesLeft, secondsLeft)
     val studyMinsToday = (uiState.config.todayActiveReadingSeconds / 60L).toInt()
 
-    val isLight = AppThemeController.isLightMode
-    val pillSurface = if (isLight) Color.White.copy(alpha = 0.92f) else Color(0xFF151822).copy(alpha = 0.90f)
-    val pillBorder = if (isLight) BorderHairline else Color.White.copy(alpha = 0.09f)
+    val pillSurface = BunkerSurface
+    val pillBorder = BorderHairline
+    val iconShape = RoundedCornerShape(12.dp)
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color.Transparent)
-            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .background(ObsidianBlack)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
             .testTag("sticky_top_pressure_bar")
     ) {
-        // Airy Flagship Floating Header Strip
+        // Minimalist Commercial Material 3 Top Header Bar
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // Left: Live Frosted Status Pill (Tap to edit Today's Study Goal)
+            // Left: Clean Status Chip (Tap to edit Today's Study Goal)
             Surface(
                 color = pillSurface,
-                shape = RoundedCornerShape(50),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .weight(1f, fill = false)
-                    .clip(RoundedCornerShape(50))
-                    .border(0.9.dp, pillBorder, RoundedCornerShape(50))
+                    .clip(RoundedCornerShape(12.dp))
+                    .border(1.dp, pillBorder, RoundedCornerShape(12.dp))
                     .clickable { showEditFocusDialog = true }
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
                 ) {
                     val dotColor = when (uiState.lockPhase) {
                         LockPhase.HARD_LOCK_57M -> LockdownRed
@@ -182,13 +182,12 @@ fun TopPressureCommandBar(
                     )
                     Text(
                         text = when (uiState.lockPhase) {
-                            LockPhase.HARD_LOCK_57M -> "Deep Lock · $timerFormatted"
+                            LockPhase.HARD_LOCK_57M -> "Focus Lock · $timerFormatted"
                             LockPhase.FREE_WINDOW_3M -> "Break · $timerFormatted"
                             LockPhase.OUTSIDE_STUDY_HOURS -> if (!uiState.liveNetworkDetectedWifi) "Outside · Free" else "Coramin · ${studyMinsToday}m"
                         },
                         style = MaterialTheme.typography.labelLarge,
                         color = TerminalWhite,
-                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -197,10 +196,10 @@ fun TopPressureCommandBar(
 
             Spacer(modifier = Modifier.width(10.dp))
 
-            // Right: 4 Circular Frosted Action Buttons
+            // Right: 4 Clean Material 3 Tonal Icon Buttons (40dp touch target, 12dp radius)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 IconButton(
                     onClick = {
@@ -208,17 +207,17 @@ fun TopPressureCommandBar(
                         onOpenFloatingBoard()
                     },
                     modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(if (isFloatingBoardActive) FreeCyan else pillSurface)
-                        .border(0.9.dp, if (isFloatingBoardActive) Color.Transparent else pillBorder, CircleShape)
+                        .size(40.dp)
+                        .clip(iconShape)
+                        .background(if (isFloatingBoardActive) FreeCyan.copy(alpha = 0.18f) else pillSurface)
+                        .border(1.dp, if (isFloatingBoardActive) FreeCyan.copy(alpha = 0.45f) else pillBorder, iconShape)
                         .testTag("btn_open_floating_board")
                 ) {
                     Icon(
                         imageVector = Icons.Default.Layers,
                         contentDescription = "Floating Task & Study Windows",
-                        tint = if (isFloatingBoardActive) Color.White else TerminalWhite,
-                        modifier = Modifier.size(18.dp)
+                        tint = if (isFloatingBoardActive) FreeCyan else SteelSlate,
+                        modifier = Modifier.size(19.dp)
                     )
                 }
 
@@ -228,17 +227,17 @@ fun TopPressureCommandBar(
                         showDeepFocusDialog = true
                     },
                     modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(if (isFocusAmbiencePlaying) FreeGreen else pillSurface)
-                        .border(0.9.dp, if (isFocusAmbiencePlaying) Color.Transparent else pillBorder, CircleShape)
+                        .size(40.dp)
+                        .clip(iconShape)
+                        .background(if (isFocusAmbiencePlaying) FreeGreen.copy(alpha = 0.18f) else pillSurface)
+                        .border(1.dp, if (isFocusAmbiencePlaying) FreeGreen.copy(alpha = 0.45f) else pillBorder, iconShape)
                         .testTag("pill_focus_ambience")
                 ) {
                     Icon(
                         imageVector = Icons.Default.Headphones,
                         contentDescription = "Focus Audio",
-                        tint = if (isFocusAmbiencePlaying) Color.White else SteelSlate,
-                        modifier = Modifier.size(18.dp)
+                        tint = if (isFocusAmbiencePlaying) FreeGreen else SteelSlate,
+                        modifier = Modifier.size(19.dp)
                     )
                 }
 
@@ -248,17 +247,17 @@ fun TopPressureCommandBar(
                         showCycleEngineDialog = true
                     },
                     modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
+                        .size(40.dp)
+                        .clip(iconShape)
                         .background(pillSurface)
-                        .border(0.9.dp, pillBorder, CircleShape)
+                        .border(1.dp, pillBorder, iconShape)
                         .testTag("btn_open_57_3_cycle_settings")
                 ) {
                     Icon(
                         imageVector = Icons.Default.Tune,
                         contentDescription = "Timer Settings",
-                        tint = TerminalWhite,
-                        modifier = Modifier.size(18.dp)
+                        tint = SteelSlate,
+                        modifier = Modifier.size(19.dp)
                     )
                 }
 
@@ -268,17 +267,17 @@ fun TopPressureCommandBar(
                         showQuickLabDrawer = !showQuickLabDrawer
                     },
                     modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(if (showQuickLabDrawer) TerminalWhite else pillSurface)
-                        .border(0.9.dp, if (showQuickLabDrawer) Color.Transparent else pillBorder, CircleShape)
+                        .size(40.dp)
+                        .clip(iconShape)
+                        .background(if (showQuickLabDrawer) FreeCyan.copy(alpha = 0.18f) else pillSurface)
+                        .border(1.dp, if (showQuickLabDrawer) FreeCyan.copy(alpha = 0.45f) else pillBorder, iconShape)
                         .testTag("btn_toggle_quick_controls")
                 ) {
                     Icon(
                         imageVector = Icons.Default.MoreHoriz,
                         contentDescription = "More Actions",
-                        tint = if (showQuickLabDrawer) ObsidianBlack else SteelSlate,
-                        modifier = Modifier.size(18.dp)
+                        tint = if (showQuickLabDrawer) FreeCyan else SteelSlate,
+                        modifier = Modifier.size(19.dp)
                     )
                 }
             }
@@ -326,82 +325,68 @@ fun TopPressureCommandBar(
                         )
                     }
 
-                    // Teenage Engineering 7-Channel Hardware LED Selector Row
+                    // Clean Accent Color Selector Row
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(ObsidianBlack)
-                            .border(1.dp, BorderHairline, RoundedCornerShape(8.dp))
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(ElevatedBunker)
+                            .border(1.dp, BorderHairline, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = AppThemeController.activeSpectrumLabel(),
-                            fontFamily = JetBrainsMonoFontFamily,
-                            color = TerminalWhite,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 9.5.sp
+                            text = "Accent · ${AppThemeController.activeSpectrumLabel()}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TerminalWhite
                         )
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            // Mode 0: TE-07 All Channels Matrix Key
-                            val isMatrix = AppThemeController.spectrumMode == 0
-                            Box(
+                            val isDefault = AppThemeController.spectrumMode == 0
+                            Surface(
+                                color = if (isDefault) FreeCyan else BunkerSurface,
+                                shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier
-                                    .height(18.dp)
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(if (isMatrix) TerminalWhite else ElevatedBunker)
+                                    .clip(RoundedCornerShape(8.dp))
                                     .border(
                                         width = 1.dp,
-                                        color = if (isMatrix) TerminalWhite else BorderHairline,
-                                        shape = RoundedCornerShape(4.dp)
+                                        color = if (isDefault) FreeCyan else BorderHairline,
+                                        shape = RoundedCornerShape(8.dp)
                                     )
                                     .clickable {
                                         com.example.audio.SoundEngine.playAnimeTap()
                                         AppThemeController.selectSpectrumMode(context, 0)
                                     }
-                                    .padding(horizontal = 6.dp),
-                                contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = "ALL",
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    color = if (isMatrix) ObsidianBlack else SteelSlate,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 8.5.sp
+                                    text = "Auto",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isDefault) Color.White else SteelSlate,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
                             }
 
-                            com.example.ui.theme.Prismatic7Colors.forEachIndexed { idx, ledColor ->
+                            com.example.ui.theme.Prismatic7Colors.forEachIndexed { idx, tintColor ->
                                 val modeIdx = idx + 1
                                 val selected = AppThemeController.spectrumMode == modeIdx
                                 Box(
                                     modifier = Modifier
-                                        .size(16.dp)
-                                        .clip(RoundedCornerShape(3.dp))
-                                        .background(if (selected) ledColor else ObsidianBlack)
+                                        .size(18.dp)
+                                        .clip(CircleShape)
+                                        .background(tintColor)
                                         .border(
-                                            width = 1.dp,
+                                            width = if (selected) 2.dp else 1.dp,
                                             color = if (selected) TerminalWhite else BorderHairline,
-                                            shape = RoundedCornerShape(3.dp)
+                                            shape = CircleShape
                                         )
                                         .clickable {
                                             com.example.audio.SoundEngine.playAnimeTap()
                                             AppThemeController.selectSpectrumMode(context, modeIdx)
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(if (selected) 7.dp else 5.dp)
-                                            .clip(CircleShape)
-                                            .background(if (selected) ObsidianBlack else ledColor)
-                                    )
-                                }
+                                        }
+                                )
                             }
                         }
                     }

@@ -307,110 +307,71 @@ fun CoraminHardcoreOsApp(
                 }
             },
             bottomBar = {
-                // Flagship Floating Frosted Pill Navigation Dock (Opal / Linear Style)
-                val dockShape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
+                // Clean Commercial Material 3 Dark Navigation Bar (#181818 surface + 1dp top hairline)
                 val isLight = com.example.ui.theme.AppThemeController.isLightMode
-                Box(
+                val navBg = if (isLight) androidx.compose.ui.graphics.Color(0xFFFFFFFF) else androidx.compose.ui.graphics.Color(0xFF181818)
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .windowInsetsPadding(
-                            WindowInsets.safeDrawing.only(
-                                WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
-                            )
-                        )
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                        .background(navBg)
                         .testTag("bottom_navigation_bar")
                 ) {
-                    androidx.compose.material3.Surface(
-                        color = if (isLight) {
-                            androidx.compose.ui.graphics.Color(0xFFFFFFFF).copy(alpha = 0.96f)
-                        } else {
-                            androidx.compose.ui.graphics.Color(0xFF131620).copy(alpha = 0.96f)
-                        },
-                        shape = dockShape,
-                        shadowElevation = 12.dp,
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(
-                                width = 1.dp,
-                                color = if (isLight) {
-                                    com.example.ui.theme.BorderHairline
-                                } else {
-                                    androidx.compose.ui.graphics.Color.White.copy(alpha = 0.10f)
-                                },
-                                shape = dockShape
-                            )
+                            .background(com.example.ui.theme.BorderHairline)
+                            .padding(top = 1.dp)
+                    )
+                    NavigationBar(
+                        containerColor = navBg,
+                        tonalElevation = 0.dp,
+                        windowInsets = WindowInsets.safeDrawing.only(
+                            WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
+                        )
                     ) {
-                        androidx.compose.foundation.layout.Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 6.dp, vertical = 6.dp),
-                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly,
-                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-                        ) {
-                            val tabs = listOf(
-                                Triple(MainTab.ANALYTICS, Icons.Default.Analytics, "Focus" to "nav_tab_analytics"),
-                                Triple(MainTab.ROUTER_CONFIG, Icons.Default.Shield, "Shield" to "nav_tab_router"),
-                                Triple(MainTab.HABIT_BUILDER, Icons.Default.LocalFireDepartment, "Habits" to "nav_tab_habits"),
-                                Triple(MainTab.PDF_READER, Icons.Default.MenuBook, "Library" to "nav_tab_pdf"),
-                                Triple(MainTab.ACCOUNTABILITY_LOG, Icons.Default.FactCheck, "Journal" to "nav_tab_proof")
+                        val tabs = listOf(
+                            Triple(MainTab.ANALYTICS, Icons.Default.Analytics, "Focus" to "nav_tab_analytics"),
+                            Triple(MainTab.ROUTER_CONFIG, Icons.Default.Shield, "Shield" to "nav_tab_router"),
+                            Triple(MainTab.HABIT_BUILDER, Icons.Default.LocalFireDepartment, "Habits" to "nav_tab_habits"),
+                            Triple(MainTab.PDF_READER, Icons.Default.MenuBook, "Library" to "nav_tab_pdf"),
+                            Triple(MainTab.ACCOUNTABILITY_LOG, Icons.Default.FactCheck, "Journal" to "nav_tab_proof")
+                        )
+
+                        tabs.forEach { (tab, icon, labelTag) ->
+                            val (shortLabel, tag) = labelTag
+                            val isSelected = uiState.selectedTab == tab
+                            val isRestrictedBy57mLock = uiState.is57mHardLockActive &&
+                                uiState.config.strictNavHardBlock &&
+                                tab.lockedDuring57m
+
+                            NavigationBarItem(
+                                selected = isSelected,
+                                onClick = {
+                                    SoundEngine.playAnimeTabSwitch()
+                                    viewModel.selectTab(tab)
+                                },
+                                icon = {
+                                    Icon(
+                                        imageVector = icon,
+                                        contentDescription = tab.title
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = shortLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1
+                                    )
+                                },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = FreeCyan,
+                                    selectedTextColor = FreeCyan,
+                                    indicatorColor = FreeCyan.copy(alpha = 0.14f),
+                                    unselectedIconColor = if (isRestrictedBy57mLock) LockdownRed.copy(alpha = 0.7f) else SteelSlate,
+                                    unselectedTextColor = if (isRestrictedBy57mLock) LockdownRed.copy(alpha = 0.7f) else SteelSlate
+                                ),
+                                modifier = Modifier.testTag(tag)
                             )
-
-                            tabs.forEach { (tab, icon, labelTag) ->
-                                val (shortLabel, tag) = labelTag
-                                val isSelected = uiState.selectedTab == tab
-                                val isRestrictedBy57mLock = uiState.is57mHardLockActive &&
-                                    uiState.config.strictNavHardBlock &&
-                                    tab.lockedDuring57m
-                                val pillShape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp)
-
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .background(
-                                            color = if (isSelected) {
-                                                FreeCyan.copy(alpha = if (isLight) 0.14f else 0.20f)
-                                            } else {
-                                                androidx.compose.ui.graphics.Color.Transparent
-                                            },
-                                            shape = pillShape
-                                        )
-                                        .clickable {
-                                            SoundEngine.playAnimeTabSwitch()
-                                            viewModel.selectTab(tab)
-                                        }
-                                        .padding(vertical = 8.dp, horizontal = 2.dp)
-                                        .testTag(tag),
-                                    contentAlignment = androidx.compose.ui.Alignment.Center
-                                ) {
-                                    Column(
-                                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
-                                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(3.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = icon,
-                                            contentDescription = tab.title,
-                                            tint = when {
-                                                isSelected -> if (isLight) FreeCyan else androidx.compose.ui.graphics.Color.White
-                                                isRestrictedBy57mLock -> LockdownRed.copy(alpha = 0.65f)
-                                                else -> SteelSlate
-                                            }
-                                        )
-                                        Text(
-                                            text = shortLabel,
-                                            fontFamily = com.example.ui.theme.PlusJakartaSansFontFamily,
-                                            fontWeight = if (isSelected) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium,
-                                            fontSize = androidx.compose.ui.unit.TextUnit(10.5f, androidx.compose.ui.unit.TextUnitType.Sp),
-                                            color = when {
-                                                isSelected -> if (isLight) FreeCyan else androidx.compose.ui.graphics.Color.White
-                                                isRestrictedBy57mLock -> LockdownRed.copy(alpha = 0.65f)
-                                                else -> SteelSlate
-                                            },
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                            }
                         }
                     }
                 }

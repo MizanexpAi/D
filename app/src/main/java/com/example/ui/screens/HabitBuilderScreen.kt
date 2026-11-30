@@ -135,13 +135,17 @@ fun HabitBuilderScreen(
         // 1. Flagship HabitKit 20-Day Streak Header Card
         item {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                TeHardwareChassisPanel(
-                    showRedLed = false
+                Surface(
+                    color = BunkerSurface,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, BorderHairline, RoundedCornerShape(16.dp))
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 18.dp),
+                            .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         Row(
@@ -178,7 +182,7 @@ fun HabitBuilderScreen(
                                         .clip(CircleShape)
                                         .background(if (showWidgetPinModal) FreeCyan.copy(alpha = 0.16f) else ElevatedBunker)
                                         .border(
-                                            0.9.dp,
+                                            1.dp,
                                             if (showWidgetPinModal) FreeCyan.copy(alpha = 0.45f) else BorderHairline,
                                             CircleShape
                                         )
@@ -192,11 +196,11 @@ fun HabitBuilderScreen(
                                 }
 
                                 Surface(
-                                    color = TeCreamKeycap,
-                                    shape = RoundedCornerShape(50),
+                                    color = FreeCyan,
+                                    shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier
                                         .height(38.dp)
-                                        .clip(RoundedCornerShape(50))
+                                        .clip(RoundedCornerShape(12.dp))
                                         .clickable { showCreateHabitDialog = true }
                                         .testTag("btn_open_create_habit")
                                 ) {
@@ -208,13 +212,13 @@ fun HabitBuilderScreen(
                                         Icon(
                                             imageVector = Icons.Default.Add,
                                             contentDescription = null,
-                                            tint = TeKeycapInk,
+                                            tint = ObsidianBlack,
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Text(
                                             text = "New",
                                             style = MaterialTheme.typography.labelLarge,
-                                            color = TeKeycapInk,
+                                            color = ObsidianBlack,
                                             fontWeight = FontWeight.SemiBold
                                         )
                                     }
@@ -321,13 +325,13 @@ fun HabitBuilderScreen(
 
                 Surface(
                     color = BunkerSurface,
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .border(
                             width = 1.dp,
-                            color = if (isCompletedToday) FreeGreen.copy(alpha = 0.45f) else BorderHairline,
-                            shape = RoundedCornerShape(20.dp)
+                            color = if (isCompletedToday) FreeCyan.copy(alpha = 0.4f) else BorderHairline,
+                            shape = RoundedCornerShape(16.dp)
                         )
                         .testTag("habit_card_${habit.id}")
                 ) {
@@ -418,7 +422,7 @@ fun HabitBuilderScreen(
                             }
                         }
 
-                        // Row 2: 20-Day Prismatic Neuro-Evolution Tile Grid (2 clean rows of 10 tiles)
+                        // Row 2: 20-Day HabitKit Minimalist Completion Grid (2 clean rows of 10 tiles)
                         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             for (rowIndex in 0..1) {
                                 Row(
@@ -430,30 +434,29 @@ fun HabitBuilderScreen(
                                         val isDone = completedDays.contains(dayNum) ||
                                             (completedDays.isEmpty() && dayNum <= habit.currentStreakDay)
                                         val isInspected = dayNum == inspectedDay && isExpanded
-                                        val dayJewel = com.example.ui.theme.prismaticColorForDay20(dayNum)
                                         val cellBg = when {
-                                            isDone -> dayJewel.copy(alpha = 0.28f)
-                                            isInspected -> FreeCyan.copy(alpha = 0.18f)
-                                            else -> ObsidianBlack.copy(alpha = 0.68f)
+                                            isDone -> FreeCyan.copy(alpha = 0.22f)
+                                            isInspected -> FreeCyan.copy(alpha = 0.12f)
+                                            else -> ElevatedBunker
                                         }
                                         val cellBorder = when {
-                                            isDone -> dayJewel.copy(alpha = 0.90f)
-                                            isInspected -> FreeCyan
-                                            else -> dayJewel.copy(alpha = 0.24f)
+                                            isDone -> FreeCyan.copy(alpha = 0.7f)
+                                            isInspected -> FreeCyan.copy(alpha = 0.45f)
+                                            else -> BorderHairline
                                         }
                                         val cellText = when {
-                                            isDone -> dayJewel
-                                            isInspected -> FreeCyan
+                                            isDone -> FreeCyan
+                                            isInspected -> TerminalWhite
                                             else -> SteelSlate
                                         }
 
                                         Box(
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .height(27.dp)
-                                                .clip(RoundedCornerShape(7.dp))
+                                                .height(28.dp)
+                                                .clip(RoundedCornerShape(6.dp))
                                                 .background(cellBg)
-                                                .border(1.dp, cellBorder, RoundedCornerShape(7.dp))
+                                                .border(1.dp, cellBorder, RoundedCornerShape(6.dp))
                                                 .clickable {
                                                     com.example.audio.SoundEngine.playAnimeTap()
                                                     inspectedDayByHabit = inspectedDayByHabit + (habit.id to dayNum)
@@ -463,12 +466,12 @@ fun HabitBuilderScreen(
                                         ) {
                                             Text(
                                                 text = "$dayNum",
-                                                style = MaterialTheme.typography.labelSmall,
+                                                fontFamily = JetBrainsMonoFontFamily,
                                                 fontSize = 10.sp,
                                                 color = cellText,
                                                 softWrap = false,
                                                 maxLines = 1,
-                                                fontWeight = if (isDone) FontWeight.ExtraBold else FontWeight.Medium
+                                                fontWeight = if (isDone) FontWeight.SemiBold else FontWeight.Normal
                                             )
                                         }
                                     }
@@ -491,21 +494,22 @@ fun HabitBuilderScreen(
                             ) {
                                 Surface(
                                     color = if (voiceSchedule.enabled) FreeCyan.copy(alpha = 0.14f) else ElevatedBunker,
-                                    shape = RoundedCornerShape(50),
+                                    shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .border(1.dp, if (voiceSchedule.enabled) FreeCyan.copy(alpha = 0.45f) else BorderHairline, RoundedCornerShape(8.dp))
                                         .clickable { editingVoiceHabit = habit }
                                         .testTag("btn_voice_schedule_${habit.id}")
                                 ) {
                                     Text(
                                         text = if (voiceSchedule.enabled) {
-                                            "🔔 ${voiceSchedule.formattedTime()}"
+                                            voiceSchedule.formattedTime()
                                         } else {
-                                            "🔕 Time"
+                                            "Reminder"
                                         },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (voiceSchedule.enabled) FreeCyan else SteelSlate,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         fontSize = 10.sp,
                                         softWrap = false,
                                         maxLines = 1,
@@ -515,9 +519,10 @@ fun HabitBuilderScreen(
 
                                 Surface(
                                     color = ElevatedBunker,
-                                    shape = RoundedCornerShape(50),
+                                    shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .border(1.dp, BorderHairline, RoundedCornerShape(8.dp))
                                         .clickable {
                                             com.example.audio.VoiceReminderEngine.speakHabitReminderNow(
                                                 context = context,
@@ -527,38 +532,28 @@ fun HabitBuilderScreen(
                                         }
                                         .testTag("btn_test_voice_${habit.id}")
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                    ) {
-                                        AnimeVectorSigil(
-                                            emblem = AnimeEmblemType.SOUND_WAVE,
-                                            tint = FreeGreen,
-                                            modifier = Modifier.size(11.dp)
-                                        )
-                                        Text(
-                                            text = "VOICE",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = FreeGreen,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            fontSize = 9.sp,
-                                            softWrap = false,
-                                            maxLines = 1
-                                        )
-                                    }
+                                    Text(
+                                        text = "Voice",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TerminalWhite,
+                                        fontWeight = FontWeight.Medium,
+                                        fontSize = 10.sp,
+                                        softWrap = false,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                    )
                                 }
 
                                 // Habit Lock Pill (Protects default & custom habits from deletion/reset)
                                 Surface(
-                                    color = if (isHabitLocked) WarningAmber.copy(alpha = 0.18f) else ElevatedBunker,
-                                    shape = RoundedCornerShape(50),
+                                    color = if (isHabitLocked) WarningAmber.copy(alpha = 0.14f) else ElevatedBunker,
+                                    shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
+                                        .clip(RoundedCornerShape(8.dp))
                                         .border(
                                             1.dp,
-                                            if (isHabitLocked) WarningAmber.copy(alpha = 0.65f) else BorderHairline,
-                                            RoundedCornerShape(50)
+                                            if (isHabitLocked) WarningAmber.copy(alpha = 0.5f) else BorderHairline,
+                                            RoundedCornerShape(8.dp)
                                         )
                                         .clickable {
                                             com.example.audio.SoundEngine.playAnimeTap()
@@ -567,27 +562,27 @@ fun HabitBuilderScreen(
                                         .testTag("btn_lock_habit_${habit.id}")
                                 ) {
                                     Text(
-                                        text = if (isHabitLocked) habitLockLabel.ifBlank { "🔒 Locked" } else "🔓 Lock",
+                                        text = if (isHabitLocked) habitLockLabel.ifBlank { "Locked" } else "Lock",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (isHabitLocked) WarningAmber else SteelSlate,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        fontSize = 10.sp,
                                         softWrap = false,
                                         maxLines = 1,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                                     )
                                 }
 
                                 // Direct Delete Pill for Default & Custom Habits (Blocked when Locked)
                                 Surface(
                                     color = ElevatedBunker,
-                                    shape = RoundedCornerShape(50),
+                                    shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
+                                        .clip(RoundedCornerShape(8.dp))
                                         .border(
                                             1.dp,
-                                            if (isHabitLocked) BorderHairline.copy(alpha = 0.4f) else LockdownRedBright.copy(alpha = 0.45f),
-                                            RoundedCornerShape(50)
+                                            if (isHabitLocked) BorderHairline.copy(alpha = 0.4f) else BorderHairline,
+                                            RoundedCornerShape(8.dp)
                                         )
                                         .clickable {
                                             com.example.audio.SoundEngine.playAnimeTap()
@@ -602,8 +597,8 @@ fun HabitBuilderScreen(
                                         Icon(
                                             imageVector = Icons.Default.DeleteOutline,
                                             contentDescription = "Delete Habit",
-                                            tint = if (isHabitLocked) SteelSlate.copy(alpha = 0.45f) else LockdownRedBright,
-                                            modifier = Modifier.size(12.dp)
+                                            tint = if (isHabitLocked) SteelSlate.copy(alpha = 0.45f) else SteelSlate,
+                                            modifier = Modifier.size(13.dp)
                                         )
                                     }
                                 }
@@ -611,24 +606,15 @@ fun HabitBuilderScreen(
 
                             Spacer(modifier = Modifier.width(8.dp))
 
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                AnimeVectorSigil(
-                                    emblem = AnimeEmblemType.SPIRIT_FLAME,
-                                    tint = if (habit.currentStreakDay > 0) FreeGreen else SteelSlate,
-                                    modifier = Modifier.size(12.dp)
-                                )
-                                Text(
-                                    text = "${habit.currentStreakDay}/20d • $scorePct%",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (habit.currentStreakDay > 0) FreeGreen else SteelSlate,
-                                    fontWeight = FontWeight.Bold,
-                                    softWrap = false,
-                                    maxLines = 1
-                                )
-                            }
+                            Text(
+                                text = "${habit.currentStreakDay}/20d • $scorePct%",
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontSize = 11.sp,
+                                color = if (habit.currentStreakDay > 0) FreeCyan else SteelSlate,
+                                fontWeight = FontWeight.SemiBold,
+                                softWrap = false,
+                                maxLines = 1
+                            )
                         }
 
                         // Hidden Details Drawer (Revealed ONLY when tapping `i`)
@@ -709,13 +695,13 @@ fun HabitBuilderScreen(
         AlertDialog(
             onDismissRequest = { editingVoiceHabit = null },
             containerColor = BunkerSurface,
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(20.dp),
             title = {
                 Text(
-                    text = "🔊 Habit Auto Voice Reminder",
+                    text = "Habit Voice Reminder",
                     style = MaterialTheme.typography.titleMedium,
                     color = TerminalWhite,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.SemiBold
                 )
             },
             text = {
@@ -830,22 +816,15 @@ fun HabitBuilderScreen(
                                     enabled = true
                                 }
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center,
+                            Box(
+                                contentAlignment = Alignment.Center,
                                 modifier = Modifier.padding(vertical = 6.dp)
                             ) {
-                                AnimeVectorSigil(
-                                    emblem = AnimeEmblemType.KATANA_RAID,
-                                    tint = FreeGreen,
-                                    modifier = Modifier.size(11.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     text = "+1 Min",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = FreeGreen,
-                                    fontWeight = FontWeight.ExtraBold
+                                    fontWeight = FontWeight.SemiBold
                                 )
                             }
                         }
@@ -899,7 +878,7 @@ fun HabitBuilderScreen(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("🔊 Test Voice & Notification Now", fontWeight = FontWeight.Bold)
+                        Text("Test Voice & Notification Now", fontWeight = FontWeight.SemiBold)
                     }
                 }
             },
@@ -963,13 +942,13 @@ fun HabitBuilderScreen(
         AlertDialog(
             onDismissRequest = { lockingHabit = null },
             containerColor = BunkerSurface,
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(20.dp),
             title = {
                 Text(
-                    text = "🔒 Habit Lock & Delete Control",
+                    text = "Habit Lock & Delete Control",
                     style = MaterialTheme.typography.titleMedium,
                     color = TerminalWhite,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.SemiBold
                 )
             },
             text = {
@@ -981,13 +960,13 @@ fun HabitBuilderScreen(
                     )
 
                     Surface(
-                        color = ObsidianBlack.copy(alpha = 0.7f),
+                        color = ObsidianBlack,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .border(
                                 1.dp,
-                                if (isCurrentlyLocked) WarningAmber.copy(alpha = 0.6f) else BorderHairline,
+                                if (isCurrentlyLocked) WarningAmber.copy(alpha = 0.5f) else BorderHairline,
                                 RoundedCornerShape(12.dp)
                             )
                     ) {
@@ -1000,10 +979,10 @@ fun HabitBuilderScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = if (isCurrentlyLocked) "Status: $remLabel" else "Status: 🔓 Unlocked",
+                                    text = if (isCurrentlyLocked) "Status: $remLabel" else "Status: Unlocked",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = if (isCurrentlyLocked) WarningAmber else FreeGreen,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
                                     text = if (isTimerLocked) "Timer Lock active until countdown ends" else "Tap button to Lock / Unlock anytime",
@@ -1198,10 +1177,10 @@ fun HabitBuilderScreen(
 
                     // Daily Reminder Time right inside New Habit Creation
                     Text(
-                        text = "🔔 Daily Voice & Alarm Reminder Time",
+                        text = "Daily Voice & Alarm Reminder Time",
                         style = MaterialTheme.typography.labelLarge,
-                        color = FreeGreen,
-                        fontWeight = FontWeight.Bold
+                        color = FreeCyan,
+                        fontWeight = FontWeight.SemiBold
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1448,22 +1427,22 @@ private fun LoopStyleFiveDayCheckMatrixCard(
 
     Surface(
         color = BunkerSurface,
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(16.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, BorderHairline, RoundedCornerShape(20.dp))
+            .border(1.dp, BorderHairline, RoundedCornerShape(16.dp))
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Last 5 Days Check-In (Loop Style)",
-                style = MaterialTheme.typography.titleSmall,
+                text = "Last 5 Days Check-In",
+                style = MaterialTheme.typography.titleMedium,
                 color = TerminalWhite,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.SemiBold
             )
 
             habits.forEach { habit ->
@@ -1476,9 +1455,11 @@ private fun LoopStyleFiveDayCheckMatrixCard(
                 }
 
                 Surface(
-                    color = ObsidianBlack.copy(alpha = 0.55f),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    color = ElevatedBunker,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, BorderHairline, RoundedCornerShape(12.dp))
                 ) {
                     Column(
                         modifier = Modifier
@@ -1500,16 +1481,16 @@ private fun LoopStyleFiveDayCheckMatrixCard(
                                     CircularProgressIndicator(
                                         progress = { (pct / 100f).coerceIn(0.08f, 1f) },
                                         modifier = Modifier.size(20.dp),
-                                        color = if (isDoneToday) FreeGreen else FreeCyan,
-                                        trackColor = ElevatedBunker,
-                                        strokeWidth = 2.5.dp
+                                        color = FreeCyan,
+                                        trackColor = ObsidianBlack,
+                                        strokeWidth = 2.dp
                                     )
                                 }
                                 Text(
                                     text = habit.title,
                                     style = MaterialTheme.typography.titleSmall,
                                     color = TerminalWhite,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -1520,38 +1501,43 @@ private fun LoopStyleFiveDayCheckMatrixCard(
                             ) {
                                 Text(
                                     text = "${habit.currentStreakDay}/20d ($pct%)",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isDoneToday) FreeGreen else FreeCyan,
-                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontSize = 11.sp,
+                                    color = if (isDoneToday) FreeCyan else SteelSlate,
+                                    fontWeight = FontWeight.SemiBold,
                                     softWrap = false,
                                     maxLines = 1
                                 )
                                 Surface(
-                                    color = if (isLocked) WarningAmber.copy(alpha = 0.18f) else ElevatedBunker,
-                                    shape = RoundedCornerShape(50),
+                                    color = if (isLocked) WarningAmber.copy(alpha = 0.14f) else ObsidianBlack,
+                                    shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .border(1.dp, if (isLocked) WarningAmber.copy(alpha = 0.5f) else BorderHairline, RoundedCornerShape(8.dp))
                                         .clickable { onOpenLockHabit(habit) }
                                 ) {
                                     Text(
-                                        text = if (isLocked) "🔒" else "🔓",
-                                        fontSize = 10.sp,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                        text = if (isLocked) "Locked" else "Lock",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isLocked) WarningAmber else SteelSlate,
+                                        fontSize = 9.5.sp,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                     )
                                 }
                                 Surface(
-                                    color = ElevatedBunker,
-                                    shape = RoundedCornerShape(50),
+                                    color = ObsidianBlack,
+                                    shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .border(1.dp, BorderHairline, RoundedCornerShape(8.dp))
                                         .clickable { onDeleteHabit(habit) }
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.DeleteOutline,
                                         contentDescription = "Delete Habit",
-                                        tint = if (isLocked) SteelSlate.copy(alpha = 0.45f) else LockdownRedBright,
+                                        tint = if (isLocked) SteelSlate.copy(alpha = 0.45f) else SteelSlate,
                                         modifier = Modifier
-                                            .padding(horizontal = 6.dp, vertical = 3.dp)
+                                            .padding(horizontal = 6.dp, vertical = 4.dp)
                                             .size(13.dp)
                                     )
                                 }
@@ -1574,22 +1560,22 @@ private fun LoopStyleFiveDayCheckMatrixCard(
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(RoundedCornerShape(8.dp))
                                         .background(
                                             when {
-                                                isChecked -> FreeGreen.copy(alpha = 0.22f)
-                                                idx == 0 -> FreeCyan.copy(alpha = 0.14f)
-                                                else -> ElevatedBunker.copy(alpha = 0.6f)
+                                                isChecked -> FreeCyan.copy(alpha = 0.22f)
+                                                idx == 0 -> FreeCyan.copy(alpha = 0.08f)
+                                                else -> ObsidianBlack
                                             }
                                         )
                                         .border(
                                             width = 1.dp,
                                             color = when {
-                                                isChecked -> FreeGreen
-                                                idx == 0 -> FreeCyan.copy(alpha = 0.6f)
+                                                isChecked -> FreeCyan.copy(alpha = 0.7f)
+                                                idx == 0 -> FreeCyan.copy(alpha = 0.4f)
                                                 else -> BorderHairline
                                             },
-                                            shape = RoundedCornerShape(10.dp)
+                                            shape = RoundedCornerShape(8.dp)
                                         )
                                         .clickable {
                                             if (idx == 0) {
@@ -1607,18 +1593,18 @@ private fun LoopStyleFiveDayCheckMatrixCard(
                                     ) {
                                         Text(
                                             text = "$dayLabel ${date.dayOfMonth}",
-                                            style = MaterialTheme.typography.labelSmall,
+                                            fontFamily = JetBrainsMonoFontFamily,
                                             fontSize = 10.sp,
-                                            color = if (isChecked) TerminalWhite else SteelSlate,
-                                            fontWeight = FontWeight.Bold,
+                                            color = if (isChecked) FreeCyan else SteelSlate,
+                                            fontWeight = FontWeight.SemiBold,
                                             softWrap = false,
                                             maxLines = 1
                                         )
                                         Icon(
                                             imageVector = if (isChecked) Icons.Default.Check else Icons.Default.Close,
                                             contentDescription = null,
-                                            tint = if (isChecked) FreeGreen else SteelSlate.copy(alpha = 0.65f),
-                                            modifier = Modifier.size(13.dp)
+                                            tint = if (isChecked) FreeCyan else SteelSlate.copy(alpha = 0.5f),
+                                            modifier = Modifier.size(12.dp)
                                         )
                                     }
                                 }

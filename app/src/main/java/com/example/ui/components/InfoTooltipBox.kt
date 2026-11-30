@@ -356,10 +356,11 @@ fun AnimeArtActionButton(
         1f
     }
 
-    val pillShape = RoundedCornerShape(50)
+    val btnShape = RoundedCornerShape(12.dp)
+    val bgColor = if (playSealSound) com.example.ui.theme.LockdownRed else com.example.ui.theme.FreeCyan
     Surface(
-        color = com.example.ui.theme.TeCreamKeycap,
-        shape = pillShape,
+        color = bgColor,
+        shape = btnShape,
         shadowElevation = 0.dp,
         modifier = modifier
             .height(height)
@@ -367,7 +368,7 @@ fun AnimeArtActionButton(
                 scaleX = pressScale
                 scaleY = pressScale
             }
-            .clip(pillShape)
+            .clip(btnShape)
             .clickable {
                 if (playSealSound) {
                     SoundEngine.playAnimeSealEngage()
@@ -378,7 +379,7 @@ fun AnimeArtActionButton(
                     slashBurst.snapTo(0.02f)
                     slashBurst.animateTo(
                         targetValue = 1f,
-                        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
+                        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
                     )
                     slashBurst.snapTo(0f)
                 }
@@ -388,23 +389,15 @@ fun AnimeArtActionButton(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp),
+                .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .size(7.dp)
-                    .clip(CircleShape)
-                    .background(if (playSealSound) com.example.ui.theme.TeSignalRed else accentColor)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = text,
-                fontFamily = com.example.ui.theme.PlusJakartaSansFontFamily,
-                color = com.example.ui.theme.TeKeycapInk,
-                fontWeight = FontWeight.Bold,
-                fontSize = 13.5.sp,
+                style = MaterialTheme.typography.labelLarge,
+                color = Color.White,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -413,7 +406,7 @@ fun AnimeArtActionButton(
 }
 
 /**
- * Flagship Elevated Matte Glass Card container.
+ * Clean Elevated Material 3 Card container.
  */
 @Composable
 fun AnimeSystemWindowCard(
@@ -430,7 +423,7 @@ fun AnimeSystemWindowCard(
 }
 
 /**
- * Clean Editorial Section Header with optional leading icon, `ⓘ` info toggle, and soft tinted badge.
+ * Clean Material 3 Section Header with optional leading icon, `ⓘ` info toggle, and subtle status badge.
  */
 @Composable
 fun ProfessionalSectionHeader(
@@ -479,9 +472,7 @@ fun ProfessionalSectionHeader(
 
                 Text(
                     text = title,
-                    fontFamily = com.example.ui.theme.SpaceGroteskFontFamily,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 16.sp,
+                    style = MaterialTheme.typography.titleMedium,
                     color = TerminalWhite,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -491,7 +482,7 @@ fun ProfessionalSectionHeader(
                     modifier = Modifier
                         .size(20.dp)
                         .clip(CircleShape)
-                        .background(if (showInfo) accentColor.copy(alpha = 0.2f) else ElevatedBunker)
+                        .background(if (showInfo) accentColor.copy(alpha = 0.18f) else ElevatedBunker)
                         .clickable { showInfo = !showInfo },
                     contentAlignment = Alignment.Center
                 ) {
@@ -511,17 +502,16 @@ fun ProfessionalSectionHeader(
                 if (!badgeText.isNullOrBlank()) {
                     Surface(
                         color = badgeColor.copy(alpha = 0.14f),
-                        shape = RoundedCornerShape(50)
+                        shape = RoundedCornerShape(8.dp)
                     ) {
                         Text(
                             text = badgeText,
-                            fontFamily = com.example.ui.theme.PlusJakartaSansFontFamily,
+                            style = MaterialTheme.typography.labelSmall,
                             color = badgeColor,
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 11.sp,
                             softWrap = false,
                             maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                         )
                     }
                 }
@@ -531,18 +521,18 @@ fun ProfessionalSectionHeader(
 
         AnimatedVisibility(visible = showInfo) {
             Surface(
-                color = ObsidianBlack.copy(alpha = 0.75f),
+                color = ElevatedBunker,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                    .border(1.dp, BorderHairline, RoundedCornerShape(12.dp))
             ) {
                 Text(
                     text = infoText,
                     style = MaterialTheme.typography.bodySmall,
-                    color = TerminalWhite.copy(alpha = 0.9f),
-                    lineHeight = 17.sp,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                    color = SteelSlate,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                 )
             }
         }

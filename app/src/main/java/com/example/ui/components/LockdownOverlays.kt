@@ -77,12 +77,12 @@ fun FreeWindowCountdownBanner(
     }
 
     Surface(
-        color = FreeCyanDim,
-        shape = RoundedCornerShape(10.dp),
+        color = BunkerSurface,
+        shape = RoundedCornerShape(16.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 4.dp)
-            .border(1.5.dp, FreeCyan, RoundedCornerShape(10.dp))
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .border(1.dp, FreeCyan.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
             .testTag("free_window_banner")
     ) {
         Column(
@@ -226,9 +226,11 @@ fun StatusBannersBar(
         AnimatedVisibility(visible = lockSlamMessage != null) {
             Surface(
                 color = LockdownRedDim,
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.5.dp, LockdownRed)
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .border(1.dp, LockdownRed.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
                     .testTag("auto_relock_slam_banner")
             ) {
                 Row(
@@ -249,13 +251,14 @@ fun StatusBannersBar(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = lockSlamMessage ?: "",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelMedium,
                             color = TerminalWhite,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                     }
                     OutlinedButton(
                         onClick = onDismissNotifications,
+                        shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.padding(start = 8.dp)
                     ) {
                         Text("Got It", color = LockdownRed, style = MaterialTheme.typography.labelSmall)
@@ -266,10 +269,12 @@ fun StatusBannersBar(
 
         AnimatedVisibility(visible = blockedNavWarning != null) {
             Surface(
-                color = LockdownRedDim,
+                color = BunkerSurface,
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, WarningAmber)
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .border(1.dp, WarningAmber.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
                     .testTag("blocked_nav_warning_banner")
             ) {
                 Row(
@@ -279,13 +284,14 @@ fun StatusBannersBar(
                 ) {
                     Text(
                         text = blockedNavWarning ?: "",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelMedium,
                         color = WarningAmber,
                         modifier = Modifier.weight(1f)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
                         onClick = onUnlockStrictNav,
+                        shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = WarningAmber),
                         modifier = Modifier.testTag("btn_override_nav_lock")
                     ) {
@@ -337,29 +343,28 @@ fun ScreenTimeGuiltOverlay(
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            color = ObsidianBlack,
-            shape = RoundedCornerShape(18.dp),
+            color = BunkerSurface,
+            shape = RoundedCornerShape(20.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .border(2.dp, LockdownRed, RoundedCornerShape(18.dp))
-                .padding(2.dp)
+                .border(1.dp, LockdownRed.copy(alpha = 0.55f), RoundedCornerShape(20.dp))
         ) {
             Column(
-                modifier = Modifier.padding(20.dp),
+                modifier = Modifier.padding(22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Icon(
                     imageVector = Icons.Default.WarningAmber,
-                    contentDescription = "Screen Time Guilt Alert",
+                    contentDescription = "Idle Study Alert",
                     tint = LockdownRed,
-                    modifier = Modifier.size(42.dp)
+                    modifier = Modifier.size(40.dp)
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = "⚠️ Time-Wasting Alert (${idleSeconds}s Idle)",
+                    text = "Idle Study Alert (${idleSeconds}s)",
                     style = MaterialTheme.typography.titleLarge,
                     color = LockdownRed,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center
                 )
                 Spacer(modifier = Modifier.height(6.dp))
@@ -422,11 +427,11 @@ fun FocusViolationSirenDialog(
 ) {
     Dialog(onDismissRequest = onAcknowledgeAndReturnToPdf) {
         Surface(
-            color = ObsidianBlack,
-            shape = RoundedCornerShape(14.dp),
+            color = BunkerSurface,
+            shape = RoundedCornerShape(20.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .border(2.5.dp, LockdownRed, RoundedCornerShape(14.dp))
+                .border(1.dp, LockdownRed.copy(alpha = 0.55f), RoundedCornerShape(20.dp))
                 .testTag("focus_violation_dialog")
         ) {
             Column(
@@ -437,12 +442,12 @@ fun FocusViolationSirenDialog(
                     imageVector = Icons.Default.GppBad,
                     contentDescription = "Focus Violation Siren",
                     tint = LockdownRed,
-                    modifier = Modifier.size(52.dp)
+                    modifier = Modifier.size(48.dp)
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = "Focus Breach Detected",
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = MaterialTheme.typography.titleLarge,
                     color = LockdownRed,
                     textAlign = TextAlign.Center
                 )
@@ -468,6 +473,7 @@ fun FocusViolationSirenDialog(
                 Spacer(modifier = Modifier.height(18.dp))
                 Button(
                     onClick = onAcknowledgeAndReturnToPdf,
+                    shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = LockdownRed),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -492,10 +498,10 @@ fun BrutalResetAlertDialog(
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             color = BunkerSurface,
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(20.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .border(2.dp, LockdownRed, RoundedCornerShape(14.dp))
+                .border(1.dp, LockdownRed.copy(alpha = 0.55f), RoundedCornerShape(20.dp))
                 .testTag("brutal_reset_dialog")
         ) {
             Column(

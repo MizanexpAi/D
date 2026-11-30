@@ -189,15 +189,15 @@ fun ComparativeMotivationCard(
             .fillMaxWidth()
             .testTag("comparative_motivation_card"),
         color = BunkerSurface,
-        shape = RoundedCornerShape(24.dp),
-        shadowElevation = 6.dp
+        shape = RoundedCornerShape(16.dp),
+        shadowElevation = 0.dp
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, BorderHairline, RoundedCornerShape(24.dp))
+                .border(1.dp, BorderHairline, RoundedCornerShape(16.dp))
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // 1. Clean Header + Info Button + Top Percentile Badge
             ProfessionalSectionHeader(
@@ -380,7 +380,7 @@ fun ComparativeMotivationCard(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    text = "🔥 ${rival.streakDays}d",
+                                    text = "${rival.streakDays}d",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = SteelSlate,
                                     softWrap = false,
@@ -390,7 +390,7 @@ fun ComparativeMotivationCard(
                                     text = String.format(Locale.US, "%.1fh", rival.weeklyMinutes / 60f),
                                     style = MaterialTheme.typography.titleSmall,
                                     color = if (rival.isCurrentUser) FreeGreen else TerminalWhite,
-                                    fontWeight = FontWeight.ExtraBold,
+                                    fontWeight = FontWeight.SemiBold,
                                     softWrap = false,
                                     maxLines = 1
                                 )
@@ -525,24 +525,33 @@ private fun PodiumColumn(
     ) {
         Box(
             modifier = Modifier
-                .size(if (rank == 1) 42.dp else 36.dp)
+                .size(if (rank == 1) 40.dp else 34.dp)
                 .clip(CircleShape)
-                .background(accentColor.copy(alpha = 0.2f))
-                .border(2.dp, accentColor, CircleShape),
+                .background(accentColor.copy(alpha = 0.16f))
+                .border(1.dp, accentColor.copy(alpha = 0.5f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = if (rank == 1) "👑" else "#$rank",
-                fontSize = if (rank == 1) 16.sp else 12.sp,
-                color = accentColor,
-                fontWeight = FontWeight.ExtraBold
-            )
+            if (rank == 1) {
+                Icon(
+                    imageVector = Icons.Default.EmojiEvents,
+                    contentDescription = "First Place",
+                    tint = accentColor,
+                    modifier = Modifier.size(18.dp)
+                )
+            } else {
+                Text(
+                    text = "#$rank",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = accentColor,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
         }
         Text(
             text = entry.shortName,
             style = MaterialTheme.typography.labelMedium,
             color = if (entry.isCurrentUser) FreeCyan else TerminalWhite,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center
@@ -551,7 +560,7 @@ private fun PodiumColumn(
             text = String.format(Locale.US, "%.1fh", entry.weeklyMinutes / 60f),
             style = MaterialTheme.typography.labelSmall,
             color = accentColor,
-            fontWeight = FontWeight.ExtraBold,
+            fontWeight = FontWeight.SemiBold,
             softWrap = false,
             maxLines = 1
         )
@@ -559,27 +568,19 @@ private fun PodiumColumn(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(pillarHeight)
-                .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            accentColor.copy(alpha = 0.38f),
-                            accentColor.copy(alpha = 0.12f)
-                        )
-                    )
-                )
+                .clip(RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp))
+                .background(ElevatedBunker)
                 .border(
                     1.dp,
-                    accentColor.copy(alpha = 0.5f),
-                    RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
+                    if (rank == 1) accentColor.copy(alpha = 0.45f) else BorderHairline,
+                    RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp)
                 ),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = "#$rank",
                 style = MaterialTheme.typography.titleMedium,
-                color = TerminalWhite,
-                fontWeight = FontWeight.ExtraBold
+                color = if (rank == 1) accentColor else TerminalWhite
             )
         }
     }

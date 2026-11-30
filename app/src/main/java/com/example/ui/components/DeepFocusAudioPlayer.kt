@@ -120,16 +120,20 @@ fun DeepFocusAudioPlayerCard(
     val uiSfxEnabled by SoundEngine.uiSfxEnabled.collectAsStateWithLifecycle()
     val autoSync by SoundEngine.autoSyncWith57_3Cycle.collectAsStateWithLifecycle()
 
-    val activeAccent = soundModeColor(selectedMode)
+    val activeAccent = FreeCyan
 
-    TeHardwareChassisPanel(
-        showRedLed = false,
-        modifier = modifier.testTag("deep_focus_audio_player_card")
+    Surface(
+        color = BunkerSurface,
+        shape = RoundedCornerShape(16.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .border(1.dp, BorderHairline, RoundedCornerShape(16.dp))
+            .testTag("deep_focus_audio_player_card")
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 18.dp),
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // 1. Header + Play/Pause Circular Button
@@ -203,11 +207,12 @@ fun DeepFocusAudioPlayerCard(
                 Spacer(modifier = Modifier.width(10.dp))
 
                 Surface(
-                    color = if (isPlaying) activeAccent else com.example.ui.theme.TeCreamKeycap,
+                    color = if (isPlaying) activeAccent else ElevatedBunker,
                     shape = CircleShape,
                     modifier = Modifier
                         .size(48.dp)
                         .clip(CircleShape)
+                        .border(1.dp, if (isPlaying) activeAccent else BorderHairline, CircleShape)
                         .clickable {
                             SoundEngine.playAnimeTap()
                             SoundEngine.toggleFocusAmbience()
@@ -218,7 +223,7 @@ fun DeepFocusAudioPlayerCard(
                         Icon(
                             imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                             contentDescription = if (isPlaying) "Pause Focus Audio" else "Play Focus Audio",
-                            tint = if (isPlaying) Color.White else com.example.ui.theme.TeKeycapInk,
+                            tint = if (isPlaying) ObsidianBlack else TerminalWhite,
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -232,7 +237,7 @@ fun DeepFocusAudioPlayerCard(
                 mode = selectedMode
             )
 
-            // 3. 6 Pill Soundscape Mode Cards
+            // 3. Soundscape Mode Selector Cards
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -241,17 +246,16 @@ fun DeepFocusAudioPlayerCard(
             ) {
                 FocusSoundMode.entries.forEach { mode ->
                     val isSelected = selectedMode == mode
-                    val modeColor = soundModeColor(mode)
-                    val shape = RoundedCornerShape(16.dp)
+                    val shape = RoundedCornerShape(12.dp)
                     Box(
                         modifier = Modifier
-                            .width(146.dp)
+                            .width(144.dp)
                             .height(58.dp)
                             .clip(shape)
-                            .background(if (isSelected) modeColor.copy(alpha = 0.16f) else com.example.ui.theme.TeRecessedTrack)
+                            .background(if (isSelected) FreeCyan.copy(alpha = 0.14f) else ElevatedBunker)
                             .border(
                                 width = 1.dp,
-                                color = if (isSelected) modeColor.copy(alpha = 0.55f) else BorderHairline,
+                                color = if (isSelected) FreeCyan.copy(alpha = 0.6f) else BorderHairline,
                                 shape = shape
                             )
                             .clickable { SoundEngine.selectSoundMode(mode, autoPlay = true) }
@@ -273,7 +277,7 @@ fun DeepFocusAudioPlayerCard(
                             Text(
                                 text = mode.badge,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (isSelected) modeColor else SteelSlate,
+                                color = if (isSelected) FreeCyan else SteelSlate,
                                 maxLines = 1
                             )
                         }
@@ -283,22 +287,28 @@ fun DeepFocusAudioPlayerCard(
                                     .align(Alignment.TopEnd)
                                     .size(7.dp)
                                     .clip(CircleShape)
-                                    .background(modeColor)
+                                    .background(FreeCyan)
                             )
                         }
                     }
                 }
             }
 
-            // 4. 3-Layer Real-Time Studio Acoustic Mixer
-            TeOledWell(modifier = Modifier.fillMaxWidth()) {
+            // 4. 3-Layer Sound Mixer
+            Surface(
+                color = ElevatedBunker,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, BorderHairline, RoundedCornerShape(12.dp))
+            ) {
                 Column(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
                         text = "3-Layer Sound Mixer",
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.titleSmall,
                         color = TerminalWhite,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -306,7 +316,7 @@ fun DeepFocusAudioPlayerCard(
                     MixerSliderRow(
                         label = "Carrier Wave",
                         value = volume,
-                        accent = com.example.ui.theme.TeCreamKeycap,
+                        accent = FreeCyan,
                         sliderTestTag = "slider_deep_focus_volume",
                         onValueChange = { SoundEngine.setVolume(it) }
                     )
@@ -314,7 +324,7 @@ fun DeepFocusAudioPlayerCard(
                     MixerSliderRow(
                         label = "Rain & Wind",
                         value = rainLevel,
-                        accent = com.example.ui.theme.TeCreamKeycapMuted,
+                        accent = FreeCyan,
                         sliderTestTag = null,
                         onValueChange = { SoundEngine.setRainLayerLevel(it) }
                     )
@@ -322,7 +332,7 @@ fun DeepFocusAudioPlayerCard(
                     MixerSliderRow(
                         label = "528Hz Sub-Pad",
                         value = subPadLevel,
-                        accent = com.example.ui.theme.TeCreamKeycapMuted,
+                        accent = FreeCyan,
                         sliderTestTag = null,
                         onValueChange = { SoundEngine.setSubPadLayerLevel(it) }
                     )
@@ -340,38 +350,48 @@ fun DeepFocusAudioPlayerCard(
                             Icon(
                                 imageVector = Icons.Default.Sync,
                                 contentDescription = null,
-                                tint = if (autoSync) com.example.ui.theme.TeCreamKeycap else SteelSlate,
-                                modifier = Modifier.size(15.dp)
+                                tint = if (autoSync) FreeCyan else SteelSlate,
+                                modifier = Modifier.size(16.dp)
                             )
                             Text(
                                 text = if (is57mLockActive)
-                                    "57/3 Sync • Active during focus"
+                                    "Cycle Sync • Active during focus"
                                 else
-                                    "57/3 Sync • Softened during break",
-                                fontFamily = com.example.ui.theme.TechMonoFontFamily,
-                                fontSize = 10.sp,
+                                    "Cycle Sync • Softened during break",
+                                style = MaterialTheme.typography.bodySmall,
                                 color = if (autoSync) TerminalWhite else SteelSlate,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
 
-                        TeHardwarePillSwitch(
+                        Switch(
                             checked = autoSync,
                             onCheckedChange = { SoundEngine.setAutoSyncWithCycle(it) },
-                            width = 40.dp,
-                            height = 20.dp,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = ObsidianBlack,
+                                checkedTrackColor = FreeCyan,
+                                uncheckedThumbColor = SteelSlate,
+                                uncheckedTrackColor = BunkerSurface,
+                                uncheckedBorderColor = BorderHairline
+                            ),
                             modifier = Modifier.testTag("switch_audio_cycle_sync")
                         )
                     }
                 }
             }
 
-            // 5. Tactile Hardware Feedback Soundboard
-            TeOledWell(modifier = Modifier.fillMaxWidth()) {
+            // 5. UI Sound Effects
+            Surface(
+                color = ElevatedBunker,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, BorderHairline, RoundedCornerShape(12.dp))
+            ) {
                 Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -379,49 +399,35 @@ fun DeepFocusAudioPlayerCard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "HARDWARE UI FEEDBACK SFX",
-                            fontFamily = com.example.ui.theme.TechMonoFontFamily,
-                            color = SteelSlate,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 10.sp,
-                            letterSpacing = 0.8.sp
+                            text = "UI Sound Effects",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = TerminalWhite,
+                            fontWeight = FontWeight.SemiBold
                         )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = if (uiSfxEnabled) "ON" else "MUTE",
-                                fontFamily = com.example.ui.theme.TechMonoFontFamily,
-                                color = if (uiSfxEnabled) com.example.ui.theme.TeCreamKeycap else SteelSlate,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
+                        Switch(
+                            checked = uiSfxEnabled,
+                            onCheckedChange = { SoundEngine.setUiSfxEnabled(it) },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = ObsidianBlack,
+                                checkedTrackColor = FreeCyan,
+                                uncheckedThumbColor = SteelSlate,
+                                uncheckedTrackColor = BunkerSurface,
+                                uncheckedBorderColor = BorderHairline
                             )
-                            TeHardwarePillSwitch(
-                                checked = uiSfxEnabled,
-                                onCheckedChange = { SoundEngine.setUiSfxEnabled(it) },
-                                width = 38.dp,
-                                height = 18.dp
-                            )
-                        }
+                        )
                     }
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        TeTactileKeycap(
-                            label = "CHIME 01",
-                            isPrimary = false,
-                            height = 40.dp,
+                        SoundPreviewPill(
+                            label = "Chime",
                             onClick = { SoundEngine.playAnimeKatanaRaid() },
                             modifier = Modifier.weight(1f)
                         )
-                        TeTactileKeycap(
-                            label = "LOCK TONE",
-                            accentDot = com.example.ui.theme.TeSignalRed,
-                            isPrimary = false,
-                            height = 40.dp,
+                        SoundPreviewPill(
+                            label = "Lock Tone",
                             onClick = { SoundEngine.playAnimeSealEngage() },
                             modifier = Modifier.weight(1f)
                         )
@@ -431,23 +437,45 @@ fun DeepFocusAudioPlayerCard(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        TeTactileKeycap(
-                            label = "COMPLETE",
-                            isPrimary = false,
-                            height = 40.dp,
+                        SoundPreviewPill(
+                            label = "Complete",
                             onClick = { SoundEngine.playAnimeQuestClear() },
                             modifier = Modifier.weight(1f)
                         )
-                        TeTactileKeycap(
-                            label = "KEY CLICK",
-                            isPrimary = false,
-                            height = 40.dp,
+                        SoundPreviewPill(
+                            label = "Tap",
                             onClick = { SoundEngine.playAnimeTap() },
                             modifier = Modifier.weight(1f)
                         )
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SoundPreviewPill(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = BunkerSurface,
+        shape = RoundedCornerShape(10.dp),
+        modifier = modifier
+            .height(40.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .border(1.dp, BorderHairline, RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = TerminalWhite,
+                fontWeight = FontWeight.Medium
+            )
         }
     }
 }
@@ -680,14 +708,7 @@ private fun DeepFocusWaveformVisualizer(
                 val x = i * slotWidth + (slotWidth - barWidth) / 2f
 
                 drawRoundRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            accentColor,
-                            RoyalViolet.copy(alpha = 0.75f)
-                        ),
-                        startY = topY,
-                        endY = topY + barHeight
-                    ),
+                    color = if (isPlaying) accentColor.copy(alpha = 0.85f) else SteelSlate.copy(alpha = 0.3f),
                     topLeft = Offset(x, topY),
                     size = Size(barWidth, barHeight),
                     cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
@@ -709,13 +730,13 @@ fun DeepFocusAudioDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth(0.94f)
-                .clip(RoundedCornerShape(26.dp))
+                .clip(RoundedCornerShape(20.dp))
                 .background(ObsidianBlack)
-                .border(1.5.dp, FreeCyan.copy(alpha = 0.5f), RoundedCornerShape(26.dp))
+                .border(1.dp, BorderHairline, RoundedCornerShape(20.dp))
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp)
                 .testTag("deep_focus_audio_dialog"),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -723,10 +744,10 @@ fun DeepFocusAudioDialog(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Astral Sound Sanctuary & Mixer",
-                    style = MaterialTheme.typography.titleMedium,
+                    text = "Sound Mixer",
+                    style = MaterialTheme.typography.titleLarge,
                     color = TerminalWhite,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.SemiBold
                 )
                 IconButton(
                     onClick = onDismiss,
@@ -734,7 +755,7 @@ fun DeepFocusAudioDialog(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
-                        contentDescription = "Close Audio Player",
+                        contentDescription = "Close Sound Mixer",
                         tint = SteelSlate
                     )
                 }

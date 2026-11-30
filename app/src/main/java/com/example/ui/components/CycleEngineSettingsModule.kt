@@ -98,8 +98,8 @@ fun CycleEngineSettingsModule(
 
     Surface(
         color = BunkerSurface,
-        shape = RoundedCornerShape(24.dp),
-        shadowElevation = 6.dp,
+        shape = RoundedCornerShape(16.dp),
+        shadowElevation = 0.dp,
         modifier = modifier
             .fillMaxWidth()
             .testTag("cycle_engine_settings_module")
@@ -107,8 +107,8 @@ fun CycleEngineSettingsModule(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
-                .padding(18.dp),
+                .border(1.dp, BorderHairline, RoundedCornerShape(16.dp))
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // 1. Executive Header with `i` Info Button
@@ -724,17 +724,17 @@ fun CycleEngineSettingsDialog(
     ) {
         Surface(
             modifier = Modifier
-                .fillMaxWidth(0.95f)
+                .fillMaxWidth(0.94f)
                 .testTag("cycle_engine_settings_dialog"),
             color = ObsidianBlack,
-            shape = RoundedCornerShape(26.dp)
+            shape = RoundedCornerShape(20.dp)
         ) {
             Column(
                 modifier = Modifier
-                    .border(1.5.dp, FreeCyan.copy(alpha = 0.5f), RoundedCornerShape(26.dp))
+                    .border(1.dp, BorderHairline, RoundedCornerShape(20.dp))
                     .verticalScroll(rememberScrollState())
                     .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -742,10 +742,10 @@ fun CycleEngineSettingsDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "57/3 Cycle Settings",
-                        style = MaterialTheme.typography.titleMedium,
+                        text = "Cycle Settings",
+                        style = MaterialTheme.typography.titleLarge,
                         color = TerminalWhite,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.SemiBold
                     )
                     IconButton(
                         onClick = onDismiss,
