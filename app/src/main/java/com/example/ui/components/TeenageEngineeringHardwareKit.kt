@@ -79,7 +79,9 @@ fun SwissBlueprintGridBackground(
     content: @Composable BoxScope.() -> Unit
 ) {
     val bgColor = TeChassisBlack
-    val lineColor = TeWireframeGrid.copy(alpha = 0.58f)
+    val isLight = com.example.ui.theme.AppThemeController.isLightMode
+    val topAura = com.example.ui.theme.FreeCyan.copy(alpha = if (isLight) 0.08f else 0.14f)
+    val sideAura = com.example.ui.theme.FreeGreen.copy(alpha = if (isLight) 0.06f else 0.09f)
 
     Box(
         modifier = modifier
@@ -89,54 +91,42 @@ fun SwissBlueprintGridBackground(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
-            val stroke = 0.9.dp.toPx()
-
-            // Outer vertical margin rails + 4 architectural columns
-            val cols = 4
-            val colStep = w / cols
-            for (c in 0..cols) {
-                val x = c * colStep
-                drawLine(
-                    color = lineColor,
-                    start = Offset(x, 0f),
-                    end = Offset(x, h),
-                    strokeWidth = stroke
-                )
-            }
-            // Inner side margin rails matching the hardware screenshot framing
-            val margin = 10.dp.toPx()
-            drawLine(lineColor, Offset(margin, 0f), Offset(margin, h), stroke)
-            drawLine(lineColor, Offset(w - margin, 0f), Offset(w - margin, h), stroke)
-
-            // Horizontal blueprint grid lines every 44.dp
-            val rowStep = 44.dp.toPx()
-            var y = 0f
-            while (y < h) {
-                drawLine(
-                    color = lineColor,
-                    start = Offset(0f, y),
-                    end = Offset(w, y),
-                    strokeWidth = stroke
-                )
-                y += rowStep
-            }
+            // Soft atmospheric ambient top glow (Opal / Linear style — zero noisy grid lines)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(topAura, Color.Transparent),
+                    center = Offset(w * 0.5f, h * 0.12f),
+                    radius = w * 0.95f
+                ),
+                radius = w * 0.95f,
+                center = Offset(w * 0.5f, h * 0.12f)
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(sideAura, Color.Transparent),
+                    center = Offset(w * 0.85f, h * 0.55f),
+                    radius = w * 0.72f
+                ),
+                radius = w * 0.72f,
+                center = Offset(w * 0.85f, h * 0.55f)
+            )
         }
         content()
     }
 }
 
 /**
- * Physical 3D Beveled Dark Anodized Aluminum Hardware Module (OP-M1 / ON-OFF / NOW PLAYING / SYSTEM STATUS).
- * Features subtle vertical metallic gradient, crisp specular bezel rim, and top-left Signal Red LED pinpoint.
+ * Flagship Elevated Matte Glass Card Surface (24.dp organic corners, whisper-thin top specular rim).
  */
 @Composable
 fun TeHardwareChassisPanel(
     modifier: Modifier = Modifier,
-    showRedLed: Boolean = true,
+    showRedLed: Boolean = false,
     ledColor: Color = TeSignalRed,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(12.dp)
+    val isLight = com.example.ui.theme.AppThemeController.isLightMode
+    val shape = RoundedCornerShape(24.dp)
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -147,28 +137,102 @@ fun TeHardwareChassisPanel(
                 )
             )
             .border(
-                width = 1.dp,
+                width = 0.9.dp,
                 brush = Brush.verticalGradient(
-                    colors = listOf(
-                        TeModuleRim.copy(alpha = 0.95f),
-                        TeModuleRim.copy(alpha = 0.55f),
-                        Color(0xFF0A0B0D)
-                    )
+                    colors = if (isLight) {
+                        listOf(TeModuleRim, TeModuleRim.copy(alpha = 0.65f))
+                    } else {
+                        listOf(
+                            Color.White.copy(alpha = 0.10f),
+                            Color.White.copy(alpha = 0.04f),
+                            Color.Transparent
+                        )
+                    }
                 ),
                 shape = shape
             )
     ) {
-        if (showRedLed) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(start = 9.dp, top = 9.dp)
-                    .size(4.5.dp)
-                    .clip(CircleShape)
-                    .background(ledColor)
+        content()
+    }
+}
+
+/**
+ * Subtle Tonal Inset Well for clean scannable stats without heavy box clutter.
+ */
+@Composable
+fun TeOledWell(
+    modifier: Modifier = Modifier,
+    borderColor: Color = TeModuleRim.copy(alpha = 0.45f),
+    content: @Composable BoxScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(16.dp)
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(TeRecessedTrack.copy(alpha = 0.78f))
+            .border(0.8.dp, borderColor, shape),
+        content = content
+    )
+}
+
+/**
+ * Flagship Full-Pill Action Button (Pure Crisp White primary pill or matte glass secondary pill).
+ */
+@Composable
+fun TeTactileKeycap(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    isPrimary: Boolean = true,
+    leadingIcon: ImageVector? = null,
+    accentDot: Color? = null,
+    height: Dp = 48.dp
+) {
+    val shape = RoundedCornerShape(50)
+    val bg = if (isPrimary) TeCreamKeycap else TeUnlitPad
+    val ink = if (isPrimary) TeKeycapInk else TerminalWhite
+    val rim = if (isPrimary) Color.Transparent else Color.White.copy(alpha = 0.09f)
+
+    Box(
+        modifier = modifier
+            .height(height)
+            .clip(shape)
+            .background(bg)
+            .border(0.9.dp, rim, shape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            if (accentDot != null) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(accentDot)
+                )
+            }
+            if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = ink,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Text(
+                text = label,
+                fontFamily = com.example.ui.theme.PlusJakartaSansFontFamily,
+                color = ink,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
-        content()
     }
 }
 
@@ -779,23 +843,23 @@ fun TeMiniDotMatrixGrid(
  */
 @Composable
 fun TeStepSequencerPadMatrix(
-    totalPads: Int = 30,
+    totalPads: Int = 20,
     litCount: Int,
     columns: Int = 10,
     litMask: Set<Int>? = null,
-    padHeight: Dp = 20.dp,
+    padHeight: Dp = 24.dp,
     onPadTap: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val rows = ((totalPads + columns - 1) / columns).coerceAtLeast(1)
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(3.5.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         for (r in 0 until rows) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 for (c in 0 until columns) {
                     val padIdx = r * columns + c
@@ -805,16 +869,20 @@ fun TeStepSequencerPadMatrix(
                         } else {
                             padIdx < litCount
                         }
-                        val padShape = RoundedCornerShape(3.dp)
+                        val padShape = RoundedCornerShape(7.dp)
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(padHeight)
                                 .clip(padShape)
-                                .background(if (isLit) TeCreamKeycap else TeUnlitPad)
+                                .background(
+                                    if (isLit) com.example.ui.theme.FreeGreen
+                                    else TeUnlitPad
+                                )
                                 .border(
-                                    0.7.dp,
-                                    if (isLit) Color.White.copy(alpha = 0.55f) else TeModuleRim.copy(alpha = 0.48f),
+                                    0.8.dp,
+                                    if (isLit) com.example.ui.theme.FreeGreen.copy(alpha = 0.8f)
+                                    else Color.White.copy(alpha = 0.05f),
                                     padShape
                                 )
                                 .clickable { onPadTap(padIdx + 1) }
@@ -823,26 +891,6 @@ fun TeStepSequencerPadMatrix(
                         Spacer(modifier = Modifier.weight(1f))
                     }
                 }
-            }
-        }
-
-        // Micro LED indicator strip directly below pads (mostly muted grey + red active pinpoints)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 3.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val dotCount = 14
-            for (d in 0 until dotCount) {
-                val isRedPinpoint = d == 5 || d == 7 || d == 12 || (litCount > 0 && d == (litCount % dotCount))
-                Box(
-                    modifier = Modifier
-                        .size(4.5.dp)
-                        .clip(CircleShape)
-                        .background(if (isRedPinpoint) TeSignalRed else MutedSlate.copy(alpha = 0.65f))
-                )
             }
         }
     }

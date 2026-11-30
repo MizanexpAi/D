@@ -139,6 +139,7 @@ class CoraminViewModel(
             }
         }
 
+        inspectDeviceNetworkState()
         startMasterEngineTicker()
     }
 
@@ -208,6 +209,11 @@ class CoraminViewModel(
                     nextManualOverride = null
                 }
             }
+        }
+
+        if (!isLockdownEngaged && nextManualOverride == LockPhase.HARD_LOCK_57M) {
+            nextManualOverride = null
+            nextManualSec = 0
         }
 
         if (nextManualOverride != null && nextManualSec > 0) {
@@ -925,7 +931,7 @@ class CoraminViewModel(
         val connectedHomeWifi = try {
             com.example.service.CoraminFocusAccessibilityService.isCurrentlyAtHomeOnWifi(appContext, prefs)
         } catch (_: Throwable) {
-            true
+            false
         }
         _uiState.update { it.copy(liveNetworkDetectedWifi = connectedHomeWifi) }
     }

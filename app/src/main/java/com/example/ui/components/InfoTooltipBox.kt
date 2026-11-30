@@ -356,9 +356,10 @@ fun AnimeArtActionButton(
         1f
     }
 
+    val pillShape = RoundedCornerShape(50)
     Surface(
-        color = ElevatedBunker,
-        shape = shape,
+        color = com.example.ui.theme.TeCreamKeycap,
+        shape = pillShape,
         shadowElevation = 0.dp,
         modifier = modifier
             .height(height)
@@ -366,12 +367,7 @@ fun AnimeArtActionButton(
                 scaleX = pressScale
                 scaleY = pressScale
             }
-            .clip(shape)
-            .border(
-                width = 1.dp,
-                color = BorderHairline,
-                shape = shape
-            )
+            .clip(pillShape)
             .clickable {
                 if (playSealSound) {
                     SoundEngine.playAnimeSealEngage()
@@ -382,110 +378,42 @@ fun AnimeArtActionButton(
                     slashBurst.snapTo(0.02f)
                     slashBurst.animateTo(
                         targetValue = 1f,
-                        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
+                        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
                     )
                     slashBurst.snapTo(0f)
                 }
                 onClick()
             }
     ) {
-        Box(
-            modifier = Modifier.fillMaxWidth(),
-            contentAlignment = Alignment.Center
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
         ) {
-            // Left Vertical Hardware LED Accent Bar (Teenage Engineering Physical Key style)
             Box(
                 modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .width(3.5.dp)
-                    .height(height)
-                    .background(accentColor)
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(if (playSealSound) com.example.ui.theme.TeSignalRed else accentColor)
             )
-
-            // Subtle Dot-Matrix Grid inside keycap
-            Canvas(modifier = Modifier.matchParentSize()) {
-                val step = 10.dp.toPx()
-                val cols = (size.width / step).toInt()
-                val rows = (size.height / step).toInt()
-                for (r in 1..rows) {
-                    for (c in 1..cols) {
-                        drawCircle(
-                            color = TerminalWhite.copy(alpha = 0.04f),
-                            radius = 0.7.dp.toPx(),
-                            center = Offset(c * step, r * step)
-                        )
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 12.dp, end = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(22.dp)
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(ObsidianBlack)
-                            .border(1.dp, BorderHairline, RoundedCornerShape(5.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        AnimeVectorSigil(
-                            type = emblemType,
-                            accentColor = accentColor,
-                            modifier = Modifier.size(13.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(8.dp))
-
-                    Column(horizontalAlignment = Alignment.Start) {
-                        Text(
-                            text = text.uppercase(),
-                            fontFamily = JetBrainsMonoFontFamily,
-                            color = TerminalWhite,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 11.sp,
-                            letterSpacing = 0.4.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (!subtitle.isNullOrBlank()) {
-                            Text(
-                                text = subtitle.uppercase(),
-                                fontFamily = JetBrainsMonoFontFamily,
-                                color = SteelSlate,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 8.5.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-
-                // Active Hardware LED Indicator Dot
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(accentColor)
-                )
-            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = text,
+                fontFamily = com.example.ui.theme.PlusJakartaSansFontFamily,
+                color = com.example.ui.theme.TeKeycapInk,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
 
 /**
- * Teenage Engineering OP-M1 Beveled Anodized Aluminum Hardware Module container
- * used across Insights, Habits, Blocker, and Journal screens.
+ * Flagship Elevated Matte Glass Card container.
  */
 @Composable
 fun AnimeSystemWindowCard(
@@ -496,14 +424,13 @@ fun AnimeSystemWindowCard(
 ) {
     TeHardwareChassisPanel(
         modifier = modifier,
-        showRedLed = true,
-        ledColor = com.example.ui.theme.TeSignalRed,
+        showRedLed = false,
         content = content
     )
 }
 
 /**
- * Clean Section Header with optional leading icon, `ⓘ` info toggle, and rounded status pill.
+ * Clean Editorial Section Header with optional leading icon, `ⓘ` info toggle, and soft tinted badge.
  */
 @Composable
 fun ProfessionalSectionHeader(
@@ -552,9 +479,10 @@ fun ProfessionalSectionHeader(
 
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleSmall,
+                    fontFamily = com.example.ui.theme.SpaceGroteskFontFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 16.sp,
                     color = TerminalWhite,
-                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -563,12 +491,7 @@ fun ProfessionalSectionHeader(
                     modifier = Modifier
                         .size(20.dp)
                         .clip(CircleShape)
-                        .background(if (showInfo) accentColor.copy(alpha = 0.22f) else ElevatedBunker)
-                        .border(
-                            width = 1.dp,
-                            color = if (showInfo) accentColor else BorderHairline,
-                            shape = CircleShape
-                        )
+                        .background(if (showInfo) accentColor.copy(alpha = 0.2f) else ElevatedBunker)
                         .clickable { showInfo = !showInfo },
                     contentAlignment = Alignment.Center
                 ) {
@@ -587,18 +510,18 @@ fun ProfessionalSectionHeader(
             ) {
                 if (!badgeText.isNullOrBlank()) {
                     Surface(
-                        color = badgeColor.copy(alpha = 0.16f),
+                        color = badgeColor.copy(alpha = 0.14f),
                         shape = RoundedCornerShape(50)
                     ) {
                         Text(
                             text = badgeText,
-                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = com.example.ui.theme.PlusJakartaSansFontFamily,
                             color = badgeColor,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.sp,
                             softWrap = false,
                             maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
                     }
                 }

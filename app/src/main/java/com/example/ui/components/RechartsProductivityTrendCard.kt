@@ -143,25 +143,20 @@ private fun RadialCyberGaugeCard(
     primaryColor: Color,
     secondaryColor: Color
 ) {
-    Surface(
-        modifier = modifier,
-        color = ObsidianBlack.copy(alpha = 0.65f),
-        shape = RoundedCornerShape(18.dp)
-    ) {
+    TeOledWell(modifier = modifier) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, primaryColor.copy(alpha = 0.28f), RoundedCornerShape(18.dp))
                 .padding(vertical = 12.dp, horizontal = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Box(
-                modifier = Modifier.size(64.dp),
+                modifier = Modifier.size(60.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val stroke = 6.dp.toPx()
+                    val stroke = 5.dp.toPx()
                     drawArc(
                         color = ElevatedBunker,
                         startAngle = 150f,
@@ -170,9 +165,7 @@ private fun RadialCyberGaugeCard(
                         style = Stroke(width = stroke, cap = StrokeCap.Round)
                     )
                     drawArc(
-                        brush = Brush.sweepGradient(
-                            listOf(primaryColor, secondaryColor, primaryColor)
-                        ),
+                        color = primaryColor,
                         startAngle = 150f,
                         sweepAngle = 240f * fraction.coerceIn(0f, 1f),
                         useCenter = false,
@@ -181,9 +174,10 @@ private fun RadialCyberGaugeCard(
                 }
                 Text(
                     text = centerValue,
-                    style = MaterialTheme.typography.titleSmall,
+                    fontFamily = com.example.ui.theme.SpaceGroteskFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
                     color = TerminalWhite,
-                    fontWeight = FontWeight.ExtraBold,
                     softWrap = false,
                     maxLines = 1
                 )
@@ -192,8 +186,7 @@ private fun RadialCyberGaugeCard(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = primaryColor,
-                fontWeight = FontWeight.Bold,
+                color = SteelSlate,
                 softWrap = false,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

@@ -247,7 +247,7 @@ fun CoraminHardcoreOsApp(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(ObsidianBlack.copy(alpha = 0.92f))
+                        .background(androidx.compose.ui.graphics.Color.Transparent)
                         .windowInsetsPadding(
                             WindowInsets.safeDrawing.only(
                                 WindowInsetsSides.Top + WindowInsetsSides.Horizontal
@@ -307,96 +307,108 @@ fun CoraminHardcoreOsApp(
                 }
             },
             bottomBar = {
-                // Teenage Engineering OP-M1 Architectural Cell-Grid Hardware Dock
-                Column(
+                // Flagship Floating Frosted Pill Navigation Dock (Opal / Linear Style)
+                val dockShape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
+                val isLight = com.example.ui.theme.AppThemeController.isLightMode
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(com.example.ui.theme.TeChassisBlack.copy(alpha = 0.96f))
                         .windowInsetsPadding(
                             WindowInsets.safeDrawing.only(
                                 WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
                             )
                         )
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
                         .testTag("bottom_navigation_bar")
                 ) {
-                    // Crisp 1.2dp top architectural rule
-                    Box(
+                    androidx.compose.material3.Surface(
+                        color = if (isLight) {
+                            androidx.compose.ui.graphics.Color(0xFFFFFFFF).copy(alpha = 0.96f)
+                        } else {
+                            androidx.compose.ui.graphics.Color(0xFF131620).copy(alpha = 0.96f)
+                        },
+                        shape = dockShape,
+                        shadowElevation = 12.dp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(com.example.ui.theme.TeWireframeGrid)
-                            .padding(vertical = 0.6.dp)
-                    )
-                    androidx.compose.foundation.layout.Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp)
+                            .border(
+                                width = 1.dp,
+                                color = if (isLight) {
+                                    com.example.ui.theme.BorderHairline
+                                } else {
+                                    androidx.compose.ui.graphics.Color.White.copy(alpha = 0.10f)
+                                },
+                                shape = dockShape
+                            )
                     ) {
-                        val tabs = listOf(
-                            Triple(MainTab.ANALYTICS, Icons.Default.Analytics, "HOME" to "nav_tab_analytics"),
-                            Triple(MainTab.ROUTER_CONFIG, Icons.Default.Shield, "SHIELD" to "nav_tab_router"),
-                            Triple(MainTab.HABIT_BUILDER, Icons.Default.LocalFireDepartment, "MATRIX" to "nav_tab_habits"),
-                            Triple(MainTab.PDF_READER, Icons.Default.MenuBook, "READ" to "nav_tab_pdf"),
-                            Triple(MainTab.ACCOUNTABILITY_LOG, Icons.Default.FactCheck, "LOG" to "nav_tab_proof")
-                        )
+                        androidx.compose.foundation.layout.Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 6.dp, vertical = 6.dp),
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly,
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                        ) {
+                            val tabs = listOf(
+                                Triple(MainTab.ANALYTICS, Icons.Default.Analytics, "Focus" to "nav_tab_analytics"),
+                                Triple(MainTab.ROUTER_CONFIG, Icons.Default.Shield, "Shield" to "nav_tab_router"),
+                                Triple(MainTab.HABIT_BUILDER, Icons.Default.LocalFireDepartment, "Habits" to "nav_tab_habits"),
+                                Triple(MainTab.PDF_READER, Icons.Default.MenuBook, "Library" to "nav_tab_pdf"),
+                                Triple(MainTab.ACCOUNTABILITY_LOG, Icons.Default.FactCheck, "Journal" to "nav_tab_proof")
+                            )
 
-                        tabs.forEachIndexed { idx, (tab, icon, labelTag) ->
-                            val (shortLabel, tag) = labelTag
-                            val isSelected = uiState.selectedTab == tab
-                            val isRestrictedBy57mLock = uiState.is57mHardLockActive &&
-                                uiState.config.strictNavHardBlock &&
-                                tab.lockedDuring57m
+                            tabs.forEach { (tab, icon, labelTag) ->
+                                val (shortLabel, tag) = labelTag
+                                val isSelected = uiState.selectedTab == tab
+                                val isRestrictedBy57mLock = uiState.is57mHardLockActive &&
+                                    uiState.config.strictNavHardBlock &&
+                                    tab.lockedDuring57m
+                                val pillShape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp)
 
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .background(
-                                        if (isSelected) com.example.ui.theme.TeModuleTop.copy(alpha = 0.85f)
-                                        else androidx.compose.ui.graphics.Color.Transparent
-                                    )
-                                    .border(0.5.dp, com.example.ui.theme.TeWireframeGrid.copy(alpha = 0.65f))
-                                    .clickable {
-                                        SoundEngine.playAnimeTabSwitch()
-                                        viewModel.selectTab(tab)
-                                    }
-                                    .testTag(tag),
-                                contentAlignment = androidx.compose.ui.Alignment.Center
-                            ) {
-                                // Active cream-white top bar indicator matching OP-M1 HOME cell
-                                if (isSelected) {
-                                    Box(
-                                        modifier = Modifier
-                                            .align(androidx.compose.ui.Alignment.TopCenter)
-                                            .fillMaxWidth()
-                                            .background(com.example.ui.theme.TeCreamKeycap)
-                                            .padding(vertical = 1.dp)
-                                    )
-                                }
-                                Column(
-                                    modifier = Modifier.padding(vertical = 9.dp, horizontal = 2.dp),
-                                    horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
-                                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(3.dp)
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .background(
+                                            color = if (isSelected) {
+                                                FreeCyan.copy(alpha = if (isLight) 0.14f else 0.20f)
+                                            } else {
+                                                androidx.compose.ui.graphics.Color.Transparent
+                                            },
+                                            shape = pillShape
+                                        )
+                                        .clickable {
+                                            SoundEngine.playAnimeTabSwitch()
+                                            viewModel.selectTab(tab)
+                                        }
+                                        .padding(vertical = 8.dp, horizontal = 2.dp)
+                                        .testTag(tag),
+                                    contentAlignment = androidx.compose.ui.Alignment.Center
                                 ) {
-                                    Icon(
-                                        imageVector = icon,
-                                        contentDescription = tab.title,
-                                        tint = when {
-                                            isSelected -> com.example.ui.theme.TeCreamKeycap
-                                            isRestrictedBy57mLock -> LockdownRed.copy(alpha = 0.65f)
-                                            else -> SteelSlate
-                                        },
-                                        modifier = Modifier.padding(top = 1.dp)
-                                    )
-                                    Text(
-                                        text = shortLabel,
-                                        fontFamily = com.example.ui.theme.TechMonoFontFamily,
-                                        fontSize = androidx.compose.ui.unit.TextUnit(9.5f, androidx.compose.ui.unit.TextUnitType.Sp),
-                                        color = when {
-                                            isSelected -> com.example.ui.theme.TeCreamKeycap
-                                            isRestrictedBy57mLock -> LockdownRed.copy(alpha = 0.65f)
-                                            else -> SteelSlate
-                                        },
-                                        maxLines = 1
-                                    )
+                                    Column(
+                                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = icon,
+                                            contentDescription = tab.title,
+                                            tint = when {
+                                                isSelected -> if (isLight) FreeCyan else androidx.compose.ui.graphics.Color.White
+                                                isRestrictedBy57mLock -> LockdownRed.copy(alpha = 0.65f)
+                                                else -> SteelSlate
+                                            }
+                                        )
+                                        Text(
+                                            text = shortLabel,
+                                            fontFamily = com.example.ui.theme.PlusJakartaSansFontFamily,
+                                            fontWeight = if (isSelected) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium,
+                                            fontSize = androidx.compose.ui.unit.TextUnit(10.5f, androidx.compose.ui.unit.TextUnitType.Sp),
+                                            color = when {
+                                                isSelected -> if (isLight) FreeCyan else androidx.compose.ui.graphics.Color.White
+                                                isRestrictedBy57mLock -> LockdownRed.copy(alpha = 0.65f)
+                                                else -> SteelSlate
+                                            },
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             }
                         }

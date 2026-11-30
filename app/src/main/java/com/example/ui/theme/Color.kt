@@ -9,13 +9,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
 /**
- * Teenage Engineering OP-M1 / Nothing OS Industrial Hardware Theme Controller.
+ * Coramin OS Flagship Theme Controller — Luxury Obsidian & Alabaster Design System.
  *
- * Authentic physical hardware surface system:
- * - Matte Obsidian Chassis (`#070809`) with Architectural Swiss Blueprint Wireframe Grid (`#3B3E44`)
- * - Beveled Anodized Aluminum Modules (`#191B1E` -> `#101114`)
- * - Tactile Warm Cream Physical Keycaps & Lit Matrix Pads (`#EAE8E0`)
- * - Pinpoint Hardware Signal Red LED (`#D71921`) + 7 Optional Hardware Channel LEDs
+ * Inspired by flagship focus & wellness instruments (Opal, Whoop, Linear):
+ * - Deep Obsidian Void (`#07080C`) with elevated matte surfaces (`#11131A`, `#181B24`)
+ * - Crisp Alabaster Light Mode (`#F5F7FA`) with pure white elevated cards (`#FFFFFF`)
+ * - Luminous Semantic Accents: Electric Indigo (`#6366F1`), Emerald (`#10B981`), Signal Coral (`#F43F5E`), Warm Amber (`#F59E0B`)
  */
 object AppThemeController {
     private const val PREFS_NAME = "coramin_os_prefs"
@@ -25,7 +24,7 @@ object AppThemeController {
     var isLightMode by mutableStateOf(false)
         private set
 
-    // 0 = Classic TE-01 Monochrome + Signal Red LED, 1..7 = Locked Single Hardware Channel LED
+    // 0 = Flagship Adaptive Accent, 1..7 = Custom Accent Signature
     var spectrumMode by mutableIntStateOf(0)
         private set
 
@@ -58,76 +57,76 @@ object AppThemeController {
     }
 
     fun activeSpectrumLabel(): String = when (spectrumMode) {
-        1 -> "LED-01 // SIGNAL RED"
-        2 -> "LED-02 // TE ORANGE"
-        3 -> "LED-03 // AMBER PEAK"
-        4 -> "LED-04 // MATRIX GRN"
-        5 -> "LED-05 // TELEMETRY"
-        6 -> "LED-06 // SYNTH BLUE"
-        7 -> "LED-07 // BUS VIOLET"
-        else -> "OP-M1 // MONOCHROME"
+        1 -> "Coral Rose"
+        2 -> "Solar Amber"
+        3 -> "Warm Gold"
+        4 -> "Emerald"
+        5 -> "Sky Cyan"
+        6 -> "Electric Indigo"
+        7 -> "Royal Violet"
+        else -> "Obsidian Signature"
     }
 }
 
 // ============================================================================
-// TEENAGE ENGINEERING OP-M1 HARDWARE SURFACE TOKENS
+// LUXURY SURFACE & ELEVATION TOKENS
 // ============================================================================
 val TeChassisBlack: Color
-    get() = if (AppThemeController.isLightMode) Color(0xFFE5E4DE) else Color(0xFF070809)
+    get() = if (AppThemeController.isLightMode) Color(0xFFF3F5F9) else Color(0xFF07080C)
 
 val TeWireframeGrid: Color
-    get() = if (AppThemeController.isLightMode) Color(0xFFB5B4AD) else Color(0xFF3E4148)
+    get() = if (AppThemeController.isLightMode) Color(0xFFE2E6EE) else Color(0xFF1F2330)
 
 val TeModuleTop: Color
-    get() = if (AppThemeController.isLightMode) Color(0xFFF6F5F0) else Color(0xFF1B1C20)
+    get() = if (AppThemeController.isLightMode) Color(0xFFFFFFFF) else Color(0xFF13161F)
 
 val TeModuleBottom: Color
-    get() = if (AppThemeController.isLightMode) Color(0xFFEBEAE4) else Color(0xFF101114)
+    get() = if (AppThemeController.isLightMode) Color(0xFFFAFBFD) else Color(0xFF0E1017)
 
 val TeModuleRim: Color
-    get() = if (AppThemeController.isLightMode) Color(0xFFC2C1B9) else Color(0xFF363940)
+    get() = if (AppThemeController.isLightMode) Color(0xFFE3E7F0) else Color(0xFF232736)
 
 val TeCreamKeycap: Color
-    get() = if (AppThemeController.isLightMode) Color(0xFF141517) else Color(0xFFEAE8E0)
+    get() = if (AppThemeController.isLightMode) Color(0xFF0F172A) else Color(0xFFF8FAFC)
 
 val TeCreamKeycapMuted: Color
-    get() = if (AppThemeController.isLightMode) Color(0xFF3A3C40) else Color(0xFFC8C5BB)
+    get() = if (AppThemeController.isLightMode) Color(0xFF475569) else Color(0xFFCBD5E1)
 
 val TeKeycapInk: Color
-    get() = if (AppThemeController.isLightMode) Color(0xFFF5F4EF) else Color(0xFF111214)
+    get() = if (AppThemeController.isLightMode) Color(0xFFFFFFFF) else Color(0xFF090B10)
 
 val TeUnlitPad: Color
-    get() = if (AppThemeController.isLightMode) Color(0xFFD6D5CE) else Color(0xFF2A2C31)
+    get() = if (AppThemeController.isLightMode) Color(0xFFE8ECF4) else Color(0xFF1A1E2A)
 
 val TeRecessedTrack: Color
-    get() = if (AppThemeController.isLightMode) Color(0xFFCECDC5) else Color(0xFF090A0C)
+    get() = if (AppThemeController.isLightMode) Color(0xFFEEF1F7) else Color(0xFF0B0D13)
 
 val TeSignalRed: Color
-    get() = Color(0xFFD71921)
+    get() = Color(0xFFF43F5E)
 
 // ============================================================================
-// 7 HARDWARE LED CHANNELS (USED SPARINGLY FOR STATUS PINPOINTS & METERS)
+// LUMINOUS ACCENT SPECTRUM
 // ============================================================================
 val Spectrum1Crimson: Color
-    get() = Color(0xFFD71921)
+    get() = Color(0xFFF43F5E)
 
 val Spectrum2SolarAmber: Color
-    get() = Color(0xFFFF5500)
+    get() = Color(0xFFF97316)
 
 val Spectrum3SovereignGold: Color
-    get() = Color(0xFFEAB308)
+    get() = Color(0xFFF59E0B)
 
 val Spectrum4BioEmerald: Color
-    get() = Color(0xFF22C55E)
+    get() = Color(0xFF10B981)
 
 val Spectrum5CyberCyan: Color
-    get() = Color(0xFF38BDF8)
+    get() = Color(0xFF06B6D4)
 
 val Spectrum6AstralIndigo: Color
-    get() = Color(0xFF60A5FA)
+    get() = Color(0xFF6366F1)
 
 val Spectrum7MonarchViolet: Color
-    get() = Color(0xFFA78BFA)
+    get() = Color(0xFF8B5CF6)
 
 val Prismatic7Colors: List<Color>
     get() = listOf(
@@ -141,43 +140,48 @@ val Prismatic7Colors: List<Color>
     )
 
 val Prismatic7HexInts: List<Int> = listOf(
-    0xFFEAE8E0.toInt(),
-    0xFFD71921.toInt(),
-    0xFFFF5500.toInt(),
-    0xFFEAB308.toInt(),
-    0xFF22C55E.toInt(),
-    0xFF38BDF8.toInt(),
-    0xFFA78BFA.toInt()
+    0xFF10B981.toInt(),
+    0xFF6366F1.toInt(),
+    0xFF06B6D4.toInt(),
+    0xFF8B5CF6.toInt(),
+    0xFFF59E0B.toInt(),
+    0xFFF97316.toInt(),
+    0xFFF43F5E.toInt()
 )
 
 val Prismatic7HorizontalBrush: Brush
     get() = Brush.horizontalGradient(
-        listOf(BorderHairline, GlassBorderLight, BorderHairline)
+        listOf(Spectrum6AstralIndigo, Spectrum4BioEmerald, Spectrum5CyberCyan)
     )
 
 val Prismatic7LoopSweepBrush: Brush
-    get() = Brush.sweepGradient(listOf(TeCreamKeycap, TeSignalRed, TeCreamKeycap))
+    get() = Brush.sweepGradient(listOf(Spectrum4BioEmerald, Spectrum6AstralIndigo, Spectrum5CyberCyan, Spectrum4BioEmerald))
 
 fun prismaticColorForIndex(index: Int): Color {
     val mode = AppThemeController.spectrumMode
     if (mode in 1..7) return Prismatic7Colors[mode - 1]
-    return if (index % 7 == 0) TeSignalRed else TeCreamKeycap
+    return Prismatic7Colors[index % Prismatic7Colors.size]
 }
 
 fun prismaticColorForDay20(dayNumber: Int): Color {
     val mode = AppThemeController.spectrumMode
     if (mode in 1..7) return Prismatic7Colors[mode - 1]
-    return if (dayNumber == 20) TeSignalRed else TeCreamKeycap
+    return when {
+        dayNumber <= 6 -> Spectrum5CyberCyan
+        dayNumber <= 13 -> Spectrum6AstralIndigo
+        dayNumber <= 19 -> Spectrum4BioEmerald
+        else -> Spectrum3SovereignGold
+    }
 }
 
 // ============================================================================
-// CORE SEMANTIC TOKENS MAPPED TO OP-M1 HARDWARE SYSTEM
+// CORE SEMANTIC TOKENS
 // ============================================================================
 val ObsidianBlack: Color
     get() = TeChassisBlack
 
 val BunkerSurface: Color
-    get() = TeModuleBottom
+    get() = TeModuleTop
 
 val ElevatedBunker: Color
     get() = TeUnlitPad
@@ -189,16 +193,16 @@ val BorderHairline: Color
     get() = TeModuleRim
 
 val GlassBorderLight: Color
-    get() = TeWireframeGrid
+    get() = if (AppThemeController.isLightMode) Color(0xFFD5DCE8) else Color(0xFF2E3446)
 
 val LockdownRed: Color
-    get() = TeSignalRed
+    get() = Color(0xFFF43F5E)
 
 val LockdownRedBright: Color
-    get() = Color(0xFFEF232B)
+    get() = Color(0xFFFB7185)
 
 val LockdownRedDim: Color
-    get() = if (AppThemeController.isLightMode) Color(0xFFFDE8E8) else Color(0xFF240B0C)
+    get() = if (AppThemeController.isLightMode) Color(0xFFFFE4E6) else Color(0xFF2B1219)
 
 val FreeCyan: Color
     get() = when (AppThemeController.spectrumMode) {
@@ -209,35 +213,35 @@ val FreeCyan: Color
         5 -> Spectrum5CyberCyan
         6 -> Spectrum6AstralIndigo
         7 -> Spectrum7MonarchViolet
-        else -> TeCreamKeycap // Clean off-white cream hardware accent matching OP-M1
+        else -> Color(0xFF6366F1) // Signature Electric Indigo
     }
 
 val FreeCyanDim: Color
-    get() = if (AppThemeController.isLightMode) Color(0xFFDDDCD5) else Color(0xFF1F2024)
+    get() = if (AppThemeController.isLightMode) Color(0xFFE0E7FF) else Color(0xFF1A1D33)
 
 val FreeGreen: Color
-    get() = if (AppThemeController.spectrumMode == 0) TeCreamKeycap else Spectrum4BioEmerald
+    get() = Color(0xFF10B981) // Signature Luminous Emerald
 
 val FreeGreenDim: Color
-    get() = if (AppThemeController.isLightMode) Color(0xFFDFEEE6) else Color(0xFF17221B)
+    get() = if (AppThemeController.isLightMode) Color(0xFFD1FAE5) else Color(0xFF0F2620)
 
 val WarningAmber: Color
-    get() = if (AppThemeController.spectrumMode == 0) TeCreamKeycapMuted else Spectrum2SolarAmber
+    get() = Color(0xFFF59E0B)
 
 val WarningAmberDim: Color
-    get() = if (AppThemeController.isLightMode) Color(0xFFF5ECD2) else Color(0xFF241D11)
+    get() = if (AppThemeController.isLightMode) Color(0xFFFEF3C7) else Color(0xFF292011)
 
 val RoyalViolet: Color
-    get() = if (AppThemeController.spectrumMode == 0) TeCreamKeycapMuted else Spectrum5CyberCyan
+    get() = Color(0xFF8B5CF6)
 
 val RoyalVioletDim: Color
-    get() = if (AppThemeController.isLightMode) Color(0xFFE2E6EC) else Color(0xFF181B22)
+    get() = if (AppThemeController.isLightMode) Color(0xFFEDE9FE) else Color(0xFF1E1833)
 
 val TerminalWhite: Color
-    get() = if (AppThemeController.isLightMode) Color(0xFF0E0F11) else Color(0xFFECEAE3)
+    get() = if (AppThemeController.isLightMode) Color(0xFF0F172A) else Color(0xFFF8FAFC)
 
 val SteelSlate: Color
-    get() = if (AppThemeController.isLightMode) Color(0xFF56585E) else Color(0xFF8B8E95)
+    get() = if (AppThemeController.isLightMode) Color(0xFF64748B) else Color(0xFF94A3B8)
 
 val MutedSlate: Color
-    get() = if (AppThemeController.isLightMode) Color(0xFF7C7F86) else Color(0xFF595D65)
+    get() = if (AppThemeController.isLightMode) Color(0xFF94A3B8) else Color(0xFF64748B)

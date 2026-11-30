@@ -304,7 +304,7 @@ fun RouterConfigScreen(
 
     var previewSpecificVideoPath by remember { mutableStateOf<String?>(null) }
     var preventWifiOffHomeBypass by remember {
-        mutableStateOf(prefs.getBoolean(CoraminFocusAccessibilityService.KEY_PREVENT_WIFI_OFF_HOME_BYPASS, true))
+        mutableStateOf(prefs.getBoolean(CoraminFocusAccessibilityService.KEY_PREVENT_WIFI_OFF_HOME_BYPASS, false))
     }
     var isLocationWifiScanGranted by remember {
         mutableStateOf(
@@ -506,191 +506,155 @@ fun RouterConfigScreen(
             .fillMaxSize()
             .background(Color.Transparent)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp)
             .testTag("router_config_screen"),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // 1. Flagship Shadow Guardian Shield Hero Card matching Video 1 (00:01 & 00:35)
+        // 1. Flagship Opal-Grade Focus Shield Hero Card
         val heroAccent = when {
             is30DayHardLockActive -> LockdownRed
             lockPhase == LockPhase.HARD_LOCK_57M -> FreeCyan
             lockPhase == LockPhase.FREE_WINDOW_3M -> FreeGreen
             else -> WarningAmber
         }
-        val heroShape = RoundedCornerShape(20.dp)
-        Surface(
-            color = Color.Transparent,
-            shape = heroShape,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(heroShape)
-                .border(
-                    width = 1.4.dp,
-                    brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
-                        colors = listOf(
-                            heroAccent,
-                            FreeCyan.copy(alpha = 0.65f),
-                            WarningAmber.copy(alpha = 0.65f)
-                        )
-                    ),
-                    shape = heroShape
-                )
+        com.example.ui.components.TeHardwareChassisPanel(
+            showRedLed = false
         ) {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_anime_shield_guardian_1794710545722),
-                    contentDescription = "Anime Barrier Shield Guardian",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.matchParentSize()
-                )
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .background(
-                            androidx.compose.ui.graphics.Brush.verticalGradient(
-                                colors = listOf(
-                                    ObsidianBlack.copy(alpha = 0.45f),
-                                    ObsidianBlack.copy(alpha = 0.80f),
-                                    BunkerSurface.copy(alpha = 0.95f)
-                                )
-                            )
-                        )
-                )
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.weight(1f)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        Box(
+                            modifier = Modifier
+                                .size(46.dp)
+                                .clip(CircleShape)
+                                .background(heroAccent.copy(alpha = 0.15f))
+                                .border(1.dp, heroAccent.copy(alpha = 0.35f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Shield,
+                                contentDescription = "Focus Shield",
+                                tint = heroAccent,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "Focus Shield",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = TerminalWhite
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                val statusIcon = when {
+                                    !isCurrentlyAtHome && homeWifiOnlyMode -> Icons.Default.WifiOff
+                                    lockPhase == LockPhase.OUTSIDE_STUDY_HOURS -> Icons.Default.LockOpen
+                                    lockPhase == LockPhase.FREE_WINDOW_3M -> Icons.Default.Timer
+                                    else -> Icons.Default.Wifi
+                                }
+                                val statusLabel = when {
+                                    !isCurrentlyAtHome && homeWifiOnlyMode -> "Outside Home · Unblocked"
+                                    lockPhase == LockPhase.OUTSIDE_STUDY_HOURS -> "Free Window"
+                                    lockPhase == LockPhase.FREE_WINDOW_3M -> "3m Break Active"
+                                    else -> "Home Wi-Fi · Shield Armed"
+                                }
+                                Icon(
+                                    imageVector = statusIcon,
+                                    contentDescription = statusLabel,
+                                    tint = heroAccent,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = statusLabel,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = SteelSlate,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
+                    Surface(
+                        color = heroAccent.copy(alpha = 0.15f),
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.border(0.9.dp, heroAccent.copy(alpha = 0.35f), RoundedCornerShape(50))
+                    ) {
+                        Text(
+                            text = if (is30DayHardLockActive) hardLockRemainingLabel else if (strictPinLockActive) "PIN Lock" else "Armed",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = heroAccent,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    val heroTiles = listOf(
+                        Triple(Icons.Default.Block to "Blocked", "$totalBlockedIntercepts", TerminalWhite),
+                        Triple(Icons.Default.Timer to "Screen", "${totalPhoneScreenTimeMins / 60}h ${totalPhoneScreenTimeMins % 60}m", TerminalWhite),
+                        Triple(
+                            (if (isCurrentlyAtHome) Icons.Default.Wifi else Icons.Default.WifiOff) to "Zone",
+                            if (isCurrentlyAtHome) "Home" else "Away",
+                            if (isCurrentlyAtHome) LockdownRed else FreeGreen
+                        )
+                    )
+                    heroTiles.forEach { (iconAndLabel, value, color) ->
+                        val (tileIcon, tileLabel) = iconAndLabel
+                        com.example.ui.components.TeOledWell(
                             modifier = Modifier.weight(1f)
                         ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.img_anime_shield_guardian_1794710545722),
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
+                            Column(
                                 modifier = Modifier
-                                    .size(52.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .border(1.2.dp, heroAccent, RoundedCornerShape(14.dp))
-                            )
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
                                 Text(
-                                    text = "Coramin Shield",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = TerminalWhite,
-                                    fontWeight = FontWeight.ExtraBold
+                                    text = value,
+                                    fontFamily = com.example.ui.theme.SpaceGroteskFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 17.sp,
+                                    color = color,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    val statusIcon = when {
-                                        !isCurrentlyAtHome && homeWifiOnlyMode -> Icons.Default.WifiOff
-                                        lockPhase == LockPhase.OUTSIDE_STUDY_HOURS -> Icons.Default.LockOpen
-                                        lockPhase == LockPhase.FREE_WINDOW_3M -> Icons.Default.Timer
-                                        else -> Icons.Default.Wifi
-                                    }
-                                    val statusLabel = when {
-                                        !isCurrentlyAtHome && homeWifiOnlyMode -> "Outside"
-                                        lockPhase == LockPhase.OUTSIDE_STUDY_HOURS -> "Free"
-                                        lockPhase == LockPhase.FREE_WINDOW_3M -> "3m Break"
-                                        else -> "Home Lock"
-                                    }
                                     Icon(
-                                        imageVector = statusIcon,
-                                        contentDescription = statusLabel,
-                                        tint = heroAccent,
-                                        modifier = Modifier.size(13.dp)
+                                        imageVector = tileIcon,
+                                        contentDescription = tileLabel,
+                                        tint = SteelSlate,
+                                        modifier = Modifier.size(12.dp)
                                     )
                                     Text(
-                                        text = statusLabel,
+                                        text = tileLabel,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = SteelSlate,
                                         maxLines = 1
                                     )
-                                }
-                            }
-                        }
-
-                        Surface(
-                            color = ObsidianBlack.copy(alpha = 0.82f),
-                            shape = RoundedCornerShape(50),
-                            modifier = Modifier.border(1.dp, heroAccent, RoundedCornerShape(50))
-                        ) {
-                            Text(
-                                text = if (is30DayHardLockActive) hardLockRemainingLabel else if (strictPinLockActive) "PIN" else "ON",
-                                fontFamily = JetBrainsMonoFontFamily,
-                                color = heroAccent,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 10.5.sp,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        val heroTiles = listOf(
-                            Triple(Icons.Default.Block to "Blocked", "$totalBlockedIntercepts", FreeCyan),
-                            Triple(Icons.Default.Timer to "Screen", "${totalPhoneScreenTimeMins / 60}h ${totalPhoneScreenTimeMins % 60}m", FreeGreen),
-                            Triple(
-                                (if (isCurrentlyAtHome) Icons.Default.Wifi else Icons.Default.WifiOff) to "Zone",
-                                if (isCurrentlyAtHome) "Home" else "Away",
-                                WarningAmber
-                            )
-                        )
-                        heroTiles.forEach { (iconAndLabel, value, color) ->
-                            val (tileIcon, tileLabel) = iconAndLabel
-                            val tileShape = RoundedCornerShape(12.dp)
-                            Surface(
-                                color = ObsidianBlack.copy(alpha = 0.80f),
-                                shape = tileShape,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .border(1.dp, color.copy(alpha = 0.45f), tileShape)
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text(
-                                        text = value,
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 13.5.sp,
-                                        color = color,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = tileIcon,
-                                            contentDescription = tileLabel,
-                                            tint = color,
-                                            modifier = Modifier.size(11.dp)
-                                        )
-                                        Text(
-                                            text = tileLabel,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontSize = 10.sp,
-                                            color = SteelSlate,
-                                            maxLines = 1
-                                        )
-                                    }
                                 }
                             }
                         }
@@ -699,34 +663,23 @@ fun RouterConfigScreen(
             }
         }
 
-        // Flagship 3-Tab Segmented Control Dock (Block Apps | Schedules | Strict & Lock)
-        val tabBarShape = RoundedCornerShape(16.dp)
+        // Flagship 3-Tab Pill Segmented Control (Block Apps | Schedules | Strict & Lock)
+        val tabBarShape = RoundedCornerShape(50)
         Surface(
-            color = ObsidianBlack.copy(alpha = 0.85f),
+            color = BunkerSurface,
             shape = tabBarShape,
-            shadowElevation = 4.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .border(
-                    width = 1.dp,
-                    brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
-                        colors = listOf(
-                            FreeCyan.copy(alpha = 0.35f),
-                            BorderHairline,
-                            WarningAmber.copy(alpha = 0.35f)
-                        )
-                    ),
-                    shape = tabBarShape
-                )
+                .border(0.9.dp, BorderHairline, tabBarShape)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(5.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 BlockerSegmentTab(
-                    title = "Block Apps",
+                    title = "Apps",
                     icon = Icons.Default.Shield,
                     accent = FreeCyan,
                     selected = selectedBlockerTab == 0,
@@ -742,7 +695,7 @@ fun RouterConfigScreen(
                     modifier = Modifier.weight(1f)
                 )
                 BlockerSegmentTab(
-                    title = "Strict & Lock",
+                    title = "Strict Lock",
                     icon = Icons.Default.Lock,
                     accent = WarningAmber,
                     selected = selectedBlockerTab == 2,
@@ -2346,9 +2299,9 @@ fun RouterConfigScreen(
                                 )
 
                                 FullWidthBlockerToggleRow(
-                                    title = "Prevent Mobile Data Bypass at Home",
+                                    title = "Keep 3/57 Active When Wi-Fi is OFF",
                                     leadingIcon = Icons.Default.Shield,
-                                    infoDetail = "If you turn OFF Wi-Fi at home to use Mobile Data, Coramin auto-scans/enables Wi-Fi in background to verify if your Home Router is nearby and keeps blocking active at home!",
+                                    infoDetail = "Optional: When OFF (recommended), leaving Home Wi-Fi range or turning Wi-Fi OFF outside home immediately unblocks both Study Shield and 3/57 Shield. Turn ON only if you want 3/57 to keep running when Wi-Fi is turned OFF.",
                                     enabled = preventWifiOffHomeBypass,
                                     isPermissionReady = true,
                                     activeColor = FreeCyan,

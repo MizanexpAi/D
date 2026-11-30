@@ -129,21 +129,20 @@ fun HabitBuilderScreen(
             .fillMaxSize()
             .background(Color.Transparent)
             .testTag("habit_builder_screen"),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. Teenage Engineering OP-M1 20-Step Habit Sequencer Console
+        // 1. Flagship HabitKit 20-Day Streak Header Card
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 TeHardwareChassisPanel(
-                    showRedLed = true,
-                    ledColor = if (completedTodayCount > 0) TeSignalRed else SteelSlate
+                    showRedLed = false
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 14.dp, end = 14.dp, top = 11.dp, bottom = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .padding(horizontal = 18.dp, vertical = 18.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -152,26 +151,17 @@ fun HabitBuilderScreen(
                         ) {
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "STEP MATRIX",
-                                        fontFamily = DotMatrixFontFamily,
-                                        color = TerminalWhite,
-                                        fontSize = 18.sp,
-                                        letterSpacing = 1.2.sp
-                                    )
-                                }
                                 Text(
-                                    text = "TE-SEQ // $completedTodayCount/${habits.size} DONE // 20-DAY LOCK",
-                                    fontFamily = TechMonoFontFamily,
+                                    text = "Daily Habits",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = TerminalWhite
+                                )
+                                Text(
+                                    text = "$completedTodayCount of ${habits.size} completed today · 20-day cadence",
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = SteelSlate,
-                                    fontSize = 8.5.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -179,42 +169,55 @@ fun HabitBuilderScreen(
 
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 IconButton(
                                     onClick = { showWidgetPinModal = !showWidgetPinModal },
                                     modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(ObsidianBlack)
-                                        .border(1.dp, BorderHairline, RoundedCornerShape(6.dp))
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(if (showWidgetPinModal) FreeCyan.copy(alpha = 0.16f) else ElevatedBunker)
+                                        .border(
+                                            0.9.dp,
+                                            if (showWidgetPinModal) FreeCyan.copy(alpha = 0.45f) else BorderHairline,
+                                            CircleShape
+                                        )
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Widgets,
                                         contentDescription = "Home Screen Widget",
-                                        tint = if (showWidgetPinModal) TeCreamKeycap else SteelSlate,
-                                        modifier = Modifier.size(16.dp)
+                                        tint = if (showWidgetPinModal) FreeCyan else SteelSlate,
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
 
-                                Box(
+                                Surface(
+                                    color = TeCreamKeycap,
+                                    shape = RoundedCornerShape(50),
                                     modifier = Modifier
-                                        .height(34.dp)
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(TeCreamKeycap)
-                                        .border(1.dp, Color.White.copy(alpha = 0.65f), RoundedCornerShape(6.dp))
+                                        .height(38.dp)
+                                        .clip(RoundedCornerShape(50))
                                         .clickable { showCreateHabitDialog = true }
-                                        .padding(horizontal = 12.dp)
-                                        .testTag("btn_open_create_habit"),
-                                    contentAlignment = Alignment.Center
+                                        .testTag("btn_open_create_habit")
                                 ) {
-                                    Text(
-                                        text = "+ NEW STEP",
-                                        fontFamily = TechMonoFontFamily,
-                                        color = TeKeycapInk,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 10.sp
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Add,
+                                            contentDescription = null,
+                                            tint = TeKeycapInk,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = "New",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = TeKeycapInk,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -223,7 +226,7 @@ fun HabitBuilderScreen(
                             totalPads = 20,
                             litCount = habits.maxOfOrNull { it.currentStreakDay } ?: 0,
                             columns = 10,
-                            padHeight = 16.dp,
+                            padHeight = 20.dp,
                             onPadTap = {
                                 habits.firstOrNull()?.let { onCheckInHabitToday(it) }
                             }
@@ -231,79 +234,29 @@ fun HabitBuilderScreen(
                     }
                 }
 
-                // Teenage Engineering 7-Channel Step Sequencer Legend Strip (CH.01 - CH.07)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(BunkerSurface)
-                        .border(1.dp, BorderHairline, RoundedCornerShape(6.dp))
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    listOf(
-                        "01-03" to com.example.ui.theme.Spectrum1Crimson,
-                        "04-06" to com.example.ui.theme.Spectrum2SolarAmber,
-                        "07-09" to com.example.ui.theme.Spectrum3SovereignGold,
-                        "10-12" to com.example.ui.theme.Spectrum4BioEmerald,
-                        "13-15" to com.example.ui.theme.Spectrum5CyberCyan,
-                        "16-18" to com.example.ui.theme.Spectrum6AstralIndigo,
-                        "19-20" to com.example.ui.theme.Spectrum7MonarchViolet
-                    ).forEach { (stageLabel, stageColor) ->
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(ObsidianBlack)
-                                .border(0.8.dp, BorderHairline, RoundedCornerShape(3.dp))
-                                .padding(vertical = 3.dp, horizontal = 2.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(4.5.dp)
-                                    .clip(CircleShape)
-                                    .background(stageColor)
-                            )
-                            Spacer(modifier = Modifier.width(3.dp))
-                            Text(
-                                text = stageLabel,
-                                fontFamily = JetBrainsMonoFontFamily,
-                                color = TerminalWhite,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 7.5.sp,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-
-                // Clean Segmented Switcher: HabitKit Grid vs Loop 5-Day Table
-                val segShape = RoundedCornerShape(8.dp)
+                // Clean Flagship Pill Segmented Switcher
                 Surface(
                     color = BunkerSurface,
-                    shape = segShape,
+                    shape = RoundedCornerShape(50),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.dp, BorderHairline, segShape)
+                        .border(0.9.dp, BorderHairline, RoundedCornerShape(50))
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         HabitViewSegmentTab(
-                            title = "20-Day Grid Cards",
+                            title = "20-Day Grid",
                             icon = Icons.Default.GridView,
                             selected = selectedViewMode == 0,
                             onClick = { selectedViewMode = 0 },
                             modifier = Modifier.weight(1f)
                         )
                         HabitViewSegmentTab(
-                            title = "5-Day Checkmark Table",
+                            title = "5-Day Table",
                             icon = Icons.Default.TableRows,
                             selected = selectedViewMode == 1,
                             onClick = { selectedViewMode = 1 },

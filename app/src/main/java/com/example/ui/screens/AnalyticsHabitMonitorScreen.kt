@@ -1,8 +1,8 @@
 package com.example.ui.screens
 
 import android.content.Context
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -10,7 +10,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,76 +28,63 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoGraph
-import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.example.ui.components.AnimeArtActionButton
-import com.example.ui.components.AnimeEmblemType
-import com.example.ui.components.AnimeFloatingParticlesOverlay
-import com.example.ui.components.TeCreamHardwareButton
-import com.example.ui.components.TeDotMatrixWaveformDisplay
-import com.example.ui.components.TeDotProgressBar
-import com.example.ui.components.TeHardwareChassisPanel
-import com.example.ui.components.TeHardwarePillSwitch
-import com.example.ui.components.TeHorizontalGroovedFader
-import com.example.ui.components.TeMiniDotMatrixGrid
-import com.example.ui.components.TeRotaryHardwareKnob
-import com.example.ui.components.TeStepSequencerPadMatrix
-import com.example.ui.components.TeVerticalGroovedFader
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.R
 import com.example.data.DailyTelemetryEntity
 import com.example.data.HabitEntity
 import com.example.service.CoraminFocusAccessibilityService
-import com.example.ui.components.AnimeSystemWindowCard
+import com.example.ui.components.TeDotProgressBar
+import com.example.ui.components.TeHardwareChassisPanel
+import com.example.ui.components.TeHardwarePillSwitch
+import com.example.ui.components.TeOledWell
+import com.example.ui.components.TeStepSequencerPadMatrix
+import com.example.ui.components.TeTactileKeycap
+import com.example.ui.theme.AppThemeController
 import com.example.ui.theme.BorderHairline
 import com.example.ui.theme.BunkerSurface
-import com.example.ui.theme.DotMatrixFontFamily
 import com.example.ui.theme.ElevatedBunker
 import com.example.ui.theme.FreeCyan
 import com.example.ui.theme.FreeGreen
@@ -106,15 +92,12 @@ import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LockdownRed
 import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.RoyalViolet
+import com.example.ui.theme.SpaceGroteskFontFamily
 import com.example.ui.theme.SteelSlate
 import com.example.ui.theme.TeCreamKeycap
-import com.example.ui.theme.TeCreamKeycapMuted
 import com.example.ui.theme.TeKeycapInk
-import com.example.ui.theme.TeModuleRim
 import com.example.ui.theme.TeRecessedTrack
 import com.example.ui.theme.TeSignalRed
-import com.example.ui.theme.TeUnlitPad
-import com.example.ui.theme.TechMonoFontFamily
 import com.example.ui.theme.TerminalWhite
 import com.example.ui.theme.WarningAmber
 import java.time.LocalDate
@@ -123,22 +106,6 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
-
-private data class HunterClassArchetype(
-    val id: String,
-    val title: String,
-    val rankTag: String,
-    val buffLabel: String,
-    val primaryColor: Color
-)
-
-private val HUNTER_CLASSES: List<HunterClassArchetype>
-    get() = listOf(
-        HunterClassArchetype("monarch", "Shadow Monarch", "S-RANK", "+25% Deep Focus Seal Authority", FreeCyan),
-        HunterClassArchetype("scholar", "Arcane Scholar", "S-RANK", "+20% Grimoire Reading Focus", RoyalViolet),
-        HunterClassArchetype("ronin", "Cyber Ronin", "A-RANK", "Zero-Distraction Streak Guard", FreeGreen),
-        HunterClassArchetype("alchemist", "Astral Alchemist", "S-RANK", "40Hz Gamma Resonance Mastery", WarningAmber)
-    )
 
 @Composable
 fun AnalyticsHabitMonitorScreen(
@@ -170,6 +137,7 @@ fun AnalyticsHabitMonitorScreen(
     var selectedDayIndex by remember(sortedDays.size) {
         mutableIntStateOf((sortedDays.size - 1).coerceAtLeast(0))
     }
+    // 0 = Focus & Insights, 1 = Audio & Guard
     var selectedSubTab by remember { mutableIntStateOf(0) }
     var habitLockRefreshTick by remember { mutableIntStateOf(0) }
 
@@ -205,9 +173,6 @@ fun AnalyticsHabitMonitorScreen(
 
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE) }
-    var selectedClassIndex by remember {
-        mutableIntStateOf(prefs.getInt("hunter_class_index", 0).coerceIn(0, HUNTER_CLASSES.lastIndex))
-    }
     var selectedPresetMins by remember {
         mutableIntStateOf(prefs.getInt("focus_preset_mins", 57))
     }
@@ -224,9 +189,6 @@ fun AnalyticsHabitMonitorScreen(
     val hardLockLabel = remember(todayActiveReadingSeconds, selectedSubTab) {
         CoraminFocusAccessibilityService.getRemainingHardLockLabel(prefs)
     }
-    val wellbeingSnapshot = remember(todayActiveReadingSeconds, selectedSubTab) {
-        CoraminFocusAccessibilityService.collectTodayWellbeingTelemetry(context)
-    }
     val studyMinsToday = ((todayActiveReadingSeconds / 60L).toInt()).coerceAtLeast(
         sortedDays.lastOrNull()?.studyDurationMinutes ?: 0
     )
@@ -234,561 +196,224 @@ fun AnalyticsHabitMonitorScreen(
     val remMins = (remainingCycleSeconds / 60).coerceAtLeast(0)
     val remSecs = (remainingCycleSeconds % 60).coerceAtLeast(0)
     val cycleTimerText = String.format(Locale.US, "%02d:%02d", remMins, remSecs)
-
-    val infiniteTransition = rememberInfiniteTransition(label = "animeMagicCircle")
-    val outerRuneRotation by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 16000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "outerRuneRotation"
-    )
-    val innerPulse by infiniteTransition.animateFloat(
-        initialValue = 0.85f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1700, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "innerPulse"
-    )
-
-    val activeArchetype = HUNTER_CLASSES[selectedClassIndex]
-    val cycleFraction = (remainingCycleSeconds / (selectedPresetMins * 60f)).coerceIn(0.05f, 1f)
-    var waveIntensityFader by remember { mutableFloatStateOf(0.84f) }
-    var digitalThresholdFader by remember { mutableFloatStateOf(0.58f) }
-    var audioGainFader by remember { mutableFloatStateOf(if (isFocusAmbiencePlaying) 0.78f else 0.42f) }
-    val presetFaderValue = when (selectedPresetMins) {
-        25 -> 0.25f
-        90 -> 0.90f
-        else -> 0.62f
-    }
-    var customSequencerToggles by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    val cycleFraction = (remainingCycleSeconds / (selectedPresetMins * 60f)).coerceIn(0.06f, 1f)
 
     val primaryHabit = habits.firstOrNull()
     val completedHabitsToday = habits.count { it.lastCompletedEpochDay == todayEpoch }
-    val sequencerLitMask = remember(habits, goalMetDays, focusIntegrityScore, customSequencerToggles, cycleFraction) {
-        val base = mutableSetOf<Int>()
-        // Row 1 (0..9): Focus integrity + cycle blocks
-        val row1Lit = (cycleFraction * 10f).roundToInt().coerceIn(2, 10)
-        for (c in 0 until 10) {
-            if (c < row1Lit && (c != 3 && c != 6 || row1Lit >= 9)) base.add(c)
-        }
-        // Row 2 (10..19): Active habit streak / check-in sequencer steps
-        val streakSteps = ((avgHabitStreak / 20.0) * 10.0).roundToInt().coerceIn(3, 10)
-        for (c in 0 until 10) {
-            if (c < streakSteps && (c != 2 || completedHabitsToday > 0)) base.add(10 + c)
-        }
-        // Row 3 (20..29): 7-day consistency steps
-        val goalSteps = ((goalMetDays / 7f) * 10f).roundToInt().coerceIn(4, 10)
-        for (c in 0 until 10) {
-            if (c < goalSteps && (c != 4 || goalMetDays >= 6)) base.add(20 + c)
-        }
-        // Apply user tactile pad toggles
-        customSequencerToggles.forEach { idx ->
-            if (base.contains(idx)) base.remove(idx) else base.add(idx)
-        }
-        base.toSet()
-    }
+    val isLight = AppThemeController.isLightMode
+
+    val ringPrimaryColor by animateColorAsState(
+        targetValue = when {
+            isHardLockActive -> LockdownRed
+            is57mLockActive -> FreeCyan
+            else -> FreeGreen
+        },
+        label = "ringPrimary"
+    )
+    val ringSecondaryColor by animateColorAsState(
+        targetValue = when {
+            isHardLockActive -> WarningAmber
+            is57mLockActive -> RoyalViolet
+            else -> FreeCyan
+        },
+        label = "ringSecondary"
+    )
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Transparent)
             .testTag("analytics_habit_monitor_screen"),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // =========================================================================
-        // MODULE 1: OP-M1 MASTER HARDWARE SYNTH & FOCUS TELEMETRY CONSOLE
+        // 1. FLAGSHIP LIVING FOCUS RING HERO (OPAL / OURA / LINEAR GRADE)
         // =========================================================================
         item {
             TeHardwareChassisPanel(
-                showRedLed = true,
-                ledColor = if (isHardLockActive || is57mLockActive) TeSignalRed else TeCreamKeycapMuted
+                showRedLed = false
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 14.dp, end = 14.dp, top = 11.dp, bottom = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                        .padding(horizontal = 20.dp, vertical = 22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
-                    // Header row: OP-M1 (Dot-Matrix) ... STATUS [pill switch] 057
+                    // Top Row: Clean Section Identity + Interactive Shield Chip
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Spacer(modifier = Modifier.width(6.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = "OP-M1",
-                                fontFamily = DotMatrixFontFamily,
-                                color = TerminalWhite,
-                                fontWeight = FontWeight.Normal,
-                                fontSize = 18.sp,
-                                letterSpacing = 1.4.sp
+                                text = "Focus Session",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = TerminalWhite
+                            )
+                            Text(
+                                text = if (isHardLockActive) {
+                                    "Hard Lock · $hardLockLabel"
+                                } else {
+                                    "$blockedAppsCount apps shielded · $totalBlockedIntercepts blocked"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SteelSlate,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
 
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        Surface(
+                            color = ringPrimaryColor.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .border(1.dp, ringPrimaryColor.copy(alpha = 0.32f), RoundedCornerShape(50))
+                                .clickable {
+                                    com.example.audio.SoundEngine.playAnimeTap()
+                                    onNavigateToBlocker()
+                                }
+                                .testTag("btn_home_shield_pill")
                         ) {
-                            Text(
-                                text = "STATUS",
-                                fontFamily = TechMonoFontFamily,
-                                color = SteelSlate,
-                                fontSize = 8.5.sp,
-                                letterSpacing = 0.8.sp
-                            )
-                            TeHardwarePillSwitch(
-                                checked = is57mLockActive || isHardLockActive,
-                                onCheckedChange = { onQuickStart57_3Timer() },
-                                width = 36.dp,
-                                height = 16.dp
-                            )
-                            Text(
-                                text = String.format(Locale.US, "%03d", selectedPresetMins),
-                                fontFamily = DotMatrixFontFamily,
-                                color = TerminalWhite,
-                                fontSize = 15.sp,
-                                letterSpacing = 1.sp
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Shield,
+                                    contentDescription = "Focus Shield",
+                                    tint = ringPrimaryColor,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = if (isHardLockActive) "Locked" else "Shield",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = ringPrimaryColor,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
                     }
 
-                    // Micro-legend right aligned above waveform matching OP-M1 faceplate
-                    Text(
-                        text = if (isHardLockActive) {
-                            "LOCKDOWN ACTIVE // $hardLockLabel"
-                        } else {
-                            "CORAMIN ACOUSTIC FOCUS SYNTHESIZER // SEALED:$blockedAppsCount"
+                    // 248dp Luminous Breathing Focus Ring
+                    OpalLivingFocusRing(
+                        progress = cycleFraction * animProgress,
+                        timerText = cycleTimerText,
+                        phaseLabel = when {
+                            isHardLockActive -> "HARD LOCK"
+                            is57mLockActive -> "DEEP FOCUS"
+                            else -> "BREAK WINDOW"
                         },
-                        fontFamily = TechMonoFontFamily,
-                        color = SteelSlate.copy(alpha = 0.72f),
-                        fontSize = 7.5.sp,
-                        letterSpacing = 0.7.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxWidth()
+                        subLabel = "${selectedPresetMins}m cycle · $completedHabitsToday/${habits.size} habits",
+                        primaryColor = ringPrimaryColor,
+                        secondaryColor = ringSecondaryColor,
+                        isLight = isLight,
+                        onTapRing = {
+                            com.example.audio.SoundEngine.playAnimeTap()
+                            onQuickStart57_3Timer()
+                        }
                     )
 
-                    // Centerpiece Row: Dot-Matrix Waveform Display + 2 Vertical 3D Grooved Metallic Faders
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            TeDotMatrixWaveformDisplay(
-                                intensity = (waveIntensityFader * (0.65f + 0.35f * cycleFraction)).coerceIn(0.25f, 1f),
-                                isAnimated = isFocusAmbiencePlaying || is57mLockActive,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(106.dp)
-                                    .clickable { onToggleFocusAmbience() }
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "CH.${selectedPresetMins}M // 40HZ ${if (isFocusAmbiencePlaying) "ON" else "OFF"} // ${cycleTimerText}",
-                                    fontFamily = TechMonoFontFamily,
-                                    color = SteelSlate.copy(alpha = 0.85f),
-                                    fontSize = 7.5.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Text(
-                                    text = "CTRL",
-                                    fontFamily = TechMonoFontFamily,
-                                    color = TeCreamKeycapMuted,
-                                    fontSize = 8.sp
-                                )
-                            }
-                        }
-
-                        // Right-hand Twin 3D Grooved Metallic Vertical Faders
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            TeVerticalGroovedFader(
-                                value = presetFaderValue,
-                                label = "OUT",
-                                height = 104.dp,
-                                onValueChange = { v ->
-                                    val nextMins = when {
-                                        v < 0.38f -> 25
-                                        v > 0.74f -> 90
-                                        else -> 57
-                                    }
-                                    if (nextMins != selectedPresetMins) {
-                                        selectedPresetMins = nextMins
-                                        prefs.edit().putInt("focus_preset_mins", nextMins).apply()
-                                    }
-                                }
-                            )
-                            TeVerticalGroovedFader(
-                                value = waveIntensityFader,
-                                label = "SCRL",
-                                height = 104.dp,
-                                onValueChange = { v ->
-                                    waveIntensityFader = v
-                                    if ((v > 0.65f && !isFocusAmbiencePlaying) || (v < 0.2f && isFocusAmbiencePlaying)) {
-                                        onToggleFocusAmbience()
-                                    }
-                                }
-                            )
-                        }
-                    }
-
-                    // Bottom Control Row: 2 Horizontal Grooved Faders (left) + 2 3D Shaded Rotary Knobs (right)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            TeHorizontalGroovedFader(
-                                value = digitalThresholdFader,
-                                label = "",
-                                onValueChange = { digitalThresholdFader = it }
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "DIGITAL",
-                                    fontFamily = TechMonoFontFamily,
-                                    color = TeCreamKeycapMuted,
-                                    fontSize = 7.5.sp
-                                )
-                                Text(
-                                    text = "||||||||||||||||||||",
-                                    fontFamily = TechMonoFontFamily,
-                                    color = SteelSlate.copy(alpha = 0.55f),
-                                    fontSize = 7.sp,
-                                    letterSpacing = 1.sp,
-                                    maxLines = 1
-                                )
-                            }
-                            TeHorizontalGroovedFader(
-                                value = audioGainFader,
-                                label = "",
-                                onValueChange = { v ->
-                                    audioGainFader = v
-                                    if ((v > 0.6f && !isFocusAmbiencePlaying) || (v < 0.25f && isFocusAmbiencePlaying)) {
-                                        onToggleFocusAmbience()
-                                    }
-                                }
-                            )
-                        }
-
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            TeRotaryHardwareKnob(
-                                fraction = presetFaderValue,
-                                leftLabel = "DEC",
-                                rightLabel = "${selectedPresetMins}M",
-                                knobSize = 56.dp,
-                                accentRingColor = TeCreamKeycap,
-                                onTapCycle = {
-                                    val next = when (selectedPresetMins) {
-                                        25 -> 57
-                                        57 -> 90
-                                        else -> 25
-                                    }
-                                    selectedPresetMins = next
-                                    prefs.edit().putInt("focus_preset_mins", next).apply()
-                                    onQuickStart57_3Timer()
-                                }
-                            )
-                            TeRotaryHardwareKnob(
-                                fraction = (focusIntegrityScore / 100f).coerceIn(0.15f, 1f),
-                                leftLabel = "DEC",
-                                rightLabel = "SHLD",
-                                knobSize = 56.dp,
-                                accentRingColor = if (isHardLockActive) TeSignalRed else TeCreamKeycap,
-                                onTapCycle = onNavigateToBlocker
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // =========================================================================
-        // MODULE 2: ON/OFF STEP-SEQUENCER PAD MATRIX (HABITS & SHIELD CHANNELS)
-        // =========================================================================
-        item {
-            TeHardwareChassisPanel(
-                showRedLed = true,
-                ledColor = TeSignalRed
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 11.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    // Header: ON/OFF ... STATUS [red dot] [pill switch]
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    // Duration Preset Pill Selector (25m · 57m · 90m)
+                    Surface(
+                        color = TeRecessedTrack,
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(0.8.dp, BorderHairline, RoundedCornerShape(50))
                     ) {
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "ON/OFF",
-                                fontFamily = TechMonoFontFamily,
-                                color = TerminalWhite,
-                                fontSize = 11.sp,
-                                letterSpacing = 1.sp
-                            )
-                        }
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
-                        ) {
-                            Text(
-                                text = "STATUS",
-                                fontFamily = TechMonoFontFamily,
-                                color = SteelSlate,
-                                fontSize = 8.5.sp,
-                                letterSpacing = 0.8.sp
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(5.5.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isForegroundServiceRunning) TeSignalRed else SteelSlate)
-                            )
-                            TeHardwarePillSwitch(
-                                checked = isForegroundServiceRunning,
-                                onCheckedChange = { onToggleForegroundService() },
-                                width = 38.dp,
-                                height = 16.dp
-                            )
-                        }
-                    }
-
-                    // Main Sequencer Area: Left Hardware Controls + Right 3x10 Tall Cream/Charcoal Pad Matrix
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        // Left control column matching OP-M1 Module 2
-                        Column(
-                            modifier = Modifier.width(56.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(7.dp)
-                        ) {
-                            TeHardwarePillSwitch(
-                                checked = is57mLockActive,
-                                onCheckedChange = { onQuickStart57_3Timer() },
-                                width = 48.dp,
-                                height = 17.dp
-                            )
-
-                            // Chunky Warm Cream-White Oval ON/OFF Keycap
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(22.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .background(TeCreamKeycap)
-                                    .border(1.dp, Color.White.copy(alpha = 0.65f), RoundedCornerShape(50))
-                                    .clickable { onQuickStart57_3Timer() }
-                                    .testTag("btn_te_on_off_keycap"),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "ON/OFF",
-                                    fontFamily = TechMonoFontFamily,
-                                    color = TeKeycapInk,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 8.5.sp,
-                                    letterSpacing = 0.6.sp
-                                )
-                            }
-
-                            // Recessed Record Red LED + White LED Pair
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceEvenly,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
+                            listOf(25, 57, 90).forEach { mins ->
+                                val selected = selectedPresetMins == mins
+                                Surface(
+                                    color = if (selected) {
+                                        if (isLight) Color.White else Color(0xFF1F2433)
+                                    } else Color.Transparent,
+                                    shape = RoundedCornerShape(50),
                                     modifier = Modifier
-                                        .size(11.dp)
-                                        .clip(CircleShape)
-                                        .background(TeRecessedTrack)
-                                        .border(1.dp, TeSignalRed.copy(alpha = 0.65f), CircleShape),
-                                    contentAlignment = Alignment.Center
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(50))
+                                        .then(
+                                            if (selected) {
+                                                Modifier.border(
+                                                    0.8.dp,
+                                                    if (isLight) BorderHairline else Color.White.copy(alpha = 0.12f),
+                                                    RoundedCornerShape(50)
+                                                )
+                                            } else Modifier
+                                        )
+                                        .clickable {
+                                            com.example.audio.SoundEngine.playAnimeTap()
+                                            selectedPresetMins = mins
+                                            prefs.edit().putInt("focus_preset_mins", mins).apply()
+                                        }
+                                        .testTag("focus_preset_${mins}m")
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(5.dp)
-                                            .clip(CircleShape)
-                                            .background(TeSignalRed)
+                                    Text(
+                                        text = "${mins} min",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (selected) TerminalWhite else SteelSlate,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        modifier = Modifier.padding(vertical = 9.dp),
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
                                     )
                                 }
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .clip(CircleShape)
-                                        .background(TeCreamKeycap)
-                                )
                             }
-
-                            TeHardwarePillSwitch(
-                                checked = isHardLockActive,
-                                onCheckedChange = { onNavigateToBlocker() },
-                                width = 48.dp,
-                                height = 17.dp
-                            )
                         }
-
-                        // Right 3x10 Step-Sequencer Pad Matrix + Micro-LED Strip
-                        TeStepSequencerPadMatrix(
-                            totalPads = 30,
-                            litCount = sequencerLitMask.size,
-                            columns = 10,
-                            litMask = sequencerLitMask,
-                            padHeight = 20.dp,
-                            onPadTap = { padNumber ->
-                                val idx = padNumber - 1
-                                customSequencerToggles = if (customSequencerToggles.contains(idx)) {
-                                    customSequencerToggles - idx
-                                } else {
-                                    customSequencerToggles + idx
-                                }
-                                if (primaryHabit != null && primaryHabit.lastCompletedEpochDay != todayEpoch) {
-                                    onCheckInHabitToday(primaryHabit)
-                                }
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
-        }
-
-        // =========================================================================
-        // MODULE 3: NOW PLAYING // TE-01 TRANSPORT DECK & DOT-MATRIX PROGRESS
-        // =========================================================================
-        item {
-            TeHardwareChassisPanel(
-                showRedLed = true,
-                ledColor = if (isFocusAmbiencePlaying) TeSignalRed else TeCreamKeycapMuted
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "NOW PLAYING",
-                                fontFamily = DotMatrixFontFamily,
-                                color = TerminalWhite,
-                                fontSize = 19.sp,
-                                letterSpacing = 1.4.sp
-                            )
-                        }
-                        Text(
-                            text = if (isFocusAmbiencePlaying) "40HZ-01" else "TE-01",
-                            fontFamily = TechMonoFontFamily,
-                            color = TeCreamKeycapMuted,
-                            fontSize = 11.sp,
-                            letterSpacing = 1.sp
-                        )
                     }
 
+                    // Primary Magnetic Pill CTA + 40Hz Audio Toggle Button
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        TeCreamHardwareButton(
-                            icon = Icons.Default.Pause,
-                            contentDescription = "Pause 40Hz Synth",
-                            onClick = onToggleFocusAmbience,
-                            size = 44.dp,
-                            isActive = true,
-                            modifier = Modifier.testTag("btn_te_pause_synth")
-                        )
-                        TeCreamHardwareButton(
-                            icon = Icons.Default.PlayArrow,
-                            contentDescription = "Start Focus Cycle",
-                            onClick = onQuickStart57_3Timer,
-                            size = 44.dp,
-                            isActive = true,
-                            modifier = Modifier.testTag("btn_te_play_cycle")
+                        TeTactileKeycap(
+                            label = if (is57mLockActive) "Start ${selectedPresetMins}m Focus" else "Resume Deep Focus",
+                            leadingIcon = Icons.Default.PlayArrow,
+                            isPrimary = true,
+                            height = 52.dp,
+                            onClick = {
+                                com.example.audio.SoundEngine.playAnimeTap()
+                                onQuickStart57_3Timer()
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("btn_home_start_focus")
                         )
 
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            TeDotProgressBar(
-                                progress = cycleFraction,
-                                segments = 26,
-                                activeColor = TeCreamKeycap
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "PROGRESS TIME",
-                                    fontFamily = TechMonoFontFamily,
-                                    color = SteelSlate,
-                                    fontSize = 8.sp,
-                                    letterSpacing = 0.8.sp
+                        Surface(
+                            color = if (isFocusAmbiencePlaying) FreeGreen else ElevatedBunker,
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .size(52.dp)
+                                .clip(CircleShape)
+                                .border(
+                                    1.dp,
+                                    if (isFocusAmbiencePlaying) Color.Transparent else BorderHairline,
+                                    CircleShape
                                 )
-                                Text(
-                                    text = "TE-${selectedPresetMins} • $cycleTimerText",
-                                    fontFamily = TechMonoFontFamily,
-                                    color = TeCreamKeycapMuted,
-                                    fontSize = 8.5.sp
+                                .clickable {
+                                    com.example.audio.SoundEngine.playAnimeTap()
+                                    onToggleFocusAmbience()
+                                }
+                                .testTag("btn_home_audio_toggle")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (isFocusAmbiencePlaying) Icons.Default.Pause else Icons.Default.Headphones,
+                                    contentDescription = if (isFocusAmbiencePlaying) "Pause 40Hz Audio" else "Play 40Hz Audio",
+                                    tint = if (isFocusAmbiencePlaying) Color.White else TerminalWhite,
+                                    modifier = Modifier.size(22.dp)
                                 )
                             }
                         }
@@ -798,234 +423,217 @@ fun AnalyticsHabitMonitorScreen(
         }
 
         // =========================================================================
-        // MODULE 4: SYSTEM STATUS // DOT-MATRIX NUMERIC TELEMETRY + R00/OP0/MSX GRID
+        // 2. FLOATING 3-METRIC GLASS SUMMARY STRIP
         // =========================================================================
         item {
-            TeHardwareChassisPanel(
-                showRedLed = true,
-                ledColor = TeSignalRed
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "SYSTEM STATUS",
-                                fontFamily = DotMatrixFontFamily,
-                                color = TerminalWhite,
-                                fontSize = 18.sp,
-                                letterSpacing = 1.2.sp
-                            )
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = if (isHardLockActive || is57mLockActive) "ON" else "OFF",
-                                fontFamily = TechMonoFontFamily,
-                                color = SteelSlate,
-                                fontSize = 8.5.sp
-                            )
-                            TeHardwarePillSwitch(
-                                checked = isHardLockActive || is57mLockActive,
-                                onCheckedChange = { onNavigateToBlocker() },
-                                width = 36.dp,
-                                height = 16.dp
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        // Metric 1: Focus Countdown / Minutes
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = cycleTimerText,
-                                fontFamily = DotMatrixFontFamily,
-                                color = TerminalWhite,
-                                fontSize = 20.sp,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = "TIME LEFT",
-                                fontFamily = TechMonoFontFamily,
-                                color = SteelSlate,
-                                fontSize = 7.5.sp
-                            )
-                        }
-
-                        // Metric 2: Integrity Score
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = "$focusIntegrityScore",
-                                fontFamily = DotMatrixFontFamily,
-                                color = TerminalWhite,
-                                fontSize = 20.sp,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = "MAX SCORE",
-                                fontFamily = TechMonoFontFamily,
-                                color = SteelSlate,
-                                fontSize = 7.5.sp
-                            )
-                        }
-
-                        // Metric 3: Shield Intercepts
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = "$totalBlockedIntercepts",
-                                fontFamily = DotMatrixFontFamily,
-                                color = TerminalWhite,
-                                fontSize = 20.sp,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = "BLOCKS",
-                                fontFamily = TechMonoFontFamily,
-                                color = SteelSlate,
-                                fontSize = 7.5.sp
-                            )
-                        }
-
-                        // Right Mini Dot-Matrix Activity Grid (R00 / OP0 / MSX)
-                        TeMiniDotMatrixGrid(
-                            values = listOf(
-                                (studyMinsToday / 90f).coerceIn(0.18f, 1f),
-                                (focusIntegrityScore / 100f).coerceIn(0.22f, 1f),
-                                ((avgHabitStreak.toFloat() / 20f).coerceIn(0.2f, 1f))
-                            ),
-                            labels = listOf("R00", "OP0", "MSX")
-                        )
-                    }
-                }
+                FlagshipMetricTile(
+                    label = "Focus Score",
+                    value = "$focusIntegrityScore%",
+                    accent = FreeCyan,
+                    modifier = Modifier.weight(1f)
+                )
+                FlagshipMetricTile(
+                    label = "Today",
+                    value = if (studyMinsToday >= 60) "${studyMinsToday / 60}h ${studyMinsToday % 60}m" else "${studyMinsToday}m",
+                    accent = FreeGreen,
+                    modifier = Modifier.weight(1f)
+                )
+                FlagshipMetricTile(
+                    label = "Blocked",
+                    value = "$totalBlockedIntercepts",
+                    accent = if (totalBlockedIntercepts > 0) LockdownRed else SteelSlate,
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
 
-        // Industrial OP-M1 2-Channel Sub-Deck Switcher (below the 4 flagship hardware modules)
+        // =========================================================================
+        // 3. CLEAN SEGMENTED PILL SWITCHER (Insights | Audio & Guard)
+        // =========================================================================
         item {
-            TeHardwareChassisPanel(showRedLed = false) {
+            Surface(
+                color = BunkerSurface,
+                shape = RoundedCornerShape(50),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(0.9.dp, BorderHairline, RoundedCornerShape(50))
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(5.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     StatsSubTabButton(
-                        title = "TELEMETRY & MATRIX",
+                        title = "Overview & Habits",
                         icon = Icons.Default.AutoGraph,
                         selected = selectedSubTab == 0,
                         onClick = { selectedSubTab = 0 },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("home_subtab_overview")
                     )
                     StatsSubTabButton(
-                        title = "AUDIO & GUARD",
-                        icon = Icons.Default.Headphones,
+                        title = "Audio & Guard",
+                        icon = Icons.Default.Tune,
                         selected = selectedSubTab == 1,
                         onClick = { selectedSubTab = 1 },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("home_subtab_audio")
                     )
                 }
             }
         }
 
         if (selectedSubTab == 0) {
-            // 2. Hunter Attribute Matrix Card matching Video 1 (00:34)
-            item {
-                val totalHabitDays = remember(habits) { habits.sumOf { it.currentStreakDay } }
-                val totalExpPoints = remember(totalWeekMinutes, studyMinsToday, totalHabitDays) {
-                    (totalWeekMinutes * 8) + (studyMinsToday * 4) + (totalHabitDays * 50)
-                }
-                val hunterLevel = remember(totalExpPoints) {
-                    (1 + (totalExpPoints / 1000)).coerceAtLeast(1)
-                }
-                val expProgress = remember(totalExpPoints) {
-                    ((totalExpPoints % 1000) / 1000f).coerceIn(0.05f, 1.0f)
-                }
-                val intStat = ((totalWeekHours / 18f) * 100f).coerceIn(42f, 99f)
-                val wilStat = focusIntegrityScore.toFloat().coerceIn(48f, 99f)
-                val strStat = ((avgHabitStreak.toFloat() / 20f) * 100f).coerceIn(38f, 99f)
-                val vitStat = ((goalMetDays / 7f) * 100f).coerceIn(50f, 99f)
-                val agiStat = ((studyMinsToday / 90f) * 100f).coerceIn(45f, 99f)
-
-                AnimeSystemWindowCard(
-                    accentColor = activeArchetype.primaryColor,
-                    secondaryColor = RoyalViolet
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        com.example.ui.components.ProfessionalSectionHeader(
-                            title = "Hunter Attribute Matrix • LV.$hunterLevel",
-                            infoText = "5-Axis Anime Attribute Radar calculated from your real study hours (INT), zero-violation purity (WIL), 20-day habit streak (STR), 7-day consistency (VIT), and daily pace (AGI).",
-                            accentColor = activeArchetype.primaryColor,
-                            badgeText = activeArchetype.rankTag,
-                            badgeColor = WarningAmber
-                        )
-
-                        // Interactive Class Archetype Selector Chips
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            // =========================================================================
+            // 4. FEATURED 20-DAY HABIT MOMENTUM PREVIEW (HABITKIT STYLE)
+            // =========================================================================
+            if (primaryHabit != null) {
+                item {
+                    val primaryCheckedToday = primaryHabit.lastCompletedEpochDay == todayEpoch
+                    TeHardwareChassisPanel(showRedLed = false) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            HUNTER_CLASSES.forEachIndexed { idx, cls ->
-                                val isSelected = selectedClassIndex == idx
-                                val chipShape = RoundedCornerShape(10.dp)
-                                Surface(
-                                    color = if (isSelected) cls.primaryColor.copy(alpha = 0.20f) else ObsidianBlack,
-                                    shape = chipShape,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(chipShape)
-                                        .border(
-                                            1.dp,
-                                            if (isSelected) cls.primaryColor else BorderHairline,
-                                            chipShape
-                                        )
-                                        .clickable {
-                                            selectedClassIndex = idx
-                                            prefs.edit().putInt("hunter_class_index", idx).apply()
-                                        }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
                                     Text(
-                                        text = cls.title.substringAfter(" "),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (isSelected) TerminalWhite else SteelSlate,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        fontSize = 10.5.sp,
+                                        text = primaryHabit.title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = TerminalWhite,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp)
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "Day ${primaryHabit.currentStreakDay} of 20 · ${primaryHabit.category}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = SteelSlate
                                     )
                                 }
+
+                                Surface(
+                                    color = if (primaryCheckedToday) FreeGreen else FreeCyan.copy(alpha = 0.14f),
+                                    shape = CircleShape,
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .border(
+                                            1.dp,
+                                            if (primaryCheckedToday) Color.Transparent else FreeCyan.copy(alpha = 0.4f),
+                                            CircleShape
+                                        )
+                                        .clickable {
+                                            com.example.audio.SoundEngine.playAnimeTap()
+                                            onCheckInHabitToday(primaryHabit)
+                                        }
+                                        .testTag("btn_home_primary_habit_checkin")
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = "Check in habit",
+                                            tint = if (primaryCheckedToday) Color.White else FreeCyan,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            TeStepSequencerPadMatrix(
+                                totalPads = 20,
+                                litCount = primaryHabit.currentStreakDay,
+                                columns = 10,
+                                padHeight = 20.dp,
+                                onPadTap = { onCheckInHabitToday(primaryHabit) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // =========================================================================
+            // 5. 7-DAY FOCUS TREND CHART
+            // =========================================================================
+            item {
+                com.example.ui.components.RechartsProductivityTrendCard(
+                    days = sortedDays,
+                    selectedIndex = selectedDayIndex,
+                    onSelectDay = { selectedDayIndex = it },
+                    onLogCompleted57mBlock = onLogCompleted57mBlock
+                )
+            }
+
+            // =========================================================================
+            // 6. DISCIPLINE RADAR + RADIAL GAUGES
+            // =========================================================================
+            item {
+                val intStat = ((totalWeekMinutes / 420f).coerceIn(0f, 1f) * 100f)
+                val wilStat = (100f - (totalWeekViolations * 12f)).coerceIn(15f, 100f)
+                val strStat = ((avgHabitStreak.toFloat() / 20f).coerceIn(0f, 1f) * 100f)
+                val vitStat = ((goalMetDays / 7f).coerceIn(0f, 1f) * 100f)
+                val agiStat = ((studyMinsToday / 120f).coerceIn(0f, 1f) * 100f)
+
+                TeHardwareChassisPanel(showRedLed = false) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(
+                                    text = "Weekly Performance",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = TerminalWhite
+                                )
+                                Text(
+                                    text = String.format(Locale.US, "%.1f hrs across %d active days", totalWeekHours, goalMetDays),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = SteelSlate
+                                )
+                            }
+                            Surface(
+                                color = FreeCyan.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Text(
+                                    text = "$focusIntegrityScore / 100",
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    color = FreeCyan,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                                )
                             }
                         }
 
-                        // 5-Axis Anime Pentagon Radar Canvas + Live Stat Bars
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
-                            AnimeStatPentagonRadar(
+                            FocusDisciplineRadar(
                                 stats = listOf(
                                     intStat / 100f,
                                     wilStat / 100f,
@@ -1034,85 +642,51 @@ fun AnalyticsHabitMonitorScreen(
                                     agiStat / 100f
                                 ),
                                 animProgress = animProgress,
-                                accentColor = activeArchetype.primaryColor,
-                                modifier = Modifier.size(138.dp)
+                                accentColor = FreeCyan,
+                                modifier = Modifier.size(132.dp)
                             )
 
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(7.dp)
+                                verticalArrangement = Arrangement.spacedBy(9.dp)
                             ) {
                                 listOf(
-                                    Triple("INT • Study", "${intStat.roundToInt()}", FreeCyan),
-                                    Triple("WIL • Purity", "${wilStat.roundToInt()}", FreeGreen),
-                                    Triple("STR • Streak", "${strStat.roundToInt()}", WarningAmber),
-                                    Triple("VIT • 7D Goal", "${vitStat.roundToInt()}", RoyalViolet),
-                                    Triple("AGI • Pace", "${agiStat.roundToInt()}", LockdownRed)
+                                    Triple("Study Depth", "${intStat.roundToInt()}%", FreeCyan),
+                                    Triple("Purity", "${wilStat.roundToInt()}%", FreeGreen),
+                                    Triple("Streak", "${strStat.roundToInt()}%", RoyalViolet),
+                                    Triple("Consistency", "${vitStat.roundToInt()}%", WarningAmber),
+                                    Triple("Today Pace", "${agiStat.roundToInt()}%", LockdownRed)
                                 ).forEach { (label, valText, color) ->
-                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Text(
                                                 text = label,
-                                                fontFamily = JetBrainsMonoFontFamily,
-                                                color = SteelSlate,
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.SemiBold
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = SteelSlate
                                             )
                                             Text(
                                                 text = valText,
                                                 fontFamily = JetBrainsMonoFontFamily,
-                                                color = color,
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Bold
+                                                color = TerminalWhite,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold
                                             )
                                         }
                                         LinearProgressIndicator(
-                                            progress = { (valText.toFloat() / 100f) * animProgress },
+                                            progress = { (valText.removeSuffix("%").toFloat() / 100f) * animProgress },
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .height(4.dp)
+                                                .height(5.dp)
                                                 .clip(RoundedCornerShape(50)),
                                             color = color,
-                                            trackColor = ObsidianBlack
+                                            trackColor = TeRecessedTrack
                                         )
                                     }
                                 }
                             }
-                        }
-
-                        // Level EXP Bar
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = activeArchetype.buffLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = activeArchetype.primaryColor,
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = "EXP ${(expProgress * 1000).roundToInt()} / 1000",
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    color = WarningAmber,
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            LinearProgressIndicator(
-                                progress = { expProgress },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(5.dp)
-                                    .clip(RoundedCornerShape(50)),
-                                color = activeArchetype.primaryColor,
-                                trackColor = ObsidianBlack
-                            )
                         }
 
                         com.example.ui.components.CyberRadialStatsRow(
@@ -1126,112 +700,49 @@ fun AnalyticsHabitMonitorScreen(
                 }
             }
 
-            // 3. Chamfered Anime Telemetry Window
-            item {
-                AnimeSystemWindowCard(
-                    accentColor = FreeCyan,
-                    secondaryColor = FreeGreen,
-                    modifier = Modifier.testTag("wellbeing_telemetry_card")
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        com.example.ui.components.ProfessionalSectionHeader(
-                            title = "Mana & Screen Telemetry",
-                            infoText = "Reads today's Screen Time, Phone Unlocks (>10s), App Launches, and Study vs Distraction ratio from Android UsageEvents in read-only mode with 0% background battery drain.",
-                            accentColor = FreeCyan,
-                            badgeText = if (wellbeingSnapshot.isPermissionGranted) "SYNCED" else "SETUP",
-                            badgeColor = if (wellbeingSnapshot.isPermissionGranted) FreeGreen else WarningAmber,
-                            trailingContent = {
-                                if (!wellbeingSnapshot.isPermissionGranted) {
-                                    Button(
-                                        onClick = {
-                                            CoraminFocusAccessibilityService.openUsageAccessSettings(context)
-                                        },
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = FreeCyan,
-                                            contentColor = ObsidianBlack
-                                        ),
-                                        shape = RoundedCornerShape(8.dp),
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                        modifier = Modifier.height(28.dp)
-                                    ) {
-                                        Text(
-                                            text = "Allow Access",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            softWrap = false,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                            }
-                        )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            WellbeingMetricTile(
-                                label = "Unlocks",
-                                value = "${wellbeingSnapshot.phoneUnlockCount}",
-                                accent = FreeCyan,
-                                modifier = Modifier.weight(1f)
-                            )
-                            WellbeingMetricTile(
-                                label = "Screen Time",
-                                value = "${wellbeingSnapshot.totalScreenTimeMinutes / 60}h ${wellbeingSnapshot.totalScreenTimeMinutes % 60}m",
-                                accent = TerminalWhite,
-                                modifier = Modifier.weight(1f)
-                            )
-                            WellbeingMetricTile(
-                                label = "Study / Social",
-                                value = "${studyMinsToday}m / ${wellbeingSnapshot.distractingMinutesToday}m",
-                                accent = if (studyMinsToday >= wellbeingSnapshot.distractingMinutesToday) FreeGreen else WarningAmber,
-                                modifier = Modifier.weight(1.15f)
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 4. Interactive 7-Day EXP Trend Chart
-            item {
-                com.example.ui.components.RechartsProductivityTrendCard(
-                    days = sortedDays,
-                    selectedIndex = selectedDayIndex,
-                    onSelectDay = { selectedDayIndex = it },
-                    onLogCompleted57mBlock = onLogCompleted57mBlock
-                )
-            }
-
-            // 5. Daily Quest Board Header
+            // =========================================================================
+            // 7. ACTIVE HABITS LIST
+            // =========================================================================
             item {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(top = 4.dp)
                         .testTag("habit_monitor_matrix_header"),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Active Daily Quests (${habits.size})",
+                        text = "Active Habits (${habits.size})",
                         style = MaterialTheme.typography.titleMedium,
-                        color = TerminalWhite,
-                        fontWeight = FontWeight.ExtraBold
+                        color = TerminalWhite
                     )
-                    AnimeArtActionButton(
-                        title = "Quest Sanctuary",
-                        artRes = R.drawable.img_anime_habit_sensei_clean_1795603101863,
-                        accentColor = FreeCyan,
-                        emblem = AnimeEmblemType.SPIRIT_FLAME,
-                        height = 38.dp,
-                        onClick = onNavigateToHabitBuilder,
+                    Surface(
+                        color = FreeCyan.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(50),
                         modifier = Modifier
-                            .width(156.dp)
+                            .clip(RoundedCornerShape(50))
+                            .clickable { onNavigateToHabitBuilder() }
                             .testTag("open_habit_builder_from_monitor_button")
-                    )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = null,
+                                tint = FreeCyan,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "Manage",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = FreeCyan
+                            )
+                        }
+                    }
                 }
             }
 
@@ -1253,7 +764,7 @@ fun AnalyticsHabitMonitorScreen(
                         if (com.example.audio.VoiceReminderEngine.isHabitTimerLocked(context, habit.id)) {
                             android.widget.Toast.makeText(
                                 context,
-                                "🔒 Timer Lock active ($habitLockLabel)!",
+                                "Timer Lock active ($habitLockLabel)",
                                 android.widget.Toast.LENGTH_SHORT
                             ).show()
                         } else {
@@ -1261,7 +772,7 @@ fun AnalyticsHabitMonitorScreen(
                             habitLockRefreshTick++
                             android.widget.Toast.makeText(
                                 context,
-                                if (nowLocked) "🔒 \"${habit.title}\" Locked!" else "🔓 \"${habit.title}\" Unlocked!",
+                                if (nowLocked) "\"${habit.title}\" Locked" else "\"${habit.title}\" Unlocked",
                                 android.widget.Toast.LENGTH_SHORT
                             ).show()
                         }
@@ -1273,10 +784,12 @@ fun AnalyticsHabitMonitorScreen(
                 )
             }
         } else {
+            // =========================================================================
+            // SUB-TAB 1: BACKGROUND GUARD + 40HZ AUDIO + BENCHMARK
+            // =========================================================================
             item {
-                AnimeSystemWindowCard(
-                    accentColor = FreeGreen,
-                    secondaryColor = FreeCyan,
+                TeHardwareChassisPanel(
+                    showRedLed = false,
                     modifier = Modifier
                         .clickable { onToggleForegroundService() }
                         .testTag("analytics_foreground_service_switch")
@@ -1284,37 +797,49 @@ fun AnalyticsHabitMonitorScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                            .padding(horizontal = 18.dp, vertical = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.NotificationsActive,
-                                contentDescription = null,
-                                tint = if (isForegroundServiceRunning) FreeGreen else SteelSlate,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Text(
-                                text = "Background Barrier Guard",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = TerminalWhite,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isForegroundServiceRunning) FreeGreen.copy(alpha = 0.16f) else TeRecessedTrack),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.NotificationsActive,
+                                    contentDescription = null,
+                                    tint = if (isForegroundServiceRunning) FreeGreen else SteelSlate,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = "Background Guard",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = TerminalWhite,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (isForegroundServiceRunning) "Active protection running" else "Standby · Accessibility primary",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = SteelSlate
+                                )
+                            }
                         }
-                        Switch(
+                        TeHardwarePillSwitch(
                             checked = isForegroundServiceRunning,
                             onCheckedChange = { onToggleForegroundService() },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = ObsidianBlack,
-                                checkedTrackColor = FreeGreen
-                            )
+                            width = 46.dp,
+                            height = 24.dp
                         )
                     }
                 }
@@ -1340,7 +865,219 @@ fun AnalyticsHabitMonitorScreen(
 }
 
 @Composable
-private fun AnimeStatPentagonRadar(
+private fun OpalLivingFocusRing(
+    progress: Float,
+    timerText: String,
+    phaseLabel: String,
+    subLabel: String,
+    primaryColor: Color,
+    secondaryColor: Color,
+    isLight: Boolean,
+    onTapRing: () -> Unit
+) {
+    val infiniteTransition = rememberInfiniteTransition(label = "ringPulse")
+    val pulseAlpha by infiniteTransition.animateFloat(
+        initialValue = 0.14f,
+        targetValue = 0.30f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "pulseAlpha"
+    )
+
+    val trackColor = if (isLight) Color(0xFFE6EAF2) else Color(0xFF1A1E2B)
+    val tickColor = if (isLight) Color(0xFFD0D7E5) else Color.White.copy(alpha = 0.12f)
+
+    Box(
+        modifier = Modifier
+            .size(248.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onTapRing)
+            .testTag("hero_focus_ring"),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val strokePx = 14.dp.toPx()
+            val radius = (size.minDimension - strokePx) / 2f - 12.dp.toPx()
+
+            // Soft breathing radial aura
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        primaryColor.copy(alpha = pulseAlpha),
+                        secondaryColor.copy(alpha = pulseAlpha * 0.45f),
+                        Color.Transparent
+                    ),
+                    center = center,
+                    radius = size.minDimension * 0.52f
+                ),
+                radius = size.minDimension * 0.52f,
+                center = center
+            )
+
+            // Outer subtle luxury watch graduation ticks (60 ticks)
+            val outerTickR = radius + 12.dp.toPx()
+            for (i in 0 until 60) {
+                val angle = Math.toRadians((i * 6.0) - 90.0)
+                val isMajor = i % 5 == 0
+                val innerR = outerTickR - if (isMajor) 5.dp.toPx() else 2.5.dp.toPx()
+                drawLine(
+                    color = if (isMajor) primaryColor.copy(alpha = 0.38f) else tickColor,
+                    start = Offset(
+                        center.x + (innerR * cos(angle)).toFloat(),
+                        center.y + (innerR * sin(angle)).toFloat()
+                    ),
+                    end = Offset(
+                        center.x + (outerTickR * cos(angle)).toFloat(),
+                        center.y + (outerTickR * sin(angle)).toFloat()
+                    ),
+                    strokeWidth = if (isMajor) 1.5.dp.toPx() else 1.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+            }
+
+            // Recessed ring track
+            val topLeft = Offset(center.x - radius, center.y - radius)
+            val arcSize = Size(radius * 2f, radius * 2f)
+            drawArc(
+                color = trackColor,
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(width = strokePx, cap = StrokeCap.Round)
+            )
+
+            val sweep = (progress.coerceIn(0.03f, 1f)) * 360f
+
+            // Soft glow halo behind active arc
+            drawArc(
+                brush = Brush.sweepGradient(
+                    colors = listOf(primaryColor.copy(alpha = 0.28f), secondaryColor.copy(alpha = 0.28f), primaryColor.copy(alpha = 0.28f)),
+                    center = center
+                ),
+                startAngle = -90f,
+                sweepAngle = sweep,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(width = strokePx + 8.dp.toPx(), cap = StrokeCap.Round)
+            )
+
+            // Crisp luminous swept gradient arc
+            drawArc(
+                brush = Brush.sweepGradient(
+                    colors = listOf(primaryColor, secondaryColor, primaryColor),
+                    center = center
+                ),
+                startAngle = -90f,
+                sweepAngle = sweep,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(width = strokePx, cap = StrokeCap.Round)
+            )
+
+            // Luminous endpoint orb
+            val endAngleRad = Math.toRadians((sweep - 90f).toDouble())
+            val orbCenter = Offset(
+                center.x + (radius * cos(endAngleRad)).toFloat(),
+                center.y + (radius * sin(endAngleRad)).toFloat()
+            )
+            drawCircle(
+                color = Color.White,
+                radius = 5.5.dp.toPx(),
+                center = orbCenter
+            )
+            drawCircle(
+                color = primaryColor,
+                radius = 3.dp.toPx(),
+                center = orbCenter
+            )
+        }
+
+        // Center Typography Stack
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Surface(
+                color = primaryColor.copy(alpha = 0.14f),
+                shape = RoundedCornerShape(50)
+            ) {
+                Text(
+                    text = phaseLabel,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    color = primaryColor,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 10.sp,
+                    letterSpacing = 1.sp,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                )
+            }
+            Text(
+                text = timerText,
+                fontFamily = SpaceGroteskFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 50.sp,
+                letterSpacing = (-1.5).sp,
+                color = TerminalWhite
+            )
+            Text(
+                text = subLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = SteelSlate,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun FlagshipMetricTile(
+    label: String,
+    value: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    TeHardwareChassisPanel(
+        showRedLed = false,
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = value,
+                fontFamily = SpaceGroteskFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 20.sp,
+                color = accent,
+                softWrap = false,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = SteelSlate,
+                softWrap = false,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun FocusDisciplineRadar(
     stats: List<Float>,
     animProgress: Float,
     accentColor: Color,
@@ -1373,7 +1110,7 @@ private fun AnimeStatPentagonRadar(
             val x = center.x + (maxRadius * cos(angleRad)).toFloat()
             val y = center.y + (maxRadius * sin(angleRad)).toFloat()
             drawLine(
-                color = BorderHairline.copy(alpha = 0.7f),
+                color = BorderHairline.copy(alpha = 0.65f),
                 start = center,
                 end = Offset(x, y),
                 strokeWidth = 1.dp.toPx()
@@ -1399,8 +1136,8 @@ private fun AnimeStatPentagonRadar(
             path = statPath,
             brush = Brush.linearGradient(
                 colors = listOf(
-                    accentColor.copy(alpha = 0.42f),
-                    RoyalViolet.copy(alpha = 0.35f)
+                    accentColor.copy(alpha = 0.30f),
+                    RoyalViolet.copy(alpha = 0.22f)
                 )
             )
         )
@@ -1410,17 +1147,11 @@ private fun AnimeStatPentagonRadar(
             style = Stroke(width = 2.dp.toPx())
         )
 
-        vertices.forEach { pt ->
+        vertices.forEachIndexed { idx, pt ->
             drawCircle(
-                color = TerminalWhite,
-                radius = 3.dp.toPx(),
+                color = if (idx == 0) FreeGreen else accentColor,
+                radius = 3.5.dp.toPx(),
                 center = pt
-            )
-            drawCircle(
-                color = accentColor,
-                radius = 5.5.dp.toPx(),
-                center = pt,
-                style = Stroke(width = 1.5.dp.toPx())
             )
         }
     }
@@ -1429,83 +1160,41 @@ private fun AnimeStatPentagonRadar(
 @Composable
 private fun StatsSubTabButton(
     title: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val tabShape = RoundedCornerShape(6.dp)
+    val isLight = AppThemeController.isLightMode
+    val activeBg = if (isLight) Color(0xFF0E131D) else Color.White
+    val activeInk = if (isLight) Color.White else Color(0xFF0B0D14)
+    val tabShape = RoundedCornerShape(50)
+
     Surface(
-        color = if (selected) TeCreamKeycap else TeUnlitPad,
+        color = if (selected) activeBg else Color.Transparent,
         shape = tabShape,
         modifier = modifier
+            .height(40.dp)
             .clip(tabShape)
-            .border(
-                width = 0.8.dp,
-                color = if (selected) Color.White.copy(alpha = 0.6f) else TeModuleRim.copy(alpha = 0.45f),
-                shape = tabShape
-            )
             .clickable(onClick = onClick)
     ) {
         Row(
-            modifier = Modifier.padding(vertical = 8.dp, horizontal = 8.dp),
+            modifier = Modifier.padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (selected) TeKeycapInk else SteelSlate,
-                modifier = Modifier.size(14.dp)
+                tint = if (selected) activeInk else SteelSlate,
+                modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = title,
-                fontFamily = TechMonoFontFamily,
-                color = if (selected) TeKeycapInk else TeCreamKeycapMuted,
-                fontWeight = FontWeight.Bold,
-                fontSize = 10.sp,
-                letterSpacing = 0.6.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-@Composable
-private fun WellbeingMetricTile(
-    label: String,
-    value: String,
-    accent: Color,
-    modifier: Modifier = Modifier
-) {
-    val tileShape = RoundedCornerShape(12.dp)
-    Surface(
-        color = ObsidianBlack.copy(alpha = 0.72f),
-        shape = tileShape,
-        modifier = modifier.border(1.dp, BorderHairline, tileShape)
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            Text(
-                text = value,
-                fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 13.5.sp,
-                color = accent,
-                fontWeight = FontWeight.Bold,
-                softWrap = false,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = SteelSlate,
-                softWrap = false,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (selected) activeInk else SteelSlate,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1525,137 +1214,155 @@ private fun HabitMonitorTelemetryCard(
 ) {
     val checkedInToday = habit.lastCompletedEpochDay == todayEpoch
     val progressFraction = (habit.currentStreakDay / 20f).coerceIn(0f, 1f)
-    val statusColor = if (checkedInToday) FreeGreen else FreeCyan
 
-    AnimeSystemWindowCard(
-        accentColor = statusColor,
-        secondaryColor = RoyalViolet,
+    TeHardwareChassisPanel(
+        showRedLed = false,
         modifier = Modifier.testTag("habit_monitor_card_${habit.id}")
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 16.dp, vertical = 15.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = habit.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = TerminalWhite,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(if (checkedInToday) FreeGreen else FreeCyan)
                     )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = habit.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = TerminalWhite,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${(progressFraction * 100).toInt()}% · ${habit.category}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SteelSlate,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.width(8.dp))
 
-                Button(
-                    onClick = onCheckIn,
-                    modifier = Modifier.testTag("habit_monitor_checkin_${habit.id}"),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (checkedInToday) FreeGreen else ElevatedBunker,
-                        contentColor = if (checkedInToday) ObsidianBlack else TerminalWhite
-                    ),
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                Surface(
+                    color = if (checkedInToday) FreeGreen else FreeCyan.copy(alpha = 0.14f),
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .clickable(onClick = onCheckIn)
+                        .testTag("habit_monitor_checkin_${habit.id}")
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.CheckCircle,
-                        contentDescription = null,
-                        tint = if (checkedInToday) ObsidianBlack else FreeGreen,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "${habit.currentStreakDay}/20D",
-                        fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        softWrap = false,
-                        maxLines = 1
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = "Check in habit",
+                            tint = if (checkedInToday) Color.White else FreeCyan,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = "${habit.currentStreakDay}/20d",
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (checkedInToday) Color.White else FreeCyan
+                        )
+                    }
                 }
             }
 
-            LinearProgressIndicator(
-                progress = { progressFraction },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(5.dp)
-                    .clip(RoundedCornerShape(50)),
-                color = statusColor,
-                trackColor = ObsidianBlack
+            TeDotProgressBar(
+                progress = progressFraction,
+                segments = 20,
+                activeColor = if (checkedInToday) FreeGreen else FreeCyan
             )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "${(progressFraction * 100).toInt()}% • ${habit.category}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = SteelSlate,
-                    fontSize = 10.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Surface(
-                        color = if (isLocked) WarningAmber.copy(alpha = 0.18f) else ElevatedBunker,
+                        color = if (isLocked) LockdownRed.copy(alpha = 0.14f) else TeRecessedTrack,
                         shape = RoundedCornerShape(50),
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
                             .border(
-                                1.dp,
-                                if (isLocked) WarningAmber.copy(alpha = 0.65f) else BorderHairline,
+                                0.8.dp,
+                                if (isLocked) LockdownRed.copy(alpha = 0.45f) else BorderHairline,
                                 RoundedCornerShape(50)
                             )
                             .clickable(onClick = onToggleLock)
                             .testTag("habit_monitor_lock_${habit.id}")
                     ) {
-                        Text(
-                            text = if (isLocked) lockLabel.ifBlank { "🔒 Locked" } else "🔓 Lock",
-                            fontSize = 10.sp,
-                            color = if (isLocked) WarningAmber else SteelSlate,
-                            fontWeight = FontWeight.Bold,
-                            softWrap = false,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isLocked) Icons.Default.Lock else Icons.Default.LockOpen,
+                                contentDescription = if (isLocked) "Habit Locked" else "Lock Habit",
+                                tint = if (isLocked) LockdownRed else SteelSlate,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Text(
+                                text = if (isLocked) lockLabel.ifBlank { "Locked" } else "Lock",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isLocked) LockdownRed else SteelSlate,
+                                fontWeight = FontWeight.SemiBold,
+                                softWrap = false,
+                                maxLines = 1
+                            )
+                        }
                     }
 
                     Surface(
-                        color = ElevatedBunker,
-                        shape = RoundedCornerShape(50),
+                        color = TeRecessedTrack,
+                        shape = CircleShape,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
+                            .size(28.dp)
+                            .clip(CircleShape)
                             .border(
-                                1.dp,
-                                if (isLocked) BorderHairline.copy(alpha = 0.4f) else LockdownRed.copy(alpha = 0.5f),
-                                RoundedCornerShape(50)
+                                0.8.dp,
+                                if (isLocked) BorderHairline.copy(alpha = 0.4f) else LockdownRed.copy(alpha = 0.4f),
+                                CircleShape
                             )
                             .clickable(onClick = onDelete)
                             .testTag("habit_monitor_delete_${habit.id}")
                     ) {
-                        Text(
-                            text = "🗑️",
-                            fontSize = 10.sp,
-                            softWrap = false,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.DeleteOutline,
+                                contentDescription = "Delete Habit",
+                                tint = if (isLocked) SteelSlate.copy(alpha = 0.4f) else LockdownRed,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
                     }
                 }
             }

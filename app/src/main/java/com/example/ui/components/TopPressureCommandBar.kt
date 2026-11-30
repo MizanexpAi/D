@@ -137,141 +137,88 @@ fun TopPressureCommandBar(
     val timerFormatted = String.format(Locale.US, "%02d:%02d", minutesLeft, secondsLeft)
     val studyMinsToday = (uiState.config.todayActiveReadingSeconds / 60L).toInt()
 
+    val isLight = AppThemeController.isLightMode
+    val pillSurface = if (isLight) Color.White.copy(alpha = 0.92f) else Color(0xFF151822).copy(alpha = 0.90f)
+    val pillBorder = if (isLight) BorderHairline else Color.White.copy(alpha = 0.09f)
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .background(Color.Transparent)
-            .padding(start = 10.dp, end = 10.dp, top = 2.dp, bottom = 2.dp)
+            .padding(horizontal = 16.dp, vertical = 6.dp)
             .testTag("sticky_top_pressure_bar")
     ) {
-        // Teenage Engineering OP-M1 Top Hardware Status Rail
+        // Airy Flagship Floating Header Strip
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 3.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // Left: Red LED Pinpoint + Dot-Matrix OP-M1 Status + Live Countdown
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+            // Left: Live Frosted Status Pill (Tap to edit Today's Study Goal)
+            Surface(
+                color = pillSurface,
+                shape = RoundedCornerShape(50),
                 modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(6.dp))
+                    .weight(1f, fill = false)
+                    .clip(RoundedCornerShape(50))
+                    .border(0.9.dp, pillBorder, RoundedCornerShape(50))
                     .clickable { showEditFocusDialog = true }
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(if (uiState.lockPhase == LockPhase.HARD_LOCK_57M) com.example.ui.theme.TeSignalRed else com.example.ui.theme.TeCreamKeycap)
-                )
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-                Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = when (uiState.lockPhase) {
-                                LockPhase.HARD_LOCK_57M -> "OP-M1"
-                                LockPhase.FREE_WINDOW_3M -> "BREAK"
-                                LockPhase.OUTSIDE_STUDY_HOURS -> if (!uiState.liveNetworkDetectedWifi) "AWAY" else "OP-FREE"
-                            },
-                            fontFamily = com.example.ui.theme.DotMatrixFontFamily,
-                            fontSize = 15.sp,
-                            color = com.example.ui.theme.TeCreamKeycap,
-                            softWrap = false,
-                            maxLines = 1
-                        )
-
-                        Text(
-                            text = if (uiState.lockPhase == LockPhase.OUTSIDE_STUDY_HOURS) {
-                                "${studyMinsToday}M"
-                            } else {
-                                timerFormatted
-                            },
-                            fontFamily = com.example.ui.theme.DotMatrixFontFamily,
-                            color = if (uiState.lockPhase == LockPhase.HARD_LOCK_57M) com.example.ui.theme.TeCreamKeycap else SteelSlate,
-                            fontSize = 15.sp,
-                            softWrap = false,
-                            maxLines = 1
-                        )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
+                ) {
+                    val dotColor = when (uiState.lockPhase) {
+                        LockPhase.HARD_LOCK_57M -> LockdownRed
+                        LockPhase.FREE_WINDOW_3M -> FreeGreen
+                        LockPhase.OUTSIDE_STUDY_HOURS -> if (!uiState.liveNetworkDetectedWifi) FreeGreen else FreeCyan
                     }
-
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(dotColor)
+                    )
                     Text(
-                        text = uiState.config.mainFocus.uppercase(),
-                        fontFamily = com.example.ui.theme.TechMonoFontFamily,
-                        fontSize = 9.5.sp,
-                        color = SteelSlate,
+                        text = when (uiState.lockPhase) {
+                            LockPhase.HARD_LOCK_57M -> "Deep Lock · $timerFormatted"
+                            LockPhase.FREE_WINDOW_3M -> "Break · $timerFormatted"
+                            LockPhase.OUTSIDE_STUDY_HOURS -> if (!uiState.liveNetworkDetectedWifi) "Outside · Free" else "Coramin · ${studyMinsToday}m"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = TerminalWhite,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(10.dp))
 
-            // Right: Industrial Matte Hardware Keycaps (Zero Neon Glow)
+            // Right: 4 Circular Frosted Action Buttons
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                Surface(
-                    color = if (isNoZeroDayCleared) com.example.ui.theme.TeCreamKeycap else com.example.ui.theme.TeModuleTop,
-                    shape = RoundedCornerShape(4.dp),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .border(
-                            1.dp,
-                            com.example.ui.theme.TeModuleRim,
-                            RoundedCornerShape(4.dp)
-                        )
-                        .clickable { onToggleForegroundService() }
-                        .testTag("no_zero_day_badge")
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 6.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(5.dp)
-                                .clip(CircleShape)
-                                .background(if (isNoZeroDayCleared) com.example.ui.theme.TeKeycapInk else com.example.ui.theme.TeSignalRed)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = if (isNoZeroDayCleared) "OK" else "SYS",
-                            fontFamily = com.example.ui.theme.TechMonoFontFamily,
-                            color = if (isNoZeroDayCleared) com.example.ui.theme.TeKeycapInk else com.example.ui.theme.TeCreamKeycap,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 9.5.sp,
-                            softWrap = false,
-                            maxLines = 1
-                        )
-                    }
-                }
-
                 IconButton(
                     onClick = {
                         com.example.audio.SoundEngine.playAnimeTap()
                         onOpenFloatingBoard()
                     },
                     modifier = Modifier
-                        .size(31.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(if (isFloatingBoardActive) com.example.ui.theme.TeCreamKeycap else com.example.ui.theme.TeModuleTop)
-                        .border(1.dp, com.example.ui.theme.TeModuleRim, RoundedCornerShape(4.dp))
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(if (isFloatingBoardActive) FreeCyan else pillSurface)
+                        .border(0.9.dp, if (isFloatingBoardActive) Color.Transparent else pillBorder, CircleShape)
                         .testTag("btn_open_floating_board")
                 ) {
                     Icon(
                         imageVector = Icons.Default.Layers,
                         contentDescription = "Floating Task & Study Windows",
-                        tint = if (isFloatingBoardActive) com.example.ui.theme.TeKeycapInk else com.example.ui.theme.TeCreamKeycap,
-                        modifier = Modifier.size(15.dp)
+                        tint = if (isFloatingBoardActive) Color.White else TerminalWhite,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
 
@@ -281,17 +228,17 @@ fun TopPressureCommandBar(
                         showDeepFocusDialog = true
                     },
                     modifier = Modifier
-                        .size(31.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(if (isFocusAmbiencePlaying) com.example.ui.theme.TeCreamKeycap else com.example.ui.theme.TeModuleTop)
-                        .border(1.dp, com.example.ui.theme.TeModuleRim, RoundedCornerShape(4.dp))
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(if (isFocusAmbiencePlaying) FreeGreen else pillSurface)
+                        .border(0.9.dp, if (isFocusAmbiencePlaying) Color.Transparent else pillBorder, CircleShape)
                         .testTag("pill_focus_ambience")
                 ) {
                     Icon(
                         imageVector = Icons.Default.Headphones,
                         contentDescription = "Focus Audio",
-                        tint = if (isFocusAmbiencePlaying) com.example.ui.theme.TeKeycapInk else SteelSlate,
-                        modifier = Modifier.size(15.dp)
+                        tint = if (isFocusAmbiencePlaying) Color.White else SteelSlate,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
 
@@ -301,37 +248,17 @@ fun TopPressureCommandBar(
                         showCycleEngineDialog = true
                     },
                     modifier = Modifier
-                        .size(31.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(com.example.ui.theme.TeModuleTop)
-                        .border(1.dp, com.example.ui.theme.TeModuleRim, RoundedCornerShape(4.dp))
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(pillSurface)
+                        .border(0.9.dp, pillBorder, CircleShape)
                         .testTag("btn_open_57_3_cycle_settings")
                 ) {
                     Icon(
                         imageVector = Icons.Default.Tune,
                         contentDescription = "Timer Settings",
-                        tint = com.example.ui.theme.TeCreamKeycap,
-                        modifier = Modifier.size(15.dp)
-                    )
-                }
-
-                IconButton(
-                    onClick = {
-                        com.example.audio.SoundEngine.playAnimeTap()
-                        AppThemeController.toggleTheme(context)
-                    },
-                    modifier = Modifier
-                        .size(31.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(com.example.ui.theme.TeModuleTop)
-                        .border(1.dp, com.example.ui.theme.TeModuleRim, RoundedCornerShape(4.dp))
-                        .testTag("btn_toggle_dark_light_theme")
-                ) {
-                    Icon(
-                        imageVector = if (AppThemeController.isLightMode) Icons.Default.DarkMode else Icons.Default.LightMode,
-                        contentDescription = if (AppThemeController.isLightMode) "Switch to Dark Theme" else "Switch to Light Theme",
-                        tint = SteelSlate,
-                        modifier = Modifier.size(15.dp)
+                        tint = TerminalWhite,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
 
@@ -341,17 +268,17 @@ fun TopPressureCommandBar(
                         showQuickLabDrawer = !showQuickLabDrawer
                     },
                     modifier = Modifier
-                        .size(31.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(if (showQuickLabDrawer) com.example.ui.theme.TeCreamKeycap else com.example.ui.theme.TeModuleTop)
-                        .border(1.dp, com.example.ui.theme.TeModuleRim, RoundedCornerShape(4.dp))
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(if (showQuickLabDrawer) TerminalWhite else pillSurface)
+                        .border(0.9.dp, if (showQuickLabDrawer) Color.Transparent else pillBorder, CircleShape)
                         .testTag("btn_toggle_quick_controls")
                 ) {
                     Icon(
                         imageVector = Icons.Default.MoreHoriz,
                         contentDescription = "More Actions",
-                        tint = if (showQuickLabDrawer) com.example.ui.theme.TeKeycapInk else SteelSlate,
-                        modifier = Modifier.size(16.dp)
+                        tint = if (showQuickLabDrawer) ObsidianBlack else SteelSlate,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
@@ -534,14 +461,6 @@ fun TopPressureCommandBar(
             }
         }
 
-        // Clean 1px Swiss Technical Grid Divider under Top Command Bar
-        Spacer(modifier = Modifier.height(4.dp))
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(BorderHairline)
-        )
     }
 
     if (showCycleEngineDialog) {

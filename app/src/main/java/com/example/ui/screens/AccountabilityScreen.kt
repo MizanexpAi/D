@@ -90,106 +90,68 @@ fun AccountabilityScreen(
             .fillMaxSize()
             .background(Color.Transparent)
             .testTag("accountability_screen"),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // 1. Clean Rounded Study & Focus Journal Hero Card
+        // 1. Flagship Study Journal Summary Card
         item {
-            val heroShape = RoundedCornerShape(18.dp)
-            Surface(
-                color = Color.Transparent,
-                shape = heroShape,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(heroShape)
-                    .border(
-                        width = 1.4.dp,
-                        brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
-                            colors = listOf(
-                                RoyalViolet,
-                                FreeCyan,
-                                WarningAmber.copy(alpha = 0.75f)
-                            )
-                        ),
-                        shape = heroShape
-                    )
+            com.example.ui.components.TeHardwareChassisPanel(
+                showRedLed = false
             ) {
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    Image(
-                        painter = painterResource(id = R.drawable.anime_grimoire_banner_1794714264098),
-                        contentDescription = "Anime Guild Quest Log Banner",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.matchParentSize()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    com.example.ui.components.ProfessionalSectionHeader(
+                        title = "Study Journal",
+                        infoText = "Log your daily study chapters and review blocked app history. Completing at least 15 minutes of reading or 1 habit/task clears your daily goal.",
+                        accentColor = FreeGreen,
+                        badgeText = if (isNoZeroDayCleared) "Goal Cleared" else "In Progress",
+                        badgeColor = if (isNoZeroDayCleared) FreeGreen else WarningAmber
                     )
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .background(
-                                androidx.compose.ui.graphics.Brush.verticalGradient(
-                                    colors = listOf(
-                                        ObsidianBlack.copy(alpha = 0.55f),
-                                        ObsidianBlack.copy(alpha = 0.84f),
-                                        BunkerSurface.copy(alpha = 0.96f)
-                                    )
-                                )
-                            )
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        com.example.ui.components.ProfessionalSectionHeader(
-                            title = "Daily Study & Focus Journal",
-                            infoText = "Log your daily study chapters and review blocked app history. Completing at least 15 minutes of reading or 1 habit/task clears your daily goal.",
-                            accentColor = FreeGreen,
-                            badgeText = if (isNoZeroDayCleared) "Goal Cleared" else "In Progress",
-                            badgeColor = if (isNoZeroDayCleared) FreeGreen else WarningAmber
-                        )
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            JournalStatBox(
-                                label = "Reading",
-                                value = "${todayMinutes}m",
-                                accent = FreeCyan,
-                                modifier = Modifier.weight(1f)
-                            )
-                            JournalStatBox(
-                                label = "Pages",
-                                value = "$todayPagesTurned",
-                                accent = FreeGreen,
-                                modifier = Modifier.weight(1f)
-                            )
-                            JournalStatBox(
-                                label = "Habits/Tasks",
-                                value = "$completedHabitsAndTasksToday",
-                                accent = WarningAmber,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        JournalStatBox(
+                            label = "Reading",
+                            value = "${todayMinutes}m",
+                            accent = FreeCyan,
+                            modifier = Modifier.weight(1f)
+                        )
+                        JournalStatBox(
+                            label = "Pages",
+                            value = "$todayPagesTurned",
+                            accent = TerminalWhite,
+                            modifier = Modifier.weight(1f)
+                        )
+                        JournalStatBox(
+                            label = "Completed",
+                            value = "$completedHabitsAndTasksToday",
+                            accent = if (completedHabitsAndTasksToday > 0) FreeGreen else SteelSlate,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }
         }
 
-        // 2. Clean Study Log Input Card
+        // 2. Study Log Entry Composer
         item {
-            com.example.ui.components.AnimeSystemWindowCard(
-                accentColor = FreeCyan,
-                secondaryColor = RoyalViolet
+            com.example.ui.components.TeHardwareChassisPanel(
+                showRedLed = false
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(horizontal = 18.dp, vertical = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     com.example.ui.components.ProfessionalSectionHeader(
-                        title = "Log Today's Study Progress",
+                        title = "Daily Study Proof",
                         infoText = "Write down chapters, formulas, or exercises completed today to build your permanent study log.",
                         leadingIcon = Icons.Default.FactCheck,
                         accentColor = FreeCyan
@@ -198,20 +160,18 @@ fun AccountabilityScreen(
                     OutlinedTextField(
                         value = proofDraft,
                         onValueChange = { proofDraft = it },
-                        placeholder = { Text("Example: Read Chapter 4 & solved 15 problems...") },
-                        shape = RoundedCornerShape(12.dp),
+                        placeholder = { Text("What did you study or finish today?") },
+                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("input_daily_proof")
                     )
 
-                    AnimeArtActionButton(
-                        title = "Save Study Log Entry",
-                        subtitle = "Seal Daily Quest Proof",
-                        artRes = R.drawable.img_btn_azure_raid_clean_1795603105025,
-                        accentColor = FreeGreen,
-                        emblem = AnimeEmblemType.KATANA_RAID,
-                        height = 46.dp,
+                    com.example.ui.components.TeTactileKeycap(
+                        label = "Save Study Entry",
+                        leadingIcon = Icons.Default.Send,
+                        isPrimary = true,
+                        height = 50.dp,
                         onClick = {
                             if (proofDraft.isNotBlank()) {
                                 onCommitProofLog(proofDraft)
@@ -229,24 +189,17 @@ fun AccountabilityScreen(
         // 3. Saved Study Entries
         item {
             Text(
-                text = "Saved Study Entries (${proofLogs.size})",
+                text = "Saved Entries (${proofLogs.size})",
                 style = MaterialTheme.typography.titleSmall,
-                color = TerminalWhite,
-                fontWeight = FontWeight.Bold
+                color = SteelSlate
             )
         }
 
         if (proofLogs.isEmpty()) {
             item {
-                Surface(
-                    color = BunkerSurface,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, BorderHairline, RoundedCornerShape(14.dp))
-                ) {
+                com.example.ui.components.TeOledWell(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = "No quest logs yet.",
+                        text = "No study entries recorded yet.",
                         style = MaterialTheme.typography.bodySmall,
                         color = SteelSlate,
                         modifier = Modifier.padding(14.dp)
@@ -405,25 +358,28 @@ private fun JournalStatBox(
     accent: Color,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        color = BunkerSurface,
-        shape = RoundedCornerShape(14.dp),
-        modifier = modifier.border(1.dp, BorderHairline, RoundedCornerShape(14.dp))
-    ) {
+    com.example.ui.components.TeOledWell(modifier = modifier) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleMedium,
+                fontFamily = com.example.ui.theme.DotMatrixFontFamily,
+                fontSize = 17.sp,
                 color = accent,
-                fontWeight = FontWeight.ExtraBold
+                maxLines = 1
             )
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = SteelSlate
+                fontFamily = com.example.ui.theme.TechMonoFontFamily,
+                fontSize = 9.sp,
+                letterSpacing = 0.6.sp,
+                color = SteelSlate,
+                maxLines = 1
             )
         }
     }

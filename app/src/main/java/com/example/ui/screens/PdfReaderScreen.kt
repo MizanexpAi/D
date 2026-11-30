@@ -294,140 +294,92 @@ private fun PdfLibraryHubView(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp)
             .testTag("pdf_library_hub"),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. Grimoire Archive Header Banner
-        val bannerShape = RoundedCornerShape(16.dp)
-        Surface(
-            color = Color.Transparent,
-            shape = bannerShape,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(66.dp)
-                .clip(bannerShape)
-                .border(1.2.dp, RoyalViolet, bannerShape)
+        // 1. Flagship Editorial Study Library Header
+        com.example.ui.components.TeHardwareChassisPanel(
+            showRedLed = false
         ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                Image(
-                    painter = painterResource(id = R.drawable.anime_grimoire_banner_1794714264098),
-                    contentDescription = "Study Archive Banner",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(
-                                    ObsidianBlack.copy(alpha = 0.88f),
-                                    ObsidianBlack.copy(alpha = 0.56f),
-                                    BunkerSurface.copy(alpha = 0.86f)
-                                )
-                            )
-                        )
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "STUDY READER LIBRARY",
-                            fontFamily = JetBrainsMonoFontFamily,
-                            color = WarningAmber,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 10.sp
-                        )
-                        Text(
-                            text = "${books.size} PDFs Ready • Tap any PDF to open",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = TerminalWhite,
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Surface(
-                        color = ObsidianBlack.copy(alpha = 0.84f),
-                        shape = RoundedCornerShape(50),
-                        modifier = Modifier.border(1.dp, FreeGreen, RoundedCornerShape(50))
+                    Text(
+                        text = "Study Library",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = TerminalWhite
+                    )
+                    Text(
+                        text = "${books.size} PDF documents ready · Tap any book to read",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SteelSlate,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                com.example.ui.components.TeOledWell {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = "${todayActiveReadingSeconds / 60L}m Read",
-                            fontFamily = JetBrainsMonoFontFamily,
-                            color = FreeGreen,
+                            text = "${todayActiveReadingSeconds / 60L}m",
+                            fontFamily = com.example.ui.theme.SpaceGroteskFontFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 10.5.sp,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            color = FreeCyan,
+                            fontSize = 18.sp,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "Today",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SteelSlate
                         )
                     }
                 }
             }
         }
 
-        // 2. Quick Action Options Row (+ Import PDF  |  Focus Audio 40Hz)
+        // 2. Pill Action Row (Import PDF | Focus Audio)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            AnimeArtActionButton(
-                title = "+ Import PDF",
-                artRes = R.drawable.anime_grimoire_banner_1794714264098,
-                accentColor = RoyalViolet,
-                emblem = AnimeEmblemType.GRIMOIRE_RUNE,
-                height = 46.dp,
+            com.example.ui.components.TeTactileKeycap(
+                label = "Import PDF",
+                leadingIcon = Icons.Default.Add,
+                isPrimary = true,
+                height = 48.dp,
                 onClick = onImportPdf,
                 modifier = Modifier
                     .weight(1.1f)
                     .testTag("btn_upload_pdf")
             )
 
-            Surface(
+            com.example.ui.components.TeTactileKeycap(
+                label = if (isAudioPlaying) "40Hz Playing" else "Focus Audio",
+                leadingIcon = Icons.Default.Headphones,
+                accentDot = if (isAudioPlaying) FreeGreen else null,
+                isPrimary = false,
+                height = 48.dp,
+                onClick = onOpenAudioModal,
                 modifier = Modifier
                     .weight(0.9f)
-                    .height(46.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable(onClick = onOpenAudioModal)
-                    .testTag("deep_focus_mini_player_bar"),
-                color = if (isAudioPlaying) FreeGreen.copy(alpha = 0.18f) else BunkerSurface,
-                shape = RoundedCornerShape(14.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .border(
-                            1.1.dp,
-                            if (isAudioPlaying) FreeGreen else BorderHairline,
-                            RoundedCornerShape(14.dp)
-                        )
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Headphones,
-                        contentDescription = "Focus Audio",
-                        tint = if (isAudioPlaying) FreeGreen else FreeCyan,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (isAudioPlaying) "40Hz ON" else "Focus Audio",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (isAudioPlaying) FreeGreen else TerminalWhite,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
-            }
+                    .testTag("deep_focus_mini_player_bar")
+            )
         }
 
         // 3. Resume Last Opened PDF Card (Quick 1-Tap Entry into PDF Window)

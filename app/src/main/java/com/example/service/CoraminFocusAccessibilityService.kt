@@ -1297,7 +1297,7 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         private var lastWifiScanRequestMs: Long = 0L
 
         @Volatile
-        private var lastWifiAtHomeCached: Boolean = true
+        private var lastWifiAtHomeCached: Boolean = false
 
         @Volatile
         private var activeOverlayView: LinearLayout? = null
@@ -1524,10 +1524,27 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         private var lastDetectedRealWifiGateway: String = ""
 
         @Suppress("DEPRECATION")
+        private fun getActiveWifiInfoCompat(context: Context): android.net.wifi.WifiInfo? {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                runCatching {
+                    val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+                    val net = cm?.activeNetwork
+                    val caps = if (net != null) cm.getNetworkCapabilities(net) else null
+                    val ti = caps?.transportInfo as? android.net.wifi.WifiInfo
+                    if (ti != null) return ti
+                }
+            }
+            return runCatching {
+                val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
+                wm?.connectionInfo
+            }.getOrNull()
+        }
+
+        @Suppress("DEPRECATION")
         fun getLiveConnectedWifiSsid(context: Context): String {
             return try {
-                val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
-                val raw = wm?.connectionInfo?.ssid?.trim()?.removeSurrounding("\"").orEmpty()
+                val info = getActiveWifiInfoCompat(context)
+                val raw = info?.ssid?.trim()?.removeSurrounding("\"").orEmpty()
                 if (raw.isNotBlank() && !raw.equals("<unknown ssid>", ignoreCase = true) && raw != "0x") {
                     raw
                 } else {
@@ -1541,8 +1558,8 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         @Suppress("DEPRECATION")
         fun getLiveConnectedWifiBssid(context: Context): String {
             return try {
-                val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
-                val raw = wm?.connectionInfo?.bssid?.trim()?.lowercase(java.util.Locale.US).orEmpty()
+                val info = getActiveWifiInfoCompat(context)
+                val raw = info?.bssid?.trim()?.lowercase(java.util.Locale.US).orEmpty()
                 if (raw.isNotBlank() && raw != "02:00:00:00:00:00" && raw != "00:00:00:00:00:00") {
                     raw
                 } else {
@@ -1602,20 +1619,66 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             CoraminDeviceAdminReceiver.syncOsLevelProtection(context)
         }
 
+        @Suppress("DEPRECATION", "MissingPermission")
+        private fun isHomeRouterDetectedInFreshWifiScan(
+            context: Context,
+            prefs: android.content.SharedPreferences
+        ): Boolean {
+            return try {
+                val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
+                    ?: return false
+                if (!wm.isWifiEnabled) return false
+
+                val nowMs = System.currentTimeMillis()
+                if (nowMs - lastWifiScanRequestMs > 15_000L) {
+                    lastWifiScanRequestMs = nowMs
+                    runCatching { wm.startScan() }
+                }
+
+                val savedHomeSsid = prefs.getString(KEY_SAVED_HOME_WIFI_SSID, "")?.trim().orEmpty()
+                val savedHomeBssid = prefs.getString(KEY_SAVED_HOME_WIFI_BSSID, "")?.trim()?.lowercase(java.util.Locale.US).orEmpty()
+                val isPlaceholderSsid = savedHomeSsid.isBlank() ||
+                    savedHomeSsid.equals("Home_WiFi", ignoreCase = true) ||
+                    savedHomeSsid.equals("Home Wi-Fi", ignoreCase = true) ||
+                    savedHomeSsid.startsWith("Home Wi-Fi (", ignoreCase = true) ||
+                    savedHomeSsid.equals("Home_Study_WiFi_5G", ignoreCase = true) ||
+                    savedHomeSsid.equals("CORAMIN_BUNKER_5G", ignoreCase = true)
+
+                if (isPlaceholderSsid && savedHomeBssid.isBlank()) return false
+
+                // ONLY accept genuinely FRESH Wi-Fi scans (<= 60 seconds old) — NEVER stale hours-old cache!
+                val scanList = runCatching { wm.scanResults.orEmpty() }.getOrDefault(emptyList())
+                val nowElapsedMs = android.os.SystemClock.elapsedRealtime()
+                val freshScans = scanList.filter { sr ->
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1 && sr.timestamp > 0L) {
+                        val ageMs = (nowElapsedMs - (sr.timestamp / 1000L)).coerceAtLeast(0L)
+                        ageMs <= 60_000L
+                    } else {
+                        false
+                    }
+                }
+                if (freshScans.isEmpty()) return false
+
+                freshScans.any { sr ->
+                    val scanSsid = sr.SSID?.trim()?.removeSurrounding("\"").orEmpty()
+                    val scanBssid = sr.BSSID?.trim()?.lowercase(java.util.Locale.US).orEmpty()
+                    val ssidMatch = !isPlaceholderSsid && scanSsid.isNotBlank() && scanSsid.equals(savedHomeSsid, ignoreCase = true)
+                    val bssidMatch = savedHomeBssid.isNotBlank() && scanBssid.isNotBlank() && scanBssid == savedHomeBssid
+                    ssidMatch || bssidMatch
+                }
+            } catch (_: Throwable) {
+                false
+            }
+        }
+
         /**
-         * Background Home vs. Outside Verification Engine:
-         * - Verifies whether the user is AT HOME or OUTSIDE using active Wi-Fi connection,
-         *   background Wi-Fi scan results (SSID / BSSID / nearby router fingerprint), AND
-         *   anti-bypass protection when the user turns OFF Wi-Fi at home to use Mobile Data.
-         * - If the user turns OFF Wi-Fi at home and switches to Mobile Data:
-         *     1. Attempts to re-enable Wi-Fi (`wm.isWifiEnabled = true`) & trigger a background Wi-Fi scan (`wm.startScan()`).
-         *     2. Checks nearby Wi-Fi scan results (`wm.scanResults`) even while running on Mobile Data. If the Home Wi-Fi
-         *        router (SSID / BSSID / saved home nearby BSSIDs) is visible in range, the user is AT HOME -> returns `true`!
-         *     3. If Wi-Fi radio is forced OFF (`!wm.isWifiEnabled`) and no scan results are available while
-         *        `KEY_PREVENT_WIFI_OFF_HOME_BYPASS` (default `true`) is active, preserves the last verified home state
-         *        (`true`) so turning off Wi-Fi at home to browse on Mobile Data NEVER bypasses the guard!
-         * - Only when Wi-Fi is ON / scanning and confirms the Home Wi-Fi router is NOT connected and NOT in range
-         *   does it mark the user as OUTSIDE (`false`).
+         * Pure Wi-Fi Range Home vs. Outside Detection (NO GPS needed):
+         * 1. Connected to Home Wi-Fi (matching saved SSID or BSSID) -> TRUE (At Home).
+         * 2. Connected to ANY OTHER Wi-Fi -> FALSE (Outside Home -> UNBLOCK!).
+         *    NEVER falsely matches two different routers just because both share 192.168.0.1 / 192.168.1.1!
+         * 3. Wi-Fi ON, not connected, fresh (< 60s) scan sees Home Wi-Fi in range -> TRUE (At Home on Mobile Data).
+         * 4. Wi-Fi ON, not connected, Home Wi-Fi NOT in range -> FALSE (Outside Home -> UNBLOCK!).
+         * 5. Wi-Fi OFF -> FALSE (Not in Wi-Fi range -> UNBLOCK!).
          */
         @Suppress("DEPRECATION", "MissingPermission")
         fun isCurrentlyAtHomeOnWifi(
@@ -1623,127 +1686,77 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             prefs: android.content.SharedPreferences
         ): Boolean {
             val nowMs = System.currentTimeMillis()
-            if (nowMs - lastWifiCheckTimestampMs < 5_000L) {
+            if (nowMs - lastWifiCheckTimestampMs < 3_000L) {
                 return lastWifiAtHomeCached
             }
+            val prevCached = lastWifiAtHomeCached
             val result = try {
-                val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
                 val (isWifiConnected, detectedGw) = queryRawWifiConnectionAndGateway(context)
                 val savedHomeSsid = prefs.getString(KEY_SAVED_HOME_WIFI_SSID, "")?.trim().orEmpty()
                 val savedGatewayIp = prefs.getString(KEY_SAVED_HOME_GATEWAY_IP, "")?.trim().orEmpty()
                 val savedHomeBssid = prefs.getString(KEY_SAVED_HOME_WIFI_BSSID, "")?.trim()?.lowercase(java.util.Locale.US).orEmpty()
-                val savedNearbyBssids = prefs.getStringSet(KEY_SAVED_HOME_NEARBY_BSSIDS, emptySet()).orEmpty()
-                val preventWifiOffBypass = prefs.getBoolean(KEY_PREVENT_WIFI_OFF_HOME_BYPASS, true)
                 val isPlaceholderSsid = savedHomeSsid.isBlank() ||
                     savedHomeSsid.equals("Home_WiFi", ignoreCase = true) ||
                     savedHomeSsid.equals("Home Wi-Fi", ignoreCase = true) ||
+                    savedHomeSsid.startsWith("Home Wi-Fi (", ignoreCase = true) ||
                     savedHomeSsid.equals("Home_Study_WiFi_5G", ignoreCase = true) ||
                     savedHomeSsid.equals("CORAMIN_BUNKER_5G", ignoreCase = true)
+                val hasBoundHomeIdentity = !isPlaceholderSsid || savedHomeBssid.isNotBlank()
 
                 if (isWifiConnected) {
                     val liveSsid = getLiveConnectedWifiSsid(context)
                     val liveBssid = getLiveConnectedWifiBssid(context)
                     val matchedHome = when {
+                        // Best case: compare real SSID / BSSID directly
                         !isPlaceholderSsid && liveSsid.isNotBlank() ->
                             liveSsid.equals(savedHomeSsid, ignoreCase = true) ||
-                                (savedHomeBssid.isNotBlank() && liveBssid == savedHomeBssid) ||
-                                (savedGatewayIp.isNotBlank() && detectedGw.isNotBlank() && detectedGw == savedGatewayIp)
+                                (savedHomeBssid.isNotBlank() && liveBssid == savedHomeBssid)
                         savedHomeBssid.isNotBlank() && liveBssid.isNotBlank() ->
-                            liveBssid == savedHomeBssid ||
-                                (savedGatewayIp.isNotBlank() && detectedGw.isNotBlank() && detectedGw == savedGatewayIp)
+                            liveBssid == savedHomeBssid
+                        // If a Home Wi-Fi was bound, also check fresh scan list (works even if connectionInfo masked SSID)
+                        hasBoundHomeIdentity ->
+                            isHomeRouterDetectedInFreshWifiScan(context, prefs)
+                        // Only if user has NEVER bound any Home Wi-Fi yet, treat connected Wi-Fi as home
                         else -> true
                     }
                     if (matchedHome) {
                         val editor = prefs.edit().putBoolean(KEY_LAST_VERIFIED_AT_HOME_STATE, true)
+                        if (liveSsid.isNotBlank() && isPlaceholderSsid) {
+                            editor.putString(KEY_SAVED_HOME_WIFI_SSID, liveSsid)
+                            editor.putString("router_ssid", liveSsid)
+                        }
                         if (liveBssid.isNotBlank() && savedHomeBssid.isBlank()) {
                             editor.putString(KEY_SAVED_HOME_WIFI_BSSID, liveBssid)
                         }
                         if (detectedGw.isNotBlank() && savedGatewayIp.isBlank()) {
                             editor.putString(KEY_SAVED_HOME_GATEWAY_IP, detectedGw)
                         }
-                        val nearby = captureNearbyWifiBssids(context)
-                        if (nearby.isNotEmpty() && savedNearbyBssids.isEmpty()) {
-                            editor.putStringSet(KEY_SAVED_HOME_NEARBY_BSSIDS, nearby)
-                        }
                         editor.apply()
                         true
                     } else {
-                        // Connected to a completely different Wi-Fi network outside home
                         prefs.edit().putBoolean(KEY_LAST_VERIFIED_AT_HOME_STATE, false).apply()
                         false
                     }
                 } else {
-                    // Not connected to Wi-Fi (e.g., User is on Mobile Data or turned Wi-Fi OFF).
-                    // 1) Proactively attempt to turn Wi-Fi ON and trigger a background scan so we can verify Home vs. Outside!
-                    if (wm != null) {
-                        if (!wm.isWifiEnabled && preventWifiOffBypass) {
-                            runCatching { wm.isWifiEnabled = true }
-                        }
-                        if (nowMs - lastWifiScanRequestMs > 10_000L) {
-                            lastWifiScanRequestMs = nowMs
-                            runCatching { wm.startScan() }
-                        }
-                    }
-
-                    // 2) Check Wi-Fi scan results for Home Router SSID, Home BSSID, or Home Nearby BSSID fingerprint
-                    val scanList = runCatching { wm?.scanResults.orEmpty() }.getOrDefault(emptyList())
-                    val recentScans = scanList.filter { sr ->
-                        val ageMs = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.JELLY_BEAN_MR1 && sr.timestamp > 0L) {
-                            (android.os.SystemClock.elapsedRealtime() - (sr.timestamp / 1000L)).coerceAtLeast(0L)
-                        } else {
-                            0L
-                        }
-                        ageMs <= 180_000L // within last 3 minutes
-                    }.ifEmpty { scanList }
-
-                    val homeDetectedInAir = recentScans.any { sr ->
-                        val scanSsid = sr.SSID?.trim()?.removeSurrounding("\"").orEmpty()
-                        val scanBssid = sr.BSSID?.trim()?.lowercase(java.util.Locale.US).orEmpty()
-                        val ssidMatch = !isPlaceholderSsid && scanSsid.isNotBlank() && scanSsid.equals(savedHomeSsid, ignoreCase = true)
-                        val bssidMatch = savedHomeBssid.isNotBlank() && scanBssid.isNotBlank() && scanBssid == savedHomeBssid
-                        val nearbyMatch = savedNearbyBssids.isNotEmpty() && scanBssid.isNotBlank() && scanBssid in savedNearbyBssids
-                        ssidMatch || bssidMatch || nearbyMatch
-                    }
-
-                    when {
-                        homeDetectedInAir -> {
-                            // Home Wi-Fi router is right here in range! User is AT HOME on Mobile Data -> KEEP GUARD ACTIVE!
-                            prefs.edit().putBoolean(KEY_LAST_VERIFIED_AT_HOME_STATE, true).apply()
-                            Doomscroll357Engine.ensureEnabledWhenWifiOffOrAtHome(context)
-                            true
-                        }
-                        wm == null || !wm.isWifiEnabled -> {
-                            // User turned OFF Wi-Fi radio: Simple Rule -> 3/57 Shield MUST stay ENABLED & ACTIVE!
-                            // Only unblocks when Verified Outside with Wi-Fi ON.
-                            prefs.edit().putBoolean(KEY_LAST_VERIFIED_AT_HOME_STATE, true).apply()
-                            Doomscroll357Engine.ensureEnabledWhenWifiOffOrAtHome(context)
-                            true
-                        }
-                        recentScans.isNotEmpty() -> {
-                            // Wi-Fi is ON and scanning nearby networks, and Home Wi-Fi is NOT in range -> Verified OUTSIDE!
-                            prefs.edit().putBoolean(KEY_LAST_VERIFIED_AT_HOME_STATE, false).apply()
-                            false
-                        }
-                        isPlaceholderSsid && savedHomeBssid.isBlank() && savedNearbyBssids.isEmpty() -> {
-                            // Wi-Fi is ON, disconnected, and no custom SSID/BSSID fingerprint was bound yet -> Outside
-                            prefs.edit().putBoolean(KEY_LAST_VERIFIED_AT_HOME_STATE, false).apply()
-                            false
-                        }
-                        else -> {
-                            // If Wi-Fi is ON waiting for scan or location permission is off:
-                            if (!preventWifiOffBypass) {
-                                false
-                            } else {
-                                prefs.getBoolean(KEY_LAST_VERIFIED_AT_HOME_STATE, true)
-                            }
-                        }
+                    if (isHomeRouterDetectedInFreshWifiScan(context, prefs)) {
+                        prefs.edit().putBoolean(KEY_LAST_VERIFIED_AT_HOME_STATE, true).apply()
+                        true
+                    } else {
+                        prefs.edit().putBoolean(KEY_LAST_VERIFIED_AT_HOME_STATE, false).apply()
+                        false
                     }
                 }
             } catch (_: Throwable) {
-                true
+                false
             }
-            if (result) {
-                Doomscroll357Engine.ensureEnabledWhenWifiOffOrAtHome(context)
+            if (!result) {
+                if (prevCached) {
+                    CoraminDeviceAdminReceiver.syncOsLevelProtection(context.applicationContext)
+                }
+                dismissSystemOverlayIfNotProtected(
+                    context = context.applicationContext,
+                    protectedCategories = setOf(BlockWarningCategory.ANTI_UNINSTALL_TAMPER)
+                )
             }
             lastWifiAtHomeCached = result
             lastWifiCheckTimestampMs = nowMs
@@ -1751,10 +1764,10 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         }
 
         /**
-         * Returns TRUE only when the user is VERIFIED OUTSIDE the Home:
-         * - Wi-Fi radio MUST be turned ON (`wm.isWifiEnabled == true`), AND
-         * - Device is NOT connected to the Home Router and Home Router is NOT detected in Wi-Fi scan range.
-         * - If Wi-Fi is turned OFF, this ALWAYS returns FALSE (Not Verified Outside -> 3/57 Shield stays ON & Locked!).
+         * Pure Wi-Fi Range Outside-Home Check (NO GPS):
+         * - Whenever Home Wi-Fi is NOT connected and NOT detected in fresh Wi-Fi scan range -> TRUE (OUTSIDE -> UNBLOCK EVERYTHING!).
+         * - When Wi-Fi is OFF: returns TRUE (OUTSIDE -> UNBLOCK!) unless user explicitly enabled the optional
+         *   "Keep 3/57 Active When Wi-Fi OFF" switch (`KEY_PREVENT_WIFI_OFF_HOME_BYPASS`, default FALSE).
          */
         @Suppress("DEPRECATION")
         fun isVerifiedOutsideHome(
@@ -1762,10 +1775,15 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             prefs: android.content.SharedPreferences = context.applicationContext.getSharedPreferences("coramin_os_prefs", Context.MODE_PRIVATE)
         ): Boolean {
             return try {
+                ensureV5BlockerStateMigrated(prefs)
+                val keep357WhenWifiOff = prefs.getBoolean(KEY_PREVENT_WIFI_OFF_HOME_BYPASS, false)
                 val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
                 if (wm == null || !wm.isWifiEnabled) {
-                    Doomscroll357Engine.ensureEnabledWhenWifiOffOrAtHome(context)
-                    false
+                    if (keep357WhenWifiOff) {
+                        false
+                    } else {
+                        true
+                    }
                 } else {
                     !isCurrentlyAtHomeOnWifi(context, prefs)
                 }
@@ -1788,10 +1806,11 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         }
 
         /**
-         * Background Home/Online check for Free-Time 3/57 Anti-Doomscroll Guard:
-         * - Simple Rule: Whenever Wi-Fi is OFF OR user is at Home, 3/57 Shield is ALWAYS active (`true`).
-         * - Only unblocks (`false`) when [wifiOnly] (Home Guard) is true AND the user is VERIFIED OUTSIDE HOME (Wi-Fi ON + away from Home Router).
-         * - When [wifiOnly] is false (24/7 Mode): triggers 24/7 everywhere (`true`).
+         * Pure Wi-Fi Range check for Free-Time 3/57 Anti-Doomscroll Guard:
+         * - When `wifiOnly` (Home Wi-Fi Guard) is ON:
+         *   - Not in Home Wi-Fi range (including Wi-Fi OFF outside home, unless optional override is enabled) -> FALSE (100% UNBLOCKED!).
+         *   - Inside Home Wi-Fi range -> TRUE (3/57 Shield ACTIVE!).
+         * - When `wifiOnly` is OFF (24/7 Everywhere mode): TRUE.
          */
         fun isOnlineForDoomscroll357(
             context: Context,
@@ -1799,16 +1818,18 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             wifiOnly: Boolean
         ): Boolean {
             return try {
-                if (isWifiRadioTurnedOff(context)) {
-                    Doomscroll357Engine.ensureEnabledWhenWifiOffOrAtHome(context)
-                    true
-                } else if (wifiOnly) {
-                    !isVerifiedOutsideHome(context, prefs)
-                } else {
-                    true
+                ensureV5BlockerStateMigrated(prefs)
+                if (!wifiOnly) return true
+                if (isVerifiedOutsideHome(context, prefs)) {
+                    return false
                 }
+                val keep357WhenWifiOff = prefs.getBoolean(KEY_PREVENT_WIFI_OFF_HOME_BYPASS, false)
+                if (isWifiRadioTurnedOff(context)) {
+                    return keep357WhenWifiOff
+                }
+                isCurrentlyAtHomeOnWifi(context, prefs)
             } catch (_: Throwable) {
-                true
+                false
             }
         }
 
@@ -1945,8 +1966,16 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
         }
 
         private const val KEY_V7_MIGRATED = "blocker_state_v7_migrated"
+        private const val KEY_V8_WIFI_RANGE_MIGRATED = "blocker_state_v8_wifi_range_migrated"
 
         fun ensureV5BlockerStateMigrated(prefs: android.content.SharedPreferences) {
+            if (!prefs.getBoolean(KEY_V8_WIFI_RANGE_MIGRATED, false)) {
+                prefs.edit()
+                    .putBoolean(KEY_V8_WIFI_RANGE_MIGRATED, true)
+                    .putBoolean(KEY_PREVENT_WIFI_OFF_HOME_BYPASS, false)
+                    .putBoolean(KEY_HOME_WIFI_ONLY_MODE, true)
+                    .apply()
+            }
             if (prefs.getBoolean(KEY_V7_MIGRATED, false)) return
 
             val activeHardLock = getMaxActiveLockUntilEpochMs(prefs) > System.currentTimeMillis()
@@ -2397,7 +2426,9 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
             val scheduleActive = isFocusLockOrScheduleActive(prefs, context)
             if (!scheduleActive) {
                 val preserve = mutableSetOf(BlockWarningCategory.ANTI_UNINSTALL_TAMPER)
-                if (Doomscroll357Engine.loadSnapshot(context).isInCooldown()) {
+                val snapNow = Doomscroll357Engine.loadSnapshot(context)
+                val is357OnlineNow = snapNow.config.enabled && isOnlineForDoomscroll357(context, prefs, snapNow.config.wifiOnly)
+                if (is357OnlineNow && snapNow.isInCooldown()) {
                     preserve.add(BlockWarningCategory.DOOMSCROLL_357_COOLDOWN)
                 }
                 dismissSystemOverlayIfNotProtected(context, preserve)
@@ -2457,7 +2488,7 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                     packageName = currentPkg,
                     isYoutubeShortsVisible = false
                 )
-                if (snap.isInCooldown(nowMs) && isDistraction && !isYtShortsOnly) {
+                if (isOnline && snap.isInCooldown(nowMs) && isDistraction && !isYtShortsOnly) {
                     val coolMinsLeft = ((snap.remainingCooldownSeconds(nowMs) + 59) / 60).coerceAtLeast(1)
                     sendUserToHomeScreen(context)
                     if (nowMs - lastInterceptTimestampMs >= 1100L) {
@@ -3396,19 +3427,18 @@ class CoraminFocusAccessibilityService : AccessibilityService() {
                 }
             }
 
-            // Fallback / supplement via WifiManager (works even when VPN is active or networkId is -1 without location permission)
+            // Strict WifiManager fallback: ONLY count as connected when supplicantState == COMPLETED and valid IPv4 is assigned.
+            // NEVER treat stale dhcpInfo.gateway as an active Wi-Fi connection!
             runCatching {
                 val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
                 if (wm != null && wm.isWifiEnabled) {
-                    val dhcpGw = intToIpv4String(wm.dhcpInfo?.gateway ?: 0)
                     val info = wm.connectionInfo
-                    val hasValidWifiConn = (info != null && (
-                        (info.networkId != -1 && !info.bssid.isNullOrBlank()) ||
-                            info.ipAddress != 0 ||
-                            info.supplicantState == android.net.wifi.SupplicantState.COMPLETED
-                        )) || dhcpGw.isNotBlank()
-                    if (hasValidWifiConn) {
+                    val isStrictlyConnected = info != null &&
+                        info.supplicantState == android.net.wifi.SupplicantState.COMPLETED &&
+                        info.ipAddress != 0
+                    if (isStrictlyConnected) {
                         isWifi = true
+                        val dhcpGw = intToIpv4String(wm.dhcpInfo?.gateway ?: 0)
                         if (gatewayIp.isBlank() && dhcpGw.isNotBlank() && dhcpGw != "0.0.0.0") {
                             gatewayIp = dhcpGw
                         }

@@ -145,25 +145,31 @@ object Doomscroll357Engine {
         nowMs: Long
     ): Boolean {
         return try {
-            val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
-            val wifiOff = wm == null || !wm.isWifiEnabled
+            val appCtx = context.applicationContext
+            // Never auto-force 3/57 ON when Outside Home Wi-Fi range!
+            if (CoraminFocusAccessibilityService.isVerifiedOutsideHome(appCtx, prefs)) {
+                return false
+            }
             val hardLockActive = CoraminFocusAccessibilityService.getMaxActiveLockUntilEpochMs(prefs) > nowMs
             val inCooldown = snap.isInCooldown(nowMs)
-            wifiOff || hardLockActive || inCooldown
+            hardLockActive || inCooldown
         } catch (_: Throwable) {
-            true
+            false
         }
     }
 
     /**
-     * Automatically ensures the 3/57 Shield is ENABLED whenever Wi-Fi is turned OFF or the user is at Home.
-     * Prevents bypassing the 3/57 Shield by turning off Wi-Fi or disabling the toggle at home.
+     * Ensures 3/57 Shield is enabled when at Home (never forces ON when outside Home Wi-Fi range).
      */
     @Synchronized
     fun ensureEnabledWhenWifiOffOrAtHome(context: Context): Doomscroll357Snapshot {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val nowMs = System.currentTimeMillis()
         val cur = readFromPrefs(prefs, nowMs)
+        if (CoraminFocusAccessibilityService.isVerifiedOutsideHome(context.applicationContext, prefs)) {
+            _state.value = cur
+            return cur
+        }
         if (cur.config.enabled) {
             _state.value = cur
             return cur
@@ -179,27 +185,24 @@ object Doomscroll357Engine {
     }
 
     /**
-     * Ties the 3/57 Shield into the Lock System:
-     * - Returns TRUE (Locked — cannot turn off or loosen 3/57 Shield) whenever:
-     *   1. Wi-Fi is turned OFF (user might be at home on Mobile Data / offline), OR
-     *   2. User is NOT Verified Outside Home (connected to or in range of Home Wi-Fi), OR
-     *   3. 3/57 Shield is currently in its 57-minute Cooldown Lock, OR
-     *   4. Multi-Day Hard Lock or Study Schedule Lock is active.
-     * - Returns FALSE (Unlocked) ONLY when the user is VERIFIED OUTSIDE HOME (Wi-Fi ON + away from Home Router)
-     *   and no Multi-Day Hard Lock or active 57m Cooldown is running.
+     * Pure Wi-Fi Range 3/57 Shield Lock check:
+     * - Returns FALSE (UNLOCKED) immediately whenever NOT in Home Wi-Fi range (connected to another Wi-Fi,
+     *   out of scan range, or Wi-Fi OFF outside home).
+     * - Returns TRUE (LOCKED ON) only when at Home in Wi-Fi range AND either in active cooldown or Hard Lock.
      */
     fun is357ShieldLockedBySystem(context: Context, nowMs: Long = System.currentTimeMillis()): Boolean {
         return try {
             val appCtx = context.applicationContext
             val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            if (CoraminFocusAccessibilityService.isVerifiedOutsideHome(appCtx, prefs)) {
+                return false
+            }
             val snap = readFromPrefs(prefs, nowMs)
             if (snap.isInCooldown(nowMs)) return true
             if (CoraminFocusAccessibilityService.getMaxActiveLockUntilEpochMs(prefs) > nowMs) return true
-            if (CoraminFocusAccessibilityService.isWifiRadioTurnedOff(appCtx)) return true
-            if (!CoraminFocusAccessibilityService.isVerifiedOutsideHome(appCtx, prefs)) return true
             false
         } catch (_: Throwable) {
-            true
+            false
         }
     }
 
@@ -207,16 +210,17 @@ object Doomscroll357Engine {
         return try {
             val appCtx = context.applicationContext
             val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            if (CoraminFocusAccessibilityService.isVerifiedOutsideHome(appCtx, prefs)) {
+                return "Outside Home · Unlocked"
+            }
             val snap = readFromPrefs(prefs, nowMs)
             when {
-                snap.isInCooldown(nowMs) -> "LOCKED • 57M COOLDOWN"
-                CoraminFocusAccessibilityService.isWifiRadioTurnedOff(appCtx) -> "WIFI OFF • 3/57 LOCKED ON"
-                !CoraminFocusAccessibilityService.isVerifiedOutsideHome(appCtx, prefs) -> "AT HOME • LOCKED ON"
-                CoraminFocusAccessibilityService.getMaxActiveLockUntilEpochMs(prefs) > nowMs -> "HARD LOCK • ACTIVE"
-                else -> "OUTSIDE • UNLOCKED"
+                snap.isInCooldown(nowMs) -> "Locked · Cooldown Active"
+                CoraminFocusAccessibilityService.getMaxActiveLockUntilEpochMs(prefs) > nowMs -> "At Home · Hard Lock"
+                else -> "At Home · Active"
             }
         } catch (_: Throwable) {
-            "LOCKED ON"
+            "Active"
         }
     }
 
