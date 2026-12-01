@@ -21,13 +21,13 @@ import androidx.compose.ui.graphics.Color
  */
 object AppThemeController {
     private const val PREFS_NAME = "coramin_os_prefs"
-    private const val KEY_LIGHT_THEME_ENABLED = "coramin_light_theme_enabled"
-    private const val KEY_SPECTRUM_MODE = "coramin_prismatic_spectrum_mode"
+    private const val KEY_LIGHT_THEME_ENABLED = "coramin_m3_dark_v17_light_mode"
+    private const val KEY_SPECTRUM_MODE = "coramin_m3_dark_v17_spectrum_mode"
 
     var isLightMode by mutableStateOf(false)
         private set
 
-    // 0 = Default Muted Slate Indigo, 1..7 = Muted Material Accent Variants
+    // 0 = Default Muted Sky Blue (#63B3ED), 1..7 = Muted Material Accent Variants
     var spectrumMode by mutableIntStateOf(0)
         private set
 
